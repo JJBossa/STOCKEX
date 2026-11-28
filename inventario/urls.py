@@ -4,6 +4,7 @@ from .views_importacion_productos import importar_productos_excel
 from .views_registro_ventas import registrar_venta_pos
 from . import views
 from . import views_caja
+from . import views_correo_cierre
 from . import views_gestion_caja
 from . import views_fiados
 from . import views_panel_fiados
@@ -86,6 +87,29 @@ urlpatterns = [
         "caja/<int:sesion_id>/movimientos/listado/",
         views_gestion_caja.movimientos,
         name="caja_listado_movimientos",
+    ),
+    path(
+        "caja/historial/<int:sesion_id>/correo/<uuid:envio_id>/recuperar/",
+        views_correo_cierre.recuperar,
+        name="caja_correo_recuperar",
+    ),
+    path(
+        "integraciones/correos-cierre/v1/reservar/",
+        views_correo_cierre.integracion,
+        {"operacion": "reservar"},
+        name="correo_cierre_reservar",
+    ),
+    path(
+        "integraciones/correos-cierre/v1/iniciar/",
+        views_correo_cierre.integracion,
+        {"operacion": "iniciar"},
+        name="correo_cierre_iniciar",
+    ),
+    path(
+        "integraciones/correos-cierre/v1/confirmar/",
+        views_correo_cierre.integracion,
+        {"operacion": "confirmar"},
+        name="correo_cierre_confirmar",
     ),
     path("caja/activa/", views_caja.activa, name="caja_activa"),
     path("caja/abrir/", views_caja.apertura, name="caja_abrir"),

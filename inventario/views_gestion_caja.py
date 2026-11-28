@@ -7,7 +7,7 @@ from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
-from . import caja
+from . import caja, correo_cierre
 from .bloqueo_caja import sesion_activa
 from .views_caja import (
     CLASIFICACIONES,
@@ -187,11 +187,10 @@ def historial(request):
 @consulta_html(caja.CONSULTAR_CIERRES)
 def detalle(request, sesion_id):
     sesion = caja.consultar_cierre(request.user, sesion_id)
-    return render(
-        request,
-        "inventario/caja/detalle.html",
-        contexto_cierre(sesion),
-    )
+    contexto = contexto_cierre(sesion)
+    if request.user.has_perm(correo_cierre.CONSULTAR_CORREO):
+        contexto["correo_cierre"] = correo_cierre.contexto_envios(sesion, request.user)
+    return render(request, "inventario/caja/detalle.html", contexto)
 
 
 @consulta_html(caja.CONSULTAR_CAJA, caja.CONSULTAR_CIERRES)

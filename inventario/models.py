@@ -1865,3 +1865,111 @@ class MovimientoCaja(models.Model):
                 name="caja_movimiento_tipo_valido",
             ),
         )
+
+
+class EnvioCierreCaja(models.Model):
+    class Estado(models.TextChoices):
+        PENDIENTE = "pendiente", "Pendiente"
+        PROCESANDO = "procesando", "En procesamiento"
+        ENVIADO = "enviado", "Enviado"
+        RECUPERABLE = "recuperable", "Fallido · reintento programado"
+        DEFINITIVO = "definitivo", "Fallido"
+        INCIERTO = "incierto", "Requiere revisión"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sesion = models.ForeignKey(
+        SesionCaja, on_delete=models.PROTECT, related_name="envios_cierre"
+    )
+    destinatario = models.EmailField()
+    comercio = models.CharField(max_length=80)
+    responsable_apertura = models.CharField(max_length=150)
+    responsable_cierre = models.CharField(max_length=150)
+    estado = models.CharField(
+        max_length=12, choices=Estado.choices, default=Estado.PENDIENTE
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    intentos = models.PositiveIntegerField(default=0)
+    limite_intentos = models.PositiveSmallIntegerField()
+    intento_en = models.DateTimeField(null=True)
+    proximo_intento = models.DateTimeField(null=True)
+    confirmado_en = models.DateTimeField(null=True)
+    error = models.CharField(max_length=32, blank=True)
+
+    reserva = models.UUIDField(null=True, editable=False)
+    reserva_hasta = models.DateTimeField(null=True)
+    envio_autorizado = models.BooleanField(default=False)
+    ultimo_resultado = models.CharField(max_length=32, blank=True)
+    recuperado_por = models.ForeignKey(User, on_delete=models.PROTECT, null=True)
+    recuperado_en = models.DateTimeField(null=True)
+    recuperacion = models.CharField(max_length=16, blank=True)
+
+    class Meta:
+        default_permissions = ()
+        permissions = (
+            (
+                "consultar_correo_cierre",
+                "Puede consultar el estado de correos de cierre",
+            ),
+            ("recuperar_correo_cierre", "Puede recuperar correos de cierre"),
+        )
+        constraints = (
+            models.UniqueConstraint(
+                models.functions.Lower("destinatario"),
+                "sesion",
+                name="correo_cierre_destino_unico",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    estado__in=[
+                        "pendiente",
+                        "procesando",
+                        "enviado",
+                        "recuperable",
+                        "definitivo",
+                        "incierto",
+                    ]
+                ),
+                name="correo_cierre_estado_valido",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        estado="procesando",
+                        reserva__isnull=False,
+                        reserva_hasta__isnull=False,
+                    )
+                    | (
+                        ~models.Q(estado="procesando")
+                        & models.Q(reserva_hasta__isnull=True)
+                    )
+                ),
+                name="correo_cierre_reserva_coherente",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(estado="enviado", confirmado_en__isnull=False)
+                    | (
+                        ~models.Q(estado="enviado")
+                        & models.Q(confirmado_en__isnull=True)
+                    )
+                ),
+                name="correo_cierre_confirmacion_coherente",
+            ),
+        )
+        indexes = (
+            models.Index(
+                fields=["estado", "proximo_intento", "creado_en"],
+                name="correo_cierre_disponible",
+            ),
+            models.Index(
+                fields=["estado", "reserva_hasta"], name="correo_cierre_expira"
+            ),
+        )
+
+
+class SolicitudCorreoCierre(models.Model):
+    nonce = models.UUIDField(primary_key=True, editable=False)
+    vence_en = models.DateTimeField(db_index=True)
+
+    class Meta:
+        default_permissions = ()

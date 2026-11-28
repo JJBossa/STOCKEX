@@ -110,18 +110,18 @@ def test_0022_conserva_historia_y_protege_reversion(admin_user, client):
         )
         assert PagoCliente.objects.get(pk=pago.pk).sesion_caja_id is None
         assert caja.consultar_cierre(admin_user, cerrada.pk).resumen_cierre == esperado
-        client.force_login(admin_user)
-        detalle = client.get(reverse("caja_historial_detalle", args=[cerrada.pk]))
-        assert (
-            detalle.status_code == 200
-            and "Ventas fiadas y cobros" not in detalle.content.decode()
-        )
         MigrationExecutor(connection).migrate(anterior)
         assert originales == [
             modelo.objects.values().get(pk=pk) for modelo, pk in zip(modelos, pks)
         ]
 
         MigrationExecutor(connection).migrate(esquema_final)
+        client.force_login(admin_user)
+        detalle = client.get(reverse("caja_historial_detalle", args=[cerrada.pk]))
+        assert (
+            detalle.status_code == 200
+            and "Ventas fiadas y cobros" not in detalle.content.decode()
+        )
         from inventario.models import Cliente
 
         abierto = abrir(admin_user)
