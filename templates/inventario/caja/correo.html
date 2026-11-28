@@ -1,0 +1,39 @@
+{% load tz %}
+<section class="card mb-3" aria-labelledby="caja-correo-titulo">
+    <div class="card-body">
+        <h2 class="h5" id="caja-correo-titulo">Correo de cierre</h2>
+        {% if not correo_cierre.habilitado %}<p class="mb-2">Envío deshabilitado</p>{% endif %}
+        {% if correo_cierre.habilitado and not correo_cierre.envios %}
+        <p class="mb-0">Sin envío programado para este cierre.</p>
+        {% endif %}
+        {% timezone "America/Santiago" %}
+        {% for envio in correo_cierre.envios %}
+        <div class="border-top pt-2 mt-2">
+            <p class="mb-1"><strong>{{ envio.get_estado_display }}</strong> · <span class="text-break">{{ envio.destinatario }}</span></p>
+            <ul class="list-unstyled mb-1">
+                <li>Intentos: {{ envio.intentos }}</li>
+                {% if envio.confirmado_en %}<li>{% if envio.recuperacion == "conciliar" %}Conciliado{% else %}Envío confirmado{% endif %}: {{ envio.confirmado_en|date:"d/m/Y H:i" }}</li>{% endif %}
+                {% if envio.mensaje_error %}<li>Último error: {{ envio.mensaje_error }}</li>{% endif %}
+                {% if envio.proximo_intento %}<li>Próximo intento desde: {{ envio.proximo_intento|date:"d/m/Y H:i" }}</li>{% endif %}
+                {% if envio.estado == "incierto" %}<li class="text-break">Referencia: {{ envio.pk }}</li>{% endif %}
+            </ul>
+            {% if envio.reintentar or envio.conciliar %}
+            <form class="mt-2" method="post" action="{% url 'caja_correo_recuperar' sesion.pk envio.pk %}">
+                {% csrf_token %}
+                {% if envio.reintentar %}
+                <button class="btn btn-outline-primary btn-sm" type="submit" name="accion" value="reintentar">Programar un reintento</button>
+                {% endif %}
+                {% if envio.conciliar %}
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" name="evidencia" value="confirmada" id="correo-{{ envio.pk }}" required>
+                    <label class="form-check-label" for="correo-{{ envio.pk }}">Verifiqué el envío con esta referencia.</label>
+                </div>
+                <button class="btn btn-outline-primary btn-sm" type="submit" name="accion" value="conciliar">Registrar confirmación</button>
+                {% endif %}
+            </form>
+            {% endif %}
+        </div>
+        {% endfor %}
+        {% endtimezone %}
+    </div>
+</section>

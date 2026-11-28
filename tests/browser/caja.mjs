@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {createHmac, randomUUID} from "node:crypto";
 import {spawn, spawnSync} from "node:child_process";
 import {createWriteStream, existsSync} from "node:fs";
 import {mkdtemp, readFile, rm} from "node:fs/promises";
@@ -14,8 +15,13 @@ const require = createRequire(import.meta.url);
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const python = process.env.PYTHON || (existsSync(join(raiz, "venv/bin/python")) ? join(raiz, "venv/bin/python") : "python");
 const temporal = await mkdtemp(join(tmpdir(), "stockex-caja-browser-"));
+const secretoCorreo = createHmac("sha256", "Chromium local").update("STK08").digest("hex");
 const env = {...process.env, DEBUG: "True", ALLOWED_HOSTS: "127.0.0.1",
-    DATABASE_URL: "sqlite:///" + join(temporal, "caja.sqlite3")};
+    DATABASE_URL: "sqlite:///" + join(temporal, "caja.sqlite3"),
+    CIERRE_CORREO_HABILITADO: "true", CIERRE_CORREO_PROXY_HTTPS: "true",
+    CIERRE_CORREO_DESTINATARIOS: "caja@example.invalid", CIERRE_CORREO_SECRETO: secretoCorreo,
+    CIERRE_CORREO_MAX_INTENTOS: "1"};
+
 const admin = "pos-administrador", vendedor = "pos-vendedor-a";
 const claveCaja = "stockex.caja.pendiente.v1.";
 const rutaAbrir = "**/caja/abrir/";
@@ -52,6 +58,20 @@ async function iniciarDjango() {
         await esperar(100);
     }
     throw new Error("Django no inició.");
+}
+
+async function procesarCorreo(operacion, datos = {}) {
+    const ruta = `/integraciones/correos-cierre/v1/${operacion}/`;
+    const fecha = String(Math.floor(Date.now() / 1000));
+    const nonce = randomUUID();
+    const body = JSON.stringify(datos);
+    const firma = createHmac("sha256", secretoCorreo).update(["POST", ruta, fecha, nonce, body].join("\n")).digest("hex");
+    return fetch(origen + ruta, {
+        method: "POST", body, redirect: "error", headers: {
+            "Content-Type": "application/json", "X-Forwarded-Proto": "https",
+            "X-Stockex-Timestamp": fecha, "X-Stockex-Nonce": nonce, "X-Stockex-Signature": firma,
+        },
+    });
 }
 
 async function contexto(opciones = {}) {
@@ -189,6 +209,7 @@ try {
     const pendiente = operacion => gestion.evaluate(key => JSON.parse(sessionStorage.getItem(key)),
         claveCaja + cuenta + "." + operacion);
 
+    let primerCierre;
     await prueba("apertura cero, doble clic, respuesta perdida, recarga y aislamiento por cuenta", async () => {
         await esperarEstado(gestion, false);
         assert.equal(await pos.locator("#pos-registrar").isDisabled(), true);
@@ -223,6 +244,8 @@ try {
         await btn(otraCaja, "Confirmar cierre").click();
         await otraCaja.waitForURL(/\/caja\/historial\/\d+\/$/);
         await texto(otraCaja.locator("main"), "Caja cuadrada");
+        primerCierre = new URL(otraCaja.url()).pathname;
+
 
         const repetida = await postUI(gestion, /\/caja\/abrir\/$/, () => btn(gestion, "Reintentar").click());
         assert.equal(repetida.status(), 200);
@@ -677,6 +700,67 @@ try {
                 }
             }
         }
+    });
+
+    await prueba("correo de cierre, protección del formulario y conciliación sin JavaScript", async () => {
+        const sinJs = await (await contexto({javaScriptEnabled: false, viewport: {width: 390, height: 900}})).newPage();
+        const detalle = await entrar(sinJs, admin, primerCierre, false);
+        assert.match(detalle.headers()["cache-control"], /no-store/);
+        const correo = sinJs.getByRole("region", {name: "Correo de cierre"});
+        await texto(correo, "Pendiente");
+        const reserva = await procesarCorreo("reservar");
+        assert.equal(reserva.status, 200);
+        const {id, reserva: token, asunto, html, texto: plano} = await reserva.json();
+        assert.match(asunto, new RegExp(`#${primerCierre.split("/").at(-2)} - `));
+        assert.match(plano, /Total de abonos: 0 · \$0/);
+        const vistaCorreo = await (await contexto()).newPage();
+        await vistaCorreo.setContent(html);
+        await texto(vistaCorreo.locator("body"), "La Previa · STOCKEX");
+        for (const width of [390, 620]) {
+            await vistaCorreo.setViewportSize({width, height: 900});
+            assert(await vistaCorreo.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        }
+        if (process.env.STOCKEX_EMAIL_SCREENSHOT) {
+            await vistaCorreo.screenshot({path: process.env.STOCKEX_EMAIL_SCREENSHOT, fullPage: true});
+        }
+        await sinJs.reload();
+        await texto(correo, "En procesamiento");
+        assert.equal((await procesarCorreo("iniciar", {id, reserva: token})).status, 204);
+        assert.equal((await procesarCorreo("confirmar", {id, reserva: token, resultado: "proveedor"})).status, 204);
+        await sinJs.reload();
+        await texto(correo, "Requiere revisión");
+        const ruta = await correo.locator("form").getAttribute("action");
+        const datos = new URLSearchParams({accion: "conciliar", evidencia: "confirmada"});
+        const tipo = {"Content-Type": "application/x-www-form-urlencoded"};
+        assert.equal((await sinJs.request.post(origen + ruta, {data: datos.toString(), headers: tipo})).status(), 403);
+        await entrar(pos, vendedor, "/pos/");
+        const csrfVendedor = (await pos.context().cookies()).find(cookie => cookie.name === "csrftoken");
+        const prohibido = await pos.request.post(origen + ruta, {
+            data: datos.toString(), headers: {...tipo, "X-CSRFToken": csrfVendedor.value},
+        });
+        assert.equal(prohibido.status(), 403);
+        await correo.getByRole("checkbox").check();
+        assert.equal(await correo.getByRole("checkbox").isChecked(), true);
+        const confirmarCorreo = btn(sinJs, "Registrar confirmación");
+        assert(await confirmarCorreo.evaluate(boton => boton.form.checkValidity()));
+        const [aplicada] = await Promise.all([
+            sinJs.waitForResponse(r => new URL(r.url()).pathname === ruta && r.request().method() === "POST"),
+            confirmarCorreo.press("Enter"),
+        ]);
+        assert.equal(aplicada.status(), 303);
+        await texto(correo, "Enviado");
+        assert.equal(await correo.getByRole("button").count(), 0);
+        const despues = await sinJs.request.get(origen + primerCierre);
+        assert.match(await despues.text(), /Caja cuadrada/);
+
+        const otro = await procesarCorreo("reservar").then(r => r.json());
+        assert.equal((await procesarCorreo("confirmar", {id: otro.id, reserva: otro.reserva, resultado: "cuota"})).status, 204);
+        const segundoCierre = otro.asunto.match(/#([0-9]+)/)[1];
+        await sinJs.goto(origen + `/caja/historial/${segundoCierre}/`);
+        await texto(correo, "Fallido");
+        await texto(correo, /Cuota de correo agotada/);
+        await btn(sinJs, "Programar un reintento").press("Enter");
+        await texto(correo, "Pendiente");
     });
 
     assert.deepEqual(errores, []);

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cierre de caja #{{ id_sesion }}</title></head>
+<body style="margin:0;background:#edf2f5;color:#163042;font:15px Arial,sans-serif">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#edf2f5">
+<tr><td align="center" style="padding:16px 8px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;background:#ffffff">
+<tr><td style="background:#123642;color:#ffffff;padding:20px">
+    <p style="margin:0;font-size:14px;font-weight:bold">{{ comercio }} · STOCKEX</p>
+    <h1 style="margin:8px 0 4px;font-size:25px">Cierre de caja #{{ id_sesion }}</h1>
+    <p style="margin:0;color:#ccf0e7">{{ clasificacion }}</p>
+</td></tr>
+<tr><td style="padding:16px">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="6" style="background:#eaf5f1;text-align:center;font-size:13px">
+    <tr><td>Total vendido<br><strong style="font-size:16px">{{ vendido }}</strong></td><td>Abonos recibidos<br><strong style="font-size:16px">{{ abonos_recibidos }}</strong></td><td>Diferencia<br><strong style="font-size:16px">{{ diferencia }}</strong></td></tr>
+    </table>
+    <p style="line-height:1.45"><strong>Apertura</strong> · {{ apertura }} · {{ responsable_apertura }}<br>
+    <strong>Cierre</strong> · {{ cierre }} · {{ responsable_cierre }}<br>
+    <span style="color:#365765;font-size:13px">America/Santiago · Importes en CLP</span></p>
+
+    {% include "inventario/correo_cierre/tabla_ventas.html" with titulo="Ventas" filas=ventas only %}
+    {% include "inventario/correo_cierre/tabla_ventas.html" with titulo="Ventas por método de pago" filas=ventas_metodo only %}
+
+    <h2 style="margin:20px 0 6px;font-size:17px">Abonos y dinero recibido</h2>
+    <p style="margin:0 0 8px">Total de abonos · {{ cantidad_abonos }} · {{ abonos_recibidos }}</p>
+    <table aria-label="Abonos y dinero recibido" width="100%" cellspacing="0" cellpadding="5" style="border-collapse:collapse;font-size:13px;table-layout:fixed;overflow-wrap:anywhere">
+    <thead style="background:#e7eff3"><tr>
+    <th scope="col" align="left">Método</th><th scope="col" align="right">Ventas directas</th><th scope="col" align="right">N.º abonos</th><th scope="col" align="right">Abonos</th><th scope="col" align="right">Total recibido</th>
+    </tr></thead>
+    <tbody>{% for metodo, directa, cantidad, abono, total in recepcion %}
+    <tr style="border-bottom:1px solid #dce6eb"><th scope="row" align="left">{{ metodo }}</th><td align="right">{{ directa }}</td><td align="right">{{ cantidad }}</td><td align="right">{{ abono }}</td><td align="right">{{ total }}</td></tr>
+    {% endfor %}</tbody></table>
+
+    <h2 style="margin:20px 0 6px;font-size:17px">Conciliación de efectivo</h2>
+    <table aria-label="Conciliación de efectivo" width="100%" cellspacing="0" cellpadding="6" style="border-collapse:collapse">
+    {% for etiqueta, importe in efectivo %}
+    <tr style="border-bottom:1px solid #dce6eb"><th scope="row" align="left" style="font-weight:normal">{{ etiqueta }}</th><td align="right">{{ importe }}</td></tr>
+    {% endfor %}</table>
+
+    <h2 style="margin:20px 0 6px;font-size:17px">Observaciones</h2>
+    <p style="margin:0;overflow-wrap:anywhere">{{ observaciones|default:"Sin observaciones."|linebreaksbr }}</p>
+</td></tr>
+<tr><td style="padding:14px;background:#e7eff3;color:#365765;font-size:12px;overflow-wrap:anywhere">Correo automático de STOCKEX<br>Referencia {{ referencia }}</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

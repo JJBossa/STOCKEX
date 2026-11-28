@@ -107,6 +107,19 @@ Usa **Ctrl+Enter** para registrar cuando el foco esté en el formulario, fuera d
 
 Si una operación queda sin confirmar, usa **Reintentar** en la misma pestaña y cuenta. Puedes recargar la página. Si perdiste la pestaña o cambiaste de dispositivo, revisa los registros antes de volver a ingresar la operación.
 
+
+### Correo de cierre
+
+Cuando el envío esté habilitado, se programa un correo al confirmar el cierre. En **Caja → Historial de cierres**, quienes tienen permiso pueden consultar **Correo de cierre** y ver el estado por destinatario:
+
+- **Envío deshabilitado** indica que está pausada la programación de nuevos correos. **Sin envío programado** se muestra para cierres previos a la activación.
+- **Pendiente** o **En procesamiento** indican que el envío está en cola o que el procesador ya lo tomó.
+- **Enviado** muestra la fecha de confirmación.
+- **Fallido · reintento programado** muestra desde cuándo puede volver a intentarse. Si aparece **Fallido**, el Administrador puede programar un intento adicional tras resolver la causa.
+- **Requiere revisión** indica que el correo pudo haberse enviado. Verifica la referencia con el destinatario. Con evidencia del envío, el Administrador puede usar **Registrar confirmación**. Esa acción registra la confirmación en STOCKEX.
+
+El correo puede tardar un ciclo del procesador o más. Puedes volver a abrir el detalle para actualizar el estado y seguir usando Caja mientras el correo se procesa.
+
 ---
 
 ## Ventas

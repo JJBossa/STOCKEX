@@ -2,8 +2,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.db import OperationalError, transaction
+from django.db import DatabaseError, OperationalError, transaction
 from django.db.models import BigIntegerField, Count, Q, Sum
 from django.db.models.functions import Cast
 from django.utils import timezone
@@ -14,6 +15,7 @@ from .bloqueo_caja import (
     sesion_activa,
     sqlite_ocupado,
 )
+from .correo_cierre import encolar_cierre
 from .historial_ventas import inicio_dia_chileno, resumir_ventas
 from .models import MovimientoCaja, PagoCliente, SesionCaja
 from .peticion_financiera import uuid_v4
@@ -104,13 +106,15 @@ def transaccion_caja():
         raise
 
 
-def obtener_sesion(sesion_id, *, cerrada=False):
+def obtener_sesion(sesion_id, *, cerrada=False, con_apertura=False):
     entero(sesion_id, "sesion_id", 1, MAX_ID)
     sesiones = SesionCaja.objects.all()
     if cerrada:
         sesiones = sesiones.filter(cerrada_en__isnull=False).select_related(
             "abierta_por", "cerrada_por"
         )
+    elif con_apertura:
+        sesiones = sesiones.select_related("abierta_por")
     try:
         return sesiones.get(pk=sesion_id)
     except SesionCaja.DoesNotExist as error:
@@ -274,8 +278,9 @@ def cerrar_caja(usuario, sesion_id, clave, datos):
     contado = entero(datos.get("efectivo_contado"), "efectivo_contado", 0, MAX_CONTADO)
     observaciones = texto(datos.get("observaciones", ""), "observaciones", 0, 500)
     huella = identificador(datos.get("huella"), "huella")
+    habilitado = settings.CORREO_CIERRE.habilitado
     with transaccion_caja():
-        sesion = obtener_sesion(sesion_id)
+        sesion = obtener_sesion(sesion_id, con_apertura=habilitado)
         if sesion.cerrada_en is not None and sesion.clave_cierre == clave:
             if (
                 sesion.cerrada_por_id,
@@ -326,6 +331,15 @@ def cerrar_caja(usuario, sesion_id, clave, datos):
                 "resumen_cierre",
             ]
         )
+        if habilitado:
+            try:
+                encolar_cierre(sesion)
+            except DatabaseError as error:
+                raise ErrorCaja(
+                    "correo_no_registrado",
+                    "No se pudo registrar el correo. La caja sigue abierta. Vuelve a intentar.",
+                    estado=503,
+                ) from error
         return ResultadoCaja(sesion)
 
 

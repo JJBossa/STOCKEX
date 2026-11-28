@@ -28,6 +28,8 @@ ADMINISTRADOR["inventario"].update(
         "registrar_movimiento_caja",
         "cerrar_caja",
         "consultar_cierres_caja",
+        "consultar_correo_cierre",
+        "recuperar_correo_cierre",
         "registrar_venta_fiada",
         "consultar_cuentas_por_cobrar",
         "registrar_abono",

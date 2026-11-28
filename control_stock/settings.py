@@ -14,8 +14,8 @@ from pathlib import Path
 import os
 
 from django.core.management.utils import get_random_secret_key
+from .correo_cierre import correo_cierre_desde_entorno
 
-# Importar dj_database_url solo si está disponible (para producción en Render)
 try:
     import dj_database_url
 except ImportError:
@@ -466,3 +466,8 @@ CELERY_TASK_SOFT_TIME_LIMIT = 25 * 60  # 25 minutos soft limit
 if CELERY_TASK_ALWAYS_EAGER:
     # En modo eager, las tareas se ejecutan sincrónicamente (útil para desarrollo)
     pass
+
+# Integración de correo de Caja mediante HTTPS.
+CORREO_CIERRE = correo_cierre_desde_entorno(os.environ)
+if os.environ.get("CIERRE_CORREO_PROXY_HTTPS") == "true":
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
