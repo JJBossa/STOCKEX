@@ -2,15 +2,10 @@
 
 <!-- Botón flotante de ayuda -->
 <div class="ayuda-flotante" id="ayuda-flotante">
-    <button type="button" 
-            class="btn btn-info btn-lg rounded-circle shadow-lg" 
-            data-bs-toggle="modal" 
-            data-bs-target="#modalAyuda"
-            style="width: 60px; height: 60px; position: fixed; bottom: 30px; right: 30px; z-index: 1050; background: linear-gradient(135deg, #17a2b8 0%, #138496 100%); border: none; box-shadow: 0 4px 15px rgba(23, 162, 184, 0.4); transition: all 0.3s ease;"
-            onmouseover="this.style.transform='scale(1.1)'; this.style.boxShadow='0 6px 20px rgba(23, 162, 184, 0.6)'"
-            onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='0 4px 15px rgba(23, 162, 184, 0.4)'"
-            title="Ayuda">
-        <i class="bi bi-question-circle-fill" style="font-size: 1.8rem; color: white;"></i>
+    <button type="button" id="btn-ayuda-flotante"
+            class="btn btn-primary stockex-ayuda"
+            data-bs-toggle="modal" data-bs-target="#modalAyuda" aria-label="Ayuda" title="Ayuda">
+        <i class="bi bi-question-circle" aria-hidden="true"></i>
     </button>
 </div>
 
@@ -18,11 +13,11 @@
 <div class="modal fade" id="modalAyuda" tabindex="-1" aria-labelledby="modalAyudaLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
-            <div class="modal-header bg-info text-white">
+            <div class="modal-header">
                 <h5 class="modal-title" id="modalAyudaLabel">
                     <i class="bi bi-question-circle-fill"></i> Ayuda - STOCKEX
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body" id="contenido-ayuda">
                 <!-- El contenido se carga dinámicamente según la página -->
@@ -398,50 +393,14 @@ function cargarAyuda() {
     }
 }
 
-// Cargar ayuda cuando se abre el modal
-document.addEventListener('DOMContentLoaded', function() {
-    const modalAyuda = document.getElementById('modalAyuda');
-    if (modalAyuda) {
-        modalAyuda.addEventListener('show.bs.modal', cargarAyuda);
+document.addEventListener('DOMContentLoaded', () => {
+    const modal = document.getElementById('modalAyuda');
+    const button = document.getElementById('btn-ayuda-flotante');
+    modal.addEventListener('show.bs.modal', cargarAyuda);
+    function abrirAyudaEnlazada() {
+        if (location.hash === '#ayuda-flotante') button.click();
     }
+    abrirAyudaEnlazada();
+    window.addEventListener('hashchange', abrirAyudaEnlazada);
 });
 </script>
-
-<style>
-.ayuda-flotante {
-    position: fixed;
-    bottom: 30px;
-    right: 30px;
-    z-index: 1050;
-}
-
-.ayuda-flotante button:hover {
-    animation: pulse-ayuda 1s infinite;
-}
-
-@keyframes pulse-ayuda {
-    0%, 100% {
-        transform: scale(1);
-    }
-    50% {
-        transform: scale(1.05);
-    }
-}
-
-@media (max-width: 768px) {
-    .ayuda-flotante {
-        bottom: 20px;
-        right: 20px;
-    }
-    
-    .ayuda-flotante button {
-        width: 50px !important;
-        height: 50px !important;
-    }
-    
-    .ayuda-flotante button i {
-        font-size: 1.5rem !important;
-    }
-}
-</style>
-

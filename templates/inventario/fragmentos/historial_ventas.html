@@ -46,8 +46,10 @@
             <div class="hist-panel"><dt>Ventas vigentes</dt><dd>{{ resumen.cantidad_vigente }}</dd></div>
             <div class="hist-panel"><dt>Promedio por venta</dt><dd>{{ resumen.promedio|clp:2 }}</dd></div>
             <div class="hist-panel">
-                <dt>Monto original anulado</dt><dd>{{ resumen.monto_anulado|clp }}</dd>
-                <small>{{ resumen.cantidad_anulada }} venta{{ resumen.cantidad_anulada|pluralize }} anulada{{ resumen.cantidad_anulada|pluralize }}</small>
+                <dt>Monto original anulado</dt>
+                <dd>{{ resumen.monto_anulado|clp }}
+                    <small class="d-block">{{ resumen.cantidad_anulada }} venta{{ resumen.cantidad_anulada|pluralize }} anulada{{ resumen.cantidad_anulada|pluralize }}</small>
+                </dd>
             </div>
         </dl>
         <section class="hist-panel hist-desglose" aria-labelledby="hist-metodos">

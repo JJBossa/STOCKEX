@@ -10,7 +10,7 @@
         <h1>{% if es_admin %}Historial de ventas{% else %}Mis ventas{% endif %}</h1>
         <div class="hist-herramientas" data-controles-accesibilidad>
             {% if perms.inventario.registrar_venta %}
-            <a href="{% url 'punto_venta' %}" class="btn btn-success btn-sm">
+            <a href="{% url 'punto_venta' %}" class="btn btn-outline-primary btn-sm">
                 <i class="bi bi-cash-register" aria-hidden="true"></i> Punto de venta
             </a>
             {% endif %}

@@ -153,7 +153,7 @@
                     <span>Total</span>
                     <output id="pos-total">$0</output>
                 </div>
-                <button class="btn btn-success pos-registrar" id="pos-registrar" type="submit"
+                <button class="btn btn-primary pos-registrar" id="pos-registrar" type="submit"
                         aria-keyshortcuts="Control+Enter" disabled>Registrar venta</button>
                 <p class="pos-atajo pos-ayuda" id="pos-atajo"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> para registrar</p>
             </div>
@@ -161,7 +161,7 @@
     </form>
 
     {% if perms.inventario.registrar_venta_fiada %}
-    <dialog class="stockex-confirmacion card shadow p-3" id="pos-fiado-confirmacion" aria-labelledby="pos-fiado-titulo">
+    <dialog class="stockex-confirmacion card shadow-sm p-3" id="pos-fiado-confirmacion" aria-labelledby="pos-fiado-titulo">
         <h2 class="h5" id="pos-fiado-titulo">Confirmar fiado</h2>
         <dl class="mb-2">
             <dt>Cliente</dt><dd class="text-break" id="pos-fiado-revision-cliente"></dd>
@@ -178,7 +178,7 @@
         </div>
     </dialog>
     {% if es_administrador_nav and perms.inventario.add_cliente %}
-    <dialog class="stockex-confirmacion card shadow p-3" id="pos-cliente-alta" aria-labelledby="pos-cliente-alta-titulo">
+    <dialog class="stockex-confirmacion card shadow-sm p-3" id="pos-cliente-alta" aria-labelledby="pos-cliente-alta-titulo">
         <h2 class="h5" id="pos-cliente-alta-titulo">Crear cliente</h2>
         <form id="pos-cliente-formulario" action="{% url 'crear_cliente' %}" method="post">
             <fieldset disabled>
