@@ -5,6 +5,7 @@ import json
 
 from django.core import signing
 from django.core.exceptions import PermissionDenied
+from django.db import connections
 from django.db.models import (
     BigIntegerField,
     Count,
@@ -39,12 +40,22 @@ CAMPOS_COMPARACION = (
 
 def resumir_fichas(fichas):
     """Anota totales separados por titular, evitando la multiplicación de filas."""
-    titulares = Cliente.ids_del_titular(OuterRef(OuterRef("pk")))
-    ventas = Venta.objects.filter(cliente_id__in=titulares).order_by()
+    referencia = OuterRef(OuterRef("pk"))
+    titulares = Cliente.ids_del_titular(referencia)
+    vinculados = Cliente.objects.filter(principal_id=referencia).order_by().values("pk")
+    sqlite = connections[fichas.db].vendor == "sqlite"
+
+    def titular(campo):
+        if sqlite:
+            # SQLite puede resolver la ficha directa mediante el índice de la FK.
+            return Q(**{campo: OuterRef("pk")}) | Q(**{f"{campo}__in": vinculados})
+        return Q(**{f"{campo}__in": titulares})
+
+    ventas = Venta.objects.filter(titular("cliente_id")).order_by()
     vigentes = ventas.filter(cancelada=False)
-    cuentas = CuentaPorCobrar.objects.filter(cliente_id__in=titulares).order_by()
+    cuentas = CuentaPorCobrar.objects.filter(titular("cliente_id")).order_by()
     pagos = PagoCliente.objects.filter(
-        cuenta_por_cobrar__cliente_id__in=titulares,
+        titular("cuenta_por_cobrar__cliente_id"),
     ).order_by()
 
     # Una agrupación constante para sumar también las fichas vinculadas.
