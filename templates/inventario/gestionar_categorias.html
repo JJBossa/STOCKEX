@@ -77,7 +77,7 @@
                 <input type="hidden" name="categoria_id" id="categoriaId" value="{{ categoria_id }}">
                 <div class="modal-header">
                     <h5 class="modal-title" id="categoriaModalLabel">
-                        <i class="bi bi-tag"></i> <span id="modalTitulo">{% if categoria_id %}Editar categoría{% else %}Nueva categoría{% endif %}</span>
+                        <i class="bi bi-tag" aria-hidden="true"></i> <span id="modalTitulo">{% if categoria_id %}Editar categoría{% else %}Nueva categoría{% endif %}</span>
                     </h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
@@ -94,7 +94,7 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-check-lg"></i> Guardar
+                        <i class="bi bi-check-lg" aria-hidden="true"></i> Guardar
                     </button>
                 </div>
             </form>
@@ -111,19 +111,19 @@
                 <input type="hidden" name="eliminar" value="1">
                 <input type="hidden" name="categoria_id" id="eliminarCategoriaId">
                 <div class="modal-header bg-danger text-white">
-                    <h5 class="modal-title"><i class="bi bi-exclamation-triangle"></i> Confirmar Eliminación</h5>
+                    <h5 class="modal-title"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Confirmar Eliminación</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
                 <div class="modal-body">
                     <p>¿Estás seguro de eliminar la categoría <strong id="eliminarNombre"></strong>?</p>
                     <div class="alert alert-warning" id="alertaProductos" style="display: none;">
-                        <i class="bi bi-exclamation-triangle"></i> Esta categoría tiene <strong id="cantidadProductos"></strong> producto(s) asociados. Los productos quedarán sin categoría.
+                        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Esta categoría tiene <strong id="cantidadProductos"></strong> producto(s) asociados. Los productos quedarán sin categoría.
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-danger">
-                        <i class="bi bi-trash"></i> Eliminar
+                        <i class="bi bi-trash" aria-hidden="true"></i> Eliminar
                     </button>
                 </div>
             </form>

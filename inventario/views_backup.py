@@ -16,6 +16,7 @@ from .utils import es_administrador
 
 logger = logging.getLogger(__name__)
 
+
 @login_required
 def crear_backup(request):
     """Crea un backup de la base de datos desde la interfaz web"""
@@ -60,11 +61,13 @@ def crear_backup(request):
             logger.exception("No se pudo crear la copia de seguridad.")
             messages.error(
                 request,
-                "No se pudo crear la copia de seguridad. Vuelve a intentarlo y avisa al administrador si el problema continúa.",
+                "No se pudo crear la copia de seguridad. "
+                "Vuelve a intentarlo y avisa al administrador si el problema continúa.",
             )
-            return redirect('gestionar_backups')
-    
-    return redirect('gestionar_backups')
+            return redirect("gestionar_backups")
+
+    return redirect("gestionar_backups")
+
 
 @login_required
 def gestionar_backups(request):

@@ -22,3 +22,10 @@
 - Los formularios HTML seleccionados muestran el envío en curso. Caja distingue el envío del resultado confirmado y conserva el comprobante financiero separado del estado del correo.
 - Se reemplazaron los avisos duplicados de producto y copias de seguridad, se añadió una página de acceso denegado y se mantuvieron las confirmaciones e idempotencia financieras.
 - En curso D, con capturas, verificación final y matriz de hallazgos.
+
+## D. Validación y entrega
+
+- Suites completas. SQLite en memoria y archivo, 418 aprobadas y 10 omitidas en cada caso. PostgreSQL 15.20, 427 aprobadas y 1 omitida. Apps Script, 8 aprobadas. Pasaron las comprobaciones Django, estáticos, dependencias y lint.
+- La regresión Chromium verificó el archivo sintético de punta a punta, con conteos del servidor, estado en base, recarga y respuesta perdida tras persistir. También cubrió las validaciones de productos, categorías y usuarios, el cierre de caja y el acceso denegado.
+- El POS y los dos inicios conservaron la cantidad de solicitudes y el tamaño del HTML. El JavaScript global agregó 368 bytes con gzip. El comprobante se abrió a 320, 390, 768 y 1366 px sin desborde y con contraste de texto suficiente.
+- La matriz, las métricas, las derivaciones y ocho capturas quedan en [el informe de usabilidad](STK_10A_USABILIDAD_NOTIFICACIONES.md).
