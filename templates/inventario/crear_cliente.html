@@ -3,7 +3,7 @@
 {% block content %}
 <section class="mx-auto" style="max-width: 44rem">
     <h1 class="h3 mb-3">Crear cliente</h1>
-    <form method="post" class="card">
+    <form method="post" data-procesando="Guardando cliente…" class="card">
         <div class="card-body">
             {% csrf_token %}
             <input type="hidden" name="clave_alta" value="{{ clave_alta }}">

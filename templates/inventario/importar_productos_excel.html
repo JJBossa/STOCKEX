@@ -1,46 +1,66 @@
 {% extends 'base.html' %}
+{% load static %}
 
-{% block title %}Importar Excel - STOCKEX{% endblock %}
+{% block title %}{% if importado %}Importación completada{% else %}Importar Excel{% endif %} - STOCKEX{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-    <h1>Importar Excel</h1>
-    <a href="{% url 'inicio' %}" class="btn btn-outline-secondary">Volver al catálogo</a>
-</div>
+<h1 class="mb-3">{% if importado %}Importación completada{% else %}Importar Excel{% endif %}</h1>
+{% if importado %}
+    {% include "retroalimentacion/aviso.html" with nivel="success" texto="Los cambios ya están guardados en el catálogo. Puedes revisar este resultado sin volver a importar el archivo." only %}
+    {% if resumen.precio_un_peso_total or resumen.sin_categoria %}
+        {% include "retroalimentacion/aviso.html" with nivel="warning" titulo="Importación con advertencias." texto="Revisa los precios de $1 y los productos sin categoría indicados en el resumen." only %}
+    {% endif %}
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <a href="{% url 'productos' %}" class="btn btn-primary">Ver productos</a>
+        <a href="{% url 'importar_productos_excel' %}" class="btn btn-outline-secondary">Importar otro archivo</a>
+    </div>
+{% else %}
+    <a href="{% url 'productos' %}" class="btn btn-outline-secondary mb-3">Volver al catálogo</a>
+    {% if comprobante_no_disponible %}
+        {% include "retroalimentacion/aviso.html" with nivel="warning" titulo="Comprobante no disponible." texto="Busca los productos por SKU en el catálogo para verificar el resultado antes de intentar otra importación." only %}
+    {% endif %}
+    {% if error %}
+        {% include "retroalimentacion/aviso.html" with nivel="error" titulo="No se pudo importar." texto=error only %}
+    {% endif %}
+{% endif %}
 
-{% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
 {% if resumen %}
-<section class="card my-3">
+<section class="card my-3" aria-labelledby="importacion-resumen">
     <div class="card-body">
-        {% if importado %}
-        <h2 class="h5">Importación completada</h2>
-        {% else %}
-        <h2 class="h5">Vista previa</h2>
+        <h2 class="h5" id="importacion-resumen">{% if importado %}Resultado de la importación{% else %}Vista previa{% endif %}</h2>
+        {% if resumen.errores %}
+            {% include "retroalimentacion/aviso.html" with nivel="error" titulo="Archivo rechazado." texto="Corrige las filas indicadas y vuelve a generar la vista previa. El catálogo sigue igual." only %}
         {% endif %}
-        <dl class="row">
-            <dt class="col-sm-5">Filas válidas</dt><dd class="col-sm-7">{{ resumen.validas }}</dd>
-            <dt class="col-sm-5">Productos nuevos</dt><dd class="col-sm-7">{{ resumen.nuevos }}</dd>
-            <dt class="col-sm-5">
-                {% if importado %}Productos actualizados{% else %}Productos por actualizar{% endif %}
-            </dt>
-            <dd class="col-sm-7">{{ resumen.actualizados }}</dd>
-            <dt class="col-sm-5">Productos sin cambios</dt><dd class="col-sm-7">{{ resumen.sin_cambios }}</dd>
-            <dt class="col-sm-5">Productos con precio de $1</dt><dd class="col-sm-7">{{ resumen.precio_un_peso|length }}</dd>
-            <dt class="col-sm-5">Productos sin categoría</dt><dd class="col-sm-7">{{ resumen.sin_categoria }}</dd>
+        <dl class="row mb-0">
+            <dt class="col-8">{% if importado %}Filas procesadas{% else %}Filas válidas{% endif %}</dt>
+            <dd class="col-4">{{ resumen.validas }}</dd>
+            <dt class="col-8">{% if importado %}Productos creados{% else %}Productos nuevos{% endif %}</dt>
+            <dd class="col-4">{{ resumen.nuevos }}</dd>
+            <dt class="col-8">{% if importado %}Productos actualizados{% else %}Productos por actualizar{% endif %}</dt>
+            <dd class="col-4">{{ resumen.actualizados }}</dd>
+            <dt class="col-8">Productos sin cambios</dt><dd class="col-4">{{ resumen.sin_cambios }}</dd>
+            <dt class="col-8">Productos con precio de $1</dt>
+            <dd class="col-4">{% if importado %}{{ resumen.precio_un_peso_total }}{% else %}{{ resumen.precio_un_peso|length }}{% endif %}</dd>
+            <dt class="col-8">Productos sin categoría</dt><dd class="col-4">{{ resumen.sin_categoria }}</dd>
+            {% if resumen.errores %}
+            <dt class="col-8">Filas con errores</dt><dd class="col-4">{{ filas_invalidas }}</dd>
+            {% endif %}
         </dl>
         {% if resumen.precio_un_peso %}
-        <details class="alert alert-warning">
+        <details class="alert alert-warning mt-3 mb-0">
             <summary>Revisar filas con precio de $1</summary>
             <ul class="mb-0">
                 {% for fila in resumen.precio_un_peso %}
                 <li>Fila {{ fila.fila }} · SKU {{ fila.sku }} · {{ fila.nombre }}</li>
                 {% endfor %}
             </ul>
+            {% if importado and resumen.precio_un_peso_total > resumen.precio_un_peso|length %}
+            <p class="mb-0">Se muestran las primeras {{ resumen.precio_un_peso|length }} filas con esta advertencia.</p>
+            {% endif %}
         </details>
         {% endif %}
         {% if resumen.errores %}
-        <h4 class="h6 text-danger">Corrige los errores para importar</h4>
-        <ul>
+        <ul class="mt-3 mb-0">
             {% for error in resumen.errores %}
             <li>Fila {{ error.fila }} · {{ error.motivo }}</li>
             {% endfor %}
@@ -50,21 +70,33 @@
 </section>
 {% endif %}
 
-<form method="post" enctype="multipart/form-data" class="card card-body">
-    {% csrf_token %}
-    {% if vista_previa %}
-    <p>Vuelve a seleccionar el mismo archivo y confirma en los próximos 15 minutos.</p>
-    <input type="hidden" name="vista_previa" value="{{ vista_previa }}">
-    {% else %}
-    <p>Usa un .xlsx o .xlsm de hasta 5 MiB con la hoja Productos y las columnas SKU, Nombre, Categoría y Precio.</p>
-    {% endif %}
-    <label for="archivo" class="form-label">Archivo Excel</label>
-    <input type="file" class="form-control mb-3" id="archivo" name="archivo" accept=".xlsx,.xlsm" required>
-    <div>
-        {% if vista_previa %}
-        <button type="submit" name="accion" value="confirmar" class="btn btn-primary">Confirmar importación</button>
-        {% endif %}
-        <button type="submit" name="accion" value="previsualizar" class="btn btn-outline-primary">Ver vista previa</button>
+{% if not importado %}
+    <div class="card card-body">
+        {% include "retroalimentacion/aviso.html" with nivel="procesamiento" aviso_id="importacion-procesando" only %}
+        {% include "retroalimentacion/aviso.html" with nivel="error" aviso_id="importacion-error" only %}
+        {% include "retroalimentacion/aviso.html" with nivel="warning" aviso_id="importacion-incierta" titulo="Resultado por verificar." texto="No pudimos recibir la confirmación. Busca los productos por SKU en el catálogo antes de volver a importar." only %}
+        <p id="importacion-verificar" hidden><a href="{% url 'productos' %}" class="btn btn-primary">Ver productos</a></p>
+        <form method="post" enctype="multipart/form-data" id="importacion-formulario" data-aviso-procesando="importacion-procesando">
+            {% csrf_token %}
+            {% if vista_previa %}
+            <p id="archivo-ayuda">Vuelve a seleccionar el mismo archivo y confirma en los próximos 15 minutos.</p>
+            <input type="hidden" name="vista_previa" value="{{ vista_previa }}">
+            {% else %}
+            <p id="archivo-ayuda">Usa un archivo .xlsx o .xlsm de hasta 5 MB con la hoja Productos y las columnas SKU, Nombre, Categoría y Precio.</p>
+            {% endif %}
+            <label for="archivo" class="form-label">Archivo Excel (obligatorio)</label>
+            <input type="file" class="form-control mb-3" id="archivo" name="archivo" accept=".xlsx,.xlsm" aria-describedby="archivo-ayuda" required>
+            <div class="d-flex flex-wrap gap-2">
+                {% if vista_previa %}
+                <button type="submit" name="accion" value="confirmar" class="btn btn-primary">Confirmar importación</button>
+                {% endif %}
+                <button type="submit" name="accion" value="previsualizar" class="btn btn-outline-primary" data-procesando="Analizando archivo…">Ver vista previa</button>
+            </div>
+        </form>
     </div>
-</form>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if vista_previa %}<script src="{% static 'js/importar-productos.js' %}"></script>{% endif %}
 {% endblock %}

@@ -11,6 +11,14 @@
         </button>
     {% endif %}
 </header>
+{% include "retroalimentacion/aviso.html" with nivel="procesamiento" aviso_id="categoria-procesando" texto="Cargando categoría…" only %}
+{% include "retroalimentacion/aviso.html" with nivel="error" aviso_id="categoria-error" texto="No se pudo cargar la categoría. Vuelve a seleccionar Editar." only %}
+{% if form.errors %}
+<div class="alert alert-danger" role="alert">
+    Hay datos que corregir para guardar la categoría.
+    <button type="button" class="btn btn-sm btn-outline-danger ms-2" data-bs-toggle="modal" data-bs-target="#categoriaModal">Revisar datos ingresados</button>
+</div>
+{% endif %}
 
 <div class="card">
     <div class="card-body">
@@ -39,7 +47,7 @@
                         </td>
                         <td>
                             {% if perms.inventario.change_categoria %}
-                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="editarCategoria({{ categoria.id }})" aria-label="Editar {{ categoria.nombre }}">
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="editarCategoria(this)" data-url="{% url 'editar_categoria_ajax' categoria.pk %}" aria-label="Editar {{ categoria.nombre }}">
                                 <i class="bi bi-pencil" aria-hidden="true"></i>
                             </button>
                             {% endif %}
@@ -64,37 +72,29 @@
 <div class="modal fade" id="categoriaModal" tabindex="-1" aria-labelledby="categoriaModalLabel" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
-            <form method="post" action="{% url 'gestionar_categorias' %}">
+            <form method="post" data-procesando="Procesando categoría…" action="{% url 'gestionar_categorias' %}">
                 {% csrf_token %}
-                <input type="hidden" name="categoria_id" id="categoriaId">
+                <input type="hidden" name="categoria_id" id="categoriaId" value="{{ categoria_id }}">
                 <div class="modal-header">
                     <h5 class="modal-title" id="categoriaModalLabel">
-                        <i class="bi bi-tag"></i> <span id="modalTitulo">Nueva Categoría</span>
+                        <i class="bi bi-tag" aria-hidden="true"></i> <span id="modalTitulo">{% if categoria_id %}Editar categoría{% else %}Nueva categoría{% endif %}</span>
                     </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
                 <div class="modal-body">
+                    {{ form.non_field_errors }}
+                    {% for campo in form %}
                     <div class="mb-3">
-                        <label for="nombre" class="form-label">Nombre de la Categoría *</label>
-                        <input type="text" class="form-control form-control-lg" id="nombre" name="nombre" required placeholder="Ej: Bebidas, Snacks, Limpieza...">
+                        <label for="{{ campo.id_for_label }}" class="form-label">{{ campo.label }}{% if campo.field.required %} (obligatorio){% endif %}</label>
+                        {{ campo }}
+                        {% if campo.errors %}<div class="text-danger">{{ campo.errors }}</div>{% endif %}
                     </div>
-                    <div class="mb-3">
-                        <label for="descripcion" class="form-label">Descripción</label>
-                        <textarea class="form-control" id="descripcion" name="descripcion" rows="3" placeholder="Descripción opcional de la categoría"></textarea>
-                    </div>
-                    <div class="mb-3">
-                        <label for="color" class="form-label">Color</label>
-                        <div class="d-flex align-items-center gap-3">
-                            <input type="color" class="form-control form-control-color" id="color" name="color" value="#667eea" style="width: 60px; height: 50px;">
-                            <span class="text-muted" id="colorHex">#667eea</span>
-                        </div>
-                        <small class="text-muted">Este color se mostrará en las etiquetas de categoría</small>
-                    </div>
+                    {% endfor %}
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-check-lg"></i> Guardar
+                        <i class="bi bi-check-lg" aria-hidden="true"></i> Guardar
                     </button>
                 </div>
             </form>
@@ -106,24 +106,24 @@
 <div class="modal fade" id="eliminarModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
-            <form method="post" action="{% url 'gestionar_categorias' %}">
+            <form method="post" data-procesando="Procesando categoría…" action="{% url 'gestionar_categorias' %}">
                 {% csrf_token %}
                 <input type="hidden" name="eliminar" value="1">
                 <input type="hidden" name="categoria_id" id="eliminarCategoriaId">
                 <div class="modal-header bg-danger text-white">
-                    <h5 class="modal-title"><i class="bi bi-exclamation-triangle"></i> Confirmar Eliminación</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <h5 class="modal-title"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Confirmar Eliminación</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
                 <div class="modal-body">
                     <p>¿Estás seguro de eliminar la categoría <strong id="eliminarNombre"></strong>?</p>
                     <div class="alert alert-warning" id="alertaProductos" style="display: none;">
-                        <i class="bi bi-exclamation-triangle"></i> Esta categoría tiene <strong id="cantidadProductos"></strong> producto(s) asociados. Los productos quedarán sin categoría.
+                        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Esta categoría tiene <strong id="cantidadProductos"></strong> producto(s) asociados. Los productos quedarán sin categoría.
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-danger">
-                        <i class="bi bi-trash"></i> Eliminar
+                        <i class="bi bi-trash" aria-hidden="true"></i> Eliminar
                     </button>
                 </div>
             </form>
@@ -134,40 +134,45 @@
 
 {% block extra_js %}
 <script>
-    // Actualizar texto del color hex
-    document.getElementById('color').addEventListener('input', function() {
-        document.getElementById('colorHex').textContent = this.value;
-    });
-    
+    const estadoCategoria = document.getElementById('categoria-procesando');
+    const errorCategoria = document.getElementById('categoria-error');
+    const formularioCategoria = document.querySelector('#categoriaModal form');
+
+    function prepararCategoria(datos, titulo) {
+        formularioCategoria.elements.categoria_id.value = datos.id;
+        formularioCategoria.elements.nombre.value = datos.nombre;
+        formularioCategoria.elements.descripcion.value = datos.descripcion;
+        formularioCategoria.elements.color.value = datos.color;
+        document.getElementById('modalTitulo').textContent = titulo;
+    }
+
     function limpiarFormulario() {
-        document.getElementById('categoriaId').value = '';
-        document.getElementById('nombre').value = '';
-        document.getElementById('descripcion').value = '';
-        document.getElementById('color').value = '#667eea';
-        document.getElementById('colorHex').textContent = '#667eea';
-        document.getElementById('modalTitulo').textContent = 'Nueva Categoría';
+        prepararCategoria({id: '', nombre: '', descripcion: '', color: '#667eea'}, 'Nueva categoría');
     }
-    
-    function editarCategoria(id) {
-        fetch(`/categorias/${id}/ajax/`)
-            .then(response => response.json())
-            .then(data => {
-                document.getElementById('categoriaId').value = data.id;
-                document.getElementById('nombre').value = data.nombre;
-                document.getElementById('descripcion').value = data.descripcion;
-                document.getElementById('color').value = data.color;
-                document.getElementById('colorHex').textContent = data.color;
-                document.getElementById('modalTitulo').textContent = 'Editar Categoría';
-                
-                var modal = new bootstrap.Modal(document.getElementById('categoriaModal'));
-                modal.show();
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                alert('Error al cargar la categoría');
-            });
+
+    async function editarCategoria(boton) {
+        if (!estadoCategoria.hidden) return;
+        estadoCategoria.hidden = false;
+        errorCategoria.hidden = true;
+        boton.disabled = true;
+        try {
+            const respuesta = await fetch(boton.dataset.url, {signal: AbortSignal.timeout(15000)});
+            if (!respuesta.ok || respuesta.redirected) throw new Error();
+            prepararCategoria(await respuesta.json(), 'Editar categoría');
+            bootstrap.Modal.getOrCreateInstance('#categoriaModal').show();
+        } catch {
+            errorCategoria.hidden = false;
+        } finally {
+            estadoCategoria.hidden = true;
+            boton.disabled = false;
+            if (!errorCategoria.hidden) boton.focus();
+        }
     }
-    
+
+    {% if form.errors %}
+    window.bootstrap?.Modal.getOrCreateInstance('#categoriaModal').show();
+    {% endif %}
+
     function confirmarEliminar(id, nombre, cantidadProductos) {
         document.getElementById('eliminarCategoriaId').value = id;
         document.getElementById('eliminarNombre').textContent = nombre;

@@ -3,7 +3,7 @@
 {% block title %}Comprobante de eliminación · STOCKEX{% endblock %}
 {% block content %}
 <h1>Comprobante de eliminación</h1>
-<p class="alert alert-success" role="status">Eliminación confirmada.</p>
+{% include "retroalimentacion/aviso.html" with nivel="success" texto="Eliminación confirmada." only %}
 <section class="card card-body mb-3">
     {% timezone "America/Santiago" %}
     <dl class="row mb-0">

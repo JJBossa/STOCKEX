@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Acceso denegado - STOCKEX{% endblock %}
+{% block content %}
+<h1>Acceso denegado</h1>
+{% include "retroalimentacion/aviso.html" with nivel="error" texto="No tienes permiso para realizar esta acción. Si necesitas acceso, pídeselo a un administrador." only %}
+<a href="{% url 'inicio' %}" class="btn btn-primary">Volver a Inicio</a>
+{% endblock %}

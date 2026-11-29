@@ -29,7 +29,7 @@
     </table>
 </div>
 {% if resumen %}
-<form method="post" class="card card-body">
+<form method="post" data-procesando="Consolidando fichas…" class="card card-body">
     {% csrf_token %}
     <h2 class="h4">Confirmar consolidación</h2>
     <p>Saldo conjunto <strong class="stockex-numero">${{ resumen.saldo|floatformat:"0g" }}</strong>. Las operaciones conservarán su ficha de origen y se podrán consultar desde la ficha principal.</p>

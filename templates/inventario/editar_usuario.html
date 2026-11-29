@@ -7,57 +7,62 @@
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-    <h2><i class="bi bi-pencil"></i> Editar Usuario: {{ usuario.username }}</h2>
+    <h2><i class="bi bi-pencil" aria-hidden="true"></i> Editar Usuario: {{ usuario.username }}</h2>
     <div class="d-flex gap-2">
         <a href="{% url 'inicio' %}" class="btn btn-secondary">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
+            <i class="bi bi-arrow-left" aria-hidden="true"></i> Volver al Inicio
         </a>
         <a href="{% url 'listar_usuarios' %}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left"></i> Volver a Usuarios
+            <i class="bi bi-arrow-left" aria-hidden="true"></i> Volver a Usuarios
         </a>
     </div>
 </div>
 
 <div class="card">
     <div class="card-body">
-        <form method="post">
+        <form method="post" data-procesando="Guardando cambios…">
             {% csrf_token %}
+            {% include "retroalimentacion/errores_formulario.html" %}
             
             <div class="row mb-3">
                 <div class="col-md-6">
-                    <label class="form-label">Nombre de Usuario <span class="text-danger">*</span></label>
+                    <label class="form-label" for="id_username">Nombre de Usuario <span class="text-danger">*</span></label>
                     <input type="text" 
                            class="form-control" 
-                           name="username" 
-                           value="{{ usuario.username }}" 
+                           name="username" id="id_username" {% if form.username.errors %}aria-invalid="true" aria-describedby="id_username_error"{% endif %}
+                           value="{% if form %}{{ form.username.value|default_if_none:'' }}{% else %}{{ usuario.username|default_if_none:'' }}{% endif %}"
                            required>
+                    {% if form.username.errors %}<div class="text-danger">{{ form.username.errors }}</div>{% endif %}
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label">Email</label>
+                    <label class="form-label" for="id_email">Email</label>
                     <input type="email" 
                            class="form-control" 
-                           name="email" 
-                           value="{{ usuario.email|default:'' }}" 
+                           name="email" id="id_email" {% if form.email.errors %}aria-invalid="true" aria-describedby="id_email_error"{% endif %}
+                           value="{% if form %}{{ form.email.value|default_if_none:'' }}{% else %}{{ usuario.email|default_if_none:'' }}{% endif %}"
                            placeholder="usuario@ejemplo.com">
+                    {% if form.email.errors %}<div class="text-danger">{{ form.email.errors }}</div>{% endif %}
                 </div>
             </div>
             
             <div class="row mb-3">
                 <div class="col-md-6">
-                    <label class="form-label">Nombre</label>
+                    <label class="form-label" for="id_first_name">Nombre</label>
                     <input type="text" 
                            class="form-control" 
-                           name="first_name" 
-                           value="{{ usuario.first_name|default:'' }}" 
+                           name="first_name" id="id_first_name" {% if form.first_name.errors %}aria-invalid="true" aria-describedby="id_first_name_error"{% endif %}
+                           value="{% if form %}{{ form.first_name.value|default_if_none:'' }}{% else %}{{ usuario.first_name|default_if_none:'' }}{% endif %}"
                            placeholder="Juan">
+                    {% if form.first_name.errors %}<div class="text-danger">{{ form.first_name.errors }}</div>{% endif %}
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label">Apellido</label>
+                    <label class="form-label" for="id_last_name">Apellido</label>
                     <input type="text" 
                            class="form-control" 
-                           name="last_name" 
-                           value="{{ usuario.last_name|default:'' }}" 
+                           name="last_name" id="id_last_name" {% if form.last_name.errors %}aria-invalid="true" aria-describedby="id_last_name_error"{% endif %}
+                           value="{% if form %}{{ form.last_name.value|default_if_none:'' }}{% else %}{{ usuario.last_name|default_if_none:'' }}{% endif %}"
                            placeholder="Pérez">
+                    {% if form.last_name.errors %}<div class="text-danger">{{ form.last_name.errors }}</div>{% endif %}
                 </div>
             </div>
             
@@ -68,9 +73,9 @@
                                type="checkbox" 
                                name="is_active" 
                                id="is_active"
-                               {% if usuario.is_active %}checked{% endif %}>
+                               {% if form %}{% if form.is_active.value %}checked{% endif %}{% elif usuario.is_active %}checked{% endif %}>
                         <label class="form-check-label" for="is_active">
-                            <i class="bi bi-check-circle"></i> Usuario Activo
+                            <i class="bi bi-check-circle" aria-hidden="true"></i> Usuario Activo
                         </label>
                         <small class="form-text text-muted d-block">
                             Si está desactivado, el usuario no podrá iniciar sesión.
@@ -80,16 +85,16 @@
             </div>
             
             <div class="alert alert-info">
-                <i class="bi bi-info-circle"></i> 
+                <i class="bi bi-info-circle" aria-hidden="true"></i>
                 <strong>Nota:</strong> Para cambiar la contraseña, usa la opción "Resetear Contraseña" desde la lista de usuarios.
             </div>
             
             <div class="d-flex justify-content-end gap-2">
                 <a href="{% url 'listar_usuarios' %}" class="btn btn-secondary">
-                    <i class="bi bi-x-circle"></i> Cancelar
+                    <i class="bi bi-x-circle" aria-hidden="true"></i> Cancelar
                 </a>
                 <button type="submit" class="btn btn-primary">
-                    <i class="bi bi-check-circle"></i> Guardar Cambios
+                    <i class="bi bi-check-circle" aria-hidden="true"></i> Guardar Cambios
                 </button>
             </div>
         </form>
@@ -98,7 +103,7 @@
 <section class="card mt-3" aria-labelledby="personalizacion-titulo">
     <div class="card-body">
         <h2 id="personalizacion-titulo">Personalización</h2>
-        <form method="post">
+        <form method="post" data-procesando="Guardando cambios…">
             {% csrf_token %}
             <input type="hidden" name="accion" value="personalizacion">
             <div class="mb-3">

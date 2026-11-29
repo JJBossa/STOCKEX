@@ -287,3 +287,37 @@ document.addEventListener('DOMContentLoaded', () => {
     initLazyLoading();
     initInfiniteScroll();
 });
+
+// Los formularios HTML conservan el nombre y el valor del botón que se envía.
+const enviosStockex = new Map();
+document.addEventListener('submit', evento => {
+    if (evento.defaultPrevented) return;
+    const formulario = evento.target;
+    if (enviosStockex.has(formulario)) {
+        evento.preventDefault();
+        return;
+    }
+    const boton = evento.submitter;
+    const etiqueta = boton?.dataset.procesando || formulario.dataset.procesando;
+    if (!boton || !etiqueta) return;
+
+    const contenido = [...boton.childNodes];
+    boton.setAttribute('aria-disabled', 'true');
+    boton.textContent = etiqueta;
+    const aviso = document.getElementById(formulario.dataset.avisoProcesando);
+    if (aviso) {
+        aviso.hidden = false;
+        aviso.querySelector('[data-aviso-texto]').textContent = etiqueta;
+    }
+    enviosStockex.set(formulario, () => {
+        boton.removeAttribute('aria-disabled');
+        boton.replaceChildren(...contenido);
+        if (aviso) aviso.hidden = true;
+    });
+});
+
+window.addEventListener('pageshow', evento => {
+    if (!evento.persisted) return;
+    enviosStockex.forEach(restaurar => restaurar());
+    enviosStockex.clear();
+});

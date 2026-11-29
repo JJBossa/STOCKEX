@@ -1,3 +1,5 @@
+import logging
+
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
@@ -21,6 +23,8 @@ from .access import permiso_requerido
 from .preferencias_operativas import destino_al_entrar, destino_siguiente
 from .views_administracion import inicio_administrativo
 from .views_operaciones import inicio_operativo
+
+logger = logging.getLogger(__name__)
 
 
 @never_cache
@@ -92,8 +96,12 @@ def editar_producto(request, producto_id):
                     producto.save()
                     registrar_cambio(producto, request.user, 'editar', 'imagen', 'Imagen eliminada', 'Sin imagen')
                     messages.success(request, 'Imagen eliminada exitosamente.')
-                except Exception as e:
-                    messages.error(request, f'Error al eliminar la imagen: {str(e)}')
+                except Exception:
+                    logger.exception("No se pudo eliminar la imagen del producto.")
+                    messages.error(
+                        request,
+                        "No se pudo eliminar la imagen. Vuelve a intentarlo desde el producto.",
+                    )
             else:
                 messages.warning(request, 'El producto no tiene imagen para eliminar.')
             return redirect('editar_producto', producto_id=producto.id)

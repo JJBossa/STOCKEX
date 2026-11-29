@@ -21,14 +21,14 @@
             <form class="mt-2" method="post" action="{% url 'caja_correo_recuperar' sesion.pk envio.pk %}">
                 {% csrf_token %}
                 {% if envio.reintentar %}
-                <button class="btn btn-outline-primary btn-sm" type="submit" name="accion" value="reintentar">Programar un reintento</button>
+                <button class="btn btn-outline-primary btn-sm" type="submit" name="accion" value="reintentar" data-procesando="Programando reintento…">Programar un reintento</button>
                 {% endif %}
                 {% if envio.conciliar %}
                 <div class="form-check mb-2">
                     <input class="form-check-input" type="checkbox" name="evidencia" value="confirmada" id="correo-{{ envio.pk }}" required>
                     <label class="form-check-label" for="correo-{{ envio.pk }}">Verifiqué el envío con esta referencia.</label>
                 </div>
-                <button class="btn btn-outline-primary btn-sm" type="submit" name="accion" value="conciliar">Registrar confirmación</button>
+                <button class="btn btn-outline-primary btn-sm" type="submit" name="accion" value="conciliar" data-procesando="Guardando confirmación…">Registrar confirmación</button>
                 {% endif %}
             </form>
             {% endif %}

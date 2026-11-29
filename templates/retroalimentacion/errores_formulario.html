@@ -1,0 +1,14 @@
+{% if form.errors %}
+<div class="alert alert-danger" role="alert">
+    <i class="bi bi-x-octagon" aria-hidden="true"></i>
+    <strong>Revisa los campos destacados antes de continuar.</strong>
+    {{ form.non_field_errors }}
+    {% if not form.non_field_errors or form.errors|length > 1 %}
+    <ul class="mt-2 mb-0">
+        {% for campo in form %}
+            {% if campo.errors %}<li><a class="alert-link" href="#{{ campo.id_for_label }}">{{ campo.label }}</a></li>{% endif %}
+        {% endfor %}
+    </ul>
+    {% endif %}
+</div>
+{% endif %}

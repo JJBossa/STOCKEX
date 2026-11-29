@@ -151,7 +151,7 @@ try {
     const seller = await roles.newPage();
     await entrar(seller, "pos-vendedor-a");
     assert.deepEqual((await nav(seller).getByRole("link").allTextContents()).map(x => x.trim()),
-        ["Inicio", "Punto de venta", "Mis ventas", "Productos"]);
+        ["Inicio", "Punto de venta", "Mis ventas", "Caja", "Fiados", "Productos"]);
     await roles.clearCookies();
     await entrar(seller, "pos-consulta");
     for (const name of ["Mis ventas", "Caja", "Fiados", "Usuarios"]) await link(seller, name).waitFor();
