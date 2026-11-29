@@ -6,8 +6,6 @@ from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, OperationalError
-from django.db.models import Value
-from django.db.models.functions import Replace, Trim, Upper
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
@@ -15,12 +13,14 @@ from django.views.decorators.http import require_http_methods
 
 from .access import permiso_requerido
 from .bloqueo_caja import sqlite_ocupado
+from .busqueda_clientes import cliente_json
 from .caja import ErrorCaja, identificador, transaccion_caja
 from .fiados import REGISTRAR_FIADO
+from .identidad_clientes import normalizar_nombre
 from .models import Cliente
 from .peticion_financiera import ErrorJSON, comprobar_cuenta, leer_json
 from .registro_ventas import PERMISO_REGISTRAR_VENTA
-from .rut_clientes import coincidencia_rut, normalizar_rut
+from .rut_clientes import normalizar_rut
 from .views_caja import endpoint_caja
 
 PERMISO_ALTA_POS = "inventario.crear_cliente_pos"
@@ -77,10 +77,6 @@ def datos_cliente(formulario):
     return {campo: valor or None for campo, valor in formulario.cleaned_data.items()}
 
 
-def cliente_json(cliente):
-    return {"id": cliente.pk, "nombre": cliente.nombre, "rut": cliente.rut}
-
-
 def identidad_alta(usuario, clave, datos):
     clave = identificador(clave, "Idempotency-Key")
     try:
@@ -119,8 +115,18 @@ def guardar_cliente(usuario, parametros, clave):
 
 
 def respuesta_alta(cliente, creada):
+    seleccion = cliente.principal
     return JsonResponse(
-        {**cliente_json(cliente), "activo": cliente.activo, "repetida": not creada},
+        {
+            **cliente_json(cliente),
+            "activo": cliente.activo,
+            "repetida": not creada,
+            **(
+                {"cliente_principal": cliente_json(seleccion)}
+                if seleccion and seleccion.activo
+                else {}
+            ),
+        },
         status=201 if creada else 200,
     )
 
@@ -128,8 +134,11 @@ def respuesta_alta(cliente, creada):
 def verificar_coincidencias_pos(datos, coincidencias_revisadas):
     rut = datos["rut"]
     if rut:
-        titular = Cliente.objects.filter(coincidencia_rut(rut)).first()
-        if titular:
+        ficha = (
+            Cliente.objects.filter(rut_busqueda=rut).select_related("principal").first()
+        )
+        if ficha:
+            titular = ficha.principal or ficha
             raise ErrorCaja(
                 "rut_en_conflicto",
                 "El RUT ya está registrado. Selecciona la ficha existente si está activa.",
@@ -137,23 +146,20 @@ def verificar_coincidencias_pos(datos, coincidencias_revisadas):
                 clientes=[cliente_json(titular)] if titular.activo else [],
             )
 
-    nombre = datos["nombre"].upper()
-    nombre_bd = Upper(Trim("nombre"))
-    for minuscula, mayuscula, simple in zip("áéíóúüñ", "ÁÉÍÓÚÜÑ", "AEIOUUN"):
-        nombre_bd = Replace(nombre_bd, Value(minuscula), Value(simple))
-        nombre_bd = Replace(nombre_bd, Value(mayuscula), Value(simple))
-        nombre = nombre.replace(mayuscula, simple)
     coincidencias = list(
-        Cliente.objects.alias(nombre_busqueda=nombre_bd)
-        .filter(nombre_busqueda=nombre)
-        .only("nombre", "rut", "activo", "limite_credito")
+        Cliente.objects.filter(nombre_busqueda=normalizar_nombre(datos["nombre"]))
+        .select_related("principal")
         .order_by("pk")[:21]
     )
+    titulares = {}
+    for ficha in coincidencias:
+        titular = ficha.principal or ficha
+        titulares[titular.pk] = titular
     # Ante una ficha restringida, una persona distinta requiere un RUT en ambas fichas.
     if len(coincidencias) > 20 or any(
         (not cliente.activo or cliente.limite_credito != 0)
         and not (rut and normalizar_rut(cliente.rut))
-        for cliente in coincidencias
+        for cliente in titulares.values()
     ):
         raise ErrorCaja(
             "identidad_no_confirmada",
@@ -162,7 +168,7 @@ def verificar_coincidencias_pos(datos, coincidencias_revisadas):
             estado=409,
             clientes=[
                 cliente_json(cliente)
-                for cliente in coincidencias[:20]
+                for cliente in list(titulares.values())[:20]
                 if cliente.activo
             ],
         )
@@ -174,7 +180,9 @@ def verificar_coincidencias_pos(datos, coincidencias_revisadas):
             estado=409,
             coincidencias=ids,
             clientes=[
-                cliente_json(cliente) for cliente in coincidencias if cliente.activo
+                cliente_json(cliente)
+                for cliente in titulares.values()
+                if cliente.activo
             ],
         )
 
@@ -204,7 +212,11 @@ def crear_cliente_pos(request, clave, datos):
     identificador_alta, huella = identidad_alta(request.user, clave, datos)
     try:
         with transaccion_caja():
-            cliente = Cliente.objects.filter(clave_alta=identificador_alta).first()
+            cliente = (
+                Cliente.objects.filter(clave_alta=identificador_alta)
+                .select_related("principal")
+                .first()
+            )
             if cliente:
                 verificar_huella(cliente, huella)
                 return respuesta_alta(cliente, False)
@@ -247,7 +259,8 @@ def crear_cliente(request):
                     )
             else:
                 datos = request.POST
-            cliente, creada = guardar_cliente(request.user, datos, clave)
+            with transaccion_caja():
+                cliente, creada = guardar_cliente(request.user, datos, clave)
             if api:
                 return respuesta_alta(cliente, creada)
             messages.success(request, "Cliente registrado.")

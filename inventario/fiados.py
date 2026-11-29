@@ -121,7 +121,8 @@ def error_conciliacion():
 
 
 def saldo_cliente(cliente):
-    totales = cuentas_auditadas(cliente.cuentas_por_cobrar.all()).aggregate(
+    cuentas = CuentaPorCobrar.objects.filter(cliente.titularidad_financiera())
+    totales = cuentas_auditadas(cuentas).aggregate(
         pendientes=Count("pk", filter=PENDIENTES),
         saldo=Sum(
             Cast("monto_total", BigIntegerField())
@@ -139,7 +140,7 @@ def saldo_cliente(cliente):
 def validar_cliente_fiado(cliente_id, total):
     """Valida dentro de la transacción iniciada por el registro de ventas."""
     cliente = Cliente.objects.filter(pk=cliente_id).first()
-    if cliente is None or not cliente.activo:
+    if cliente is None or not cliente.activo or cliente.principal_id is not None:
         raise ErrorCaja(
             "cliente_no_elegible", "Elige un cliente activo existente.", estado=409
         )

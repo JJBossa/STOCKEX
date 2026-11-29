@@ -1,120 +1,138 @@
-"""
-Vistas para gestión de clientes
-"""
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required
+"""Gestión administrativa y selección de clientes."""
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.db import IntegrityError
 from django.db.models.deletion import ProtectedError
-from django.db.models import Q, Sum, Count
-from django.core.paginator import Paginator
 from django.http import HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
-from .models import Cliente, Venta, CuentaPorCobrar
-from .utils import es_administrador, normalizar_texto, logger
-from .access import permiso_requerido
+from django.views.decorators.http import require_GET, require_http_methods
+
+from . import fiados
+from .access import permiso_requerido, ventas_visibles
+from .busqueda_clientes import clientes_encontrados, clientes_pos, tipo_coincidencia
 from .caja import ErrorCaja, transaccion_caja
-from .fiados import validar_limite_credito
-
-
-@never_cache
-@permiso_requerido('inventario.view_cliente', administrativo=True)
-def listar_clientes(request):
-    """Lista todos los clientes con búsqueda y filtros"""
-    clientes = Cliente.objects.all()
-    
-    # Búsqueda
-    query = request.GET.get('q', '').strip()
-    if query:
-        query_normalizado = normalizar_texto(query)
-        q_objects = Q(nombre__icontains=query) | Q(rut__icontains=query) | Q(email__icontains=query)
-        clientes = clientes.filter(q_objects)
-    
-    # Filtros
-    tipo_cliente = request.GET.get('tipo', '')
-    if tipo_cliente:
-        clientes = clientes.filter(tipo_cliente=tipo_cliente)
-    
-    activo = request.GET.get('activo', '')
-    if activo == '1':
-        clientes = clientes.filter(activo=True)
-    elif activo == '0':
-        clientes = clientes.filter(activo=False)
-    
-    # Ordenamiento
-    orden = request.GET.get("orden", "nombre")
-    if orden == "nombre":
-        clientes = clientes.order_by("nombre")
-    elif orden == "total_compras":
-        clientes = clientes.annotate(
-            total=Sum("ventas__total", filter=Q(ventas__cancelada=False), default=0)
-        ).order_by("-total", "nombre", "pk")
-    elif orden == "saldo_pendiente":
-        # Ordenar por saldo pendiente (más complejo, se hace después)
-        pass
-    
-    # Paginación
-    paginator = Paginator(clientes, 20)
-    page_number = request.GET.get('page')
-    page_obj = paginator.get_page(page_number)
-    
-    context = {
-        'clientes': page_obj,
-        'query': query,
-        'tipo_cliente': tipo_cliente,
-        'activo': activo,
-        'orden': orden,
-        'es_admin': es_administrador(request.user),
-    }
-
-    return render(request, "inventario/listar_clientes.html", context)
+from .consolidacion_clientes import resumir_fichas
+from .models import Cliente, CuentaPorCobrar, PagoCliente
+from .views_panel_fiados import pagina_cursor
 
 
 @never_cache
 @permiso_requerido("inventario.view_cliente", administrativo=True)
-def detalle_cliente(request, cliente_id):
-    """Detalle de un cliente con historial"""
-    cliente = get_object_or_404(Cliente, id=cliente_id)
-
-    # Ventas del cliente
-    ventas = Venta.objects.filter(cliente=cliente, cancelada=False).order_by("-fecha")[
-        :10
-    ]
-
-    # Cuentas por cobrar
-    cuentas_por_cobrar = CuentaPorCobrar.objects.filter(cliente=cliente).order_by(
-        "-fecha_emision"
-    )[:10]
-
-    # Estadísticas
-    total_ventas = cliente.total_compras
-    cantidad_ventas = cliente.cantidad_ventas
-    saldo_pendiente = cliente.saldo_pendiente
-
-    context = {
-        "cliente": cliente,
-        "ventas": ventas,
-        "cuentas_por_cobrar": cuentas_por_cobrar,
-        "total_ventas": total_ventas,
-        "cantidad_ventas": cantidad_ventas,
-        "saldo_pendiente": saldo_pendiente,
-        "es_admin": es_administrador(request.user),
+@require_GET
+def listar_clientes(request):
+    clientes = Cliente.objects.select_related("principal")
+    query = request.GET.get("q", "").strip()[:100]
+    tipo_cliente = request.GET.get("tipo", "")
+    if tipo_cliente:
+        clientes = clientes.filter(tipo_cliente=tipo_cliente)
+    activo = request.GET.get("activo", "")
+    if activo in {"0", "1"}:
+        clientes = clientes.filter(activo=activo == "1")
+    orden = request.GET.get("orden", "nombre")
+    ordenes = {
+        "total_compras": ["-resumen_compras"],
+        "saldo_pendiente": ["resumen_inconsistente", "-resumen_saldo"],
     }
+    clientes = resumir_fichas(clientes)
+    prioridad = []
+    if query:
+        clientes = clientes_encontrados(clientes, query, email=True)
+        prioridad = ["prioridad"]
+    clientes = clientes.order_by(*prioridad, *ordenes.get(orden, []), "nombre", "pk")
+    pagina = Paginator(clientes, 20).get_page(request.GET.get("page"))
+    if query:
+        for cliente in pagina:
+            cliente.coincidencia = tipo_coincidencia(cliente.prioridad)
+    parametros = request.GET.copy()
+    parametros.pop("page", None)
+    return render(
+        request,
+        "inventario/listar_clientes.html",
+        {
+            "clientes": pagina,
+            "query": query,
+            "tipo_cliente": tipo_cliente,
+            "activo": activo,
+            "orden": orden,
+            "es_admin": True,
+            "sin_pagina": parametros.urlencode(),
+        },
+    )
 
-    return render(request, "inventario/detalle_cliente.html", context)
+
+@never_cache
+@permiso_requerido("inventario.view_cliente", administrativo=True)
+@require_GET
+def detalle_cliente(request, cliente_id):
+    clientes = resumir_fichas(
+        Cliente.objects.select_related("principal", "consolidacion__usuario")
+    )
+    cliente = get_object_or_404(clientes, pk=cliente_id)
+    mostrar_historial = request.user.has_perm(fiados.CONSULTAR_CUENTAS)
+    ventas, mas_ventas = pagina_cursor(
+        request,
+        ventas_visibles(request.user)
+        .filter(cliente.titularidad_financiera())
+        .select_related("cliente"),
+        "ventas_antes_de",
+    )
+    cuentas, mas_cuentas = pagina_cursor(
+        request,
+        fiados.cuentas_auditadas(
+            CuentaPorCobrar.objects.filter(cliente.titularidad_financiera())
+        ).select_related("cliente"),
+        "cuentas_antes_de",
+    )
+    abonos, mas_abonos = pagina_cursor(
+        request,
+        PagoCliente.objects.filter(
+            cliente.titularidad_financiera("cuenta_por_cobrar__cliente")
+        ).select_related("usuario", "cuenta_por_cobrar__cliente"),
+        "abonos_antes_de",
+    )
+    vinculadas, mas_vinculadas = pagina_cursor(
+        request,
+        cliente.fichas_vinculadas.all(),
+        "vinculadas_antes_de",
+    )
+    return render(
+        request,
+        "inventario/detalle_cliente.html",
+        {
+            "cliente": cliente,
+            "ventas": ventas,
+            "mas_ventas": mas_ventas,
+            "cuentas_por_cobrar": cuentas,
+            "mas_cuentas": mas_cuentas,
+            "abonos": abonos,
+            "mas_abonos": mas_abonos,
+            "vinculadas": vinculadas,
+            "mas_vinculadas": mas_vinculadas,
+            "mostrar_historial": mostrar_historial,
+        },
+    )
 
 
 @permiso_requerido("inventario.change_cliente", administrativo=True)
+@require_http_methods(["GET", "POST"])
 def editar_cliente(request, cliente_id):
     if request.method == "POST":
         try:
             with transaccion_caja():
                 cliente = get_object_or_404(Cliente, pk=cliente_id)
+                if cliente.principal_id:
+                    raise ErrorCaja(
+                        "cliente_vinculado",
+                        "La ficha vinculada es de solo lectura.",
+                        estado=409,
+                    )
                 limite = Cliente._meta.get_field("limite_credito").clean(
                     request.POST.get("limite_credito") or "0", cliente
                 )
-                validar_limite_credito(cliente, limite)
+                fiados.validar_limite_credito(cliente, limite)
                 cliente.limite_credito = limite
                 cliente.nombre = request.POST.get("nombre", "").strip()
                 if not cliente.nombre:
@@ -130,6 +148,15 @@ def editar_cliente(request, cliente_id):
                 ):
                     setattr(cliente, campo, request.POST.get(campo, "").strip() or None)
                 cliente.activo = request.POST.get("activo") == "on"
+                cliente.full_clean(
+                    exclude=(
+                        "principal",
+                        "nombre_busqueda",
+                        "bloque_nombre",
+                        "rut_busqueda",
+                        "telefono_busqueda",
+                    )
+                )
                 cliente.save()
             messages.success(
                 request, f'Cliente "{cliente.nombre}" actualizado exitosamente.'
@@ -149,6 +176,8 @@ def editar_cliente(request, cliente_id):
             )
 
     cliente = get_object_or_404(Cliente, pk=cliente_id)
+    if cliente.principal_id:
+        return HttpResponse("La ficha vinculada es de solo lectura.", status=409)
     return render(
         request,
         "inventario/editar_cliente.html",
@@ -157,6 +186,7 @@ def editar_cliente(request, cliente_id):
 
 
 @permiso_requerido("inventario.delete_cliente", administrativo=True)
+@require_http_methods(["GET", "POST"])
 def eliminar_cliente(request, cliente_id):
     """Eliminar un cliente (solo si no tiene ventas)"""
     cliente = get_object_or_404(Cliente, id=cliente_id)
@@ -192,29 +222,7 @@ def eliminar_cliente(request, cliente_id):
 
 @never_cache
 @permiso_requerido("inventario.view_cliente")
+@require_GET
 def buscar_cliente_api(request):
-    """API para buscar clientes (autocompletado)"""
-    query = request.GET.get('q', '').strip()
-    
-    if len(query) < 2:
-        return JsonResponse({'clientes': []})
-    
-    try:
-        clientes = Cliente.objects.filter(
-            Q(nombre__icontains=query) | Q(rut__icontains=query)
-        ).filter(activo=True)[:10]
-        
-        resultados = []
-        for cliente in clientes:
-            resultados.append({
-                'id': cliente.id,
-                'nombre': cliente.nombre,
-                'rut': cliente.rut or '',
-                'email': cliente.email or '',
-                'telefono': cliente.telefono or '',
-            })
-        
-        return JsonResponse({'clientes': resultados})
-    except Exception as e:
-        logger.error(f'Error en búsqueda de clientes: {str(e)}')
-        return JsonResponse({'clientes': [], 'error': str(e)})
+    consulta = request.GET.get("q", "").strip()[:100]
+    return JsonResponse({"clientes": clientes_pos(consulta, clasificar=True)[:10]})

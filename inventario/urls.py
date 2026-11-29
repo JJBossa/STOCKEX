@@ -21,6 +21,7 @@ from . import views_pos
 from . import views_cotizaciones
 from . import views_api
 from . import views_clientes
+from . import views_duplicados
 from . import alta_cliente
 from . import views_cuentas_cobrar
 from . import views_almacenes
@@ -206,6 +207,16 @@ urlpatterns = [
     # Clientes
     path("clientes/", views_clientes.listar_clientes, name="listar_clientes"),
     path("clientes/crear/", alta_cliente.crear_cliente, name="crear_cliente"),
+    path(
+        "clientes/duplicados/",
+        views_duplicados.posibles_duplicados,
+        name="posibles_duplicados",
+    ),
+    path(
+        "clientes/duplicados/comparar/",
+        views_duplicados.comparar_clientes,
+        name="comparar_clientes",
+    ),
     path(
         "pos/clientes/alta/", alta_cliente.crear_cliente_pos, name="crear_cliente_pos"
     ),

@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% load l10n %}
+{% block title %}Comparar fichas - STOCKEX{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="mb-0">Comparar fichas</h1>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-secondary" href="{{ invertir }}">Intercambiar fichas</a>
+        <a class="btn btn-outline-secondary" href="{% url 'posibles_duplicados' %}">Volver a duplicados</a>
+    </div>
+</div>
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+{% if bloqueo and bloqueo != error %}<div class="alert alert-warning" role="alert">{{ bloqueo }}</div>{% endif %}
+<div class="row g-3 mb-3">
+    {% include 'inventario/clientes/candidato.html' with ficha=principal %}
+    {% include 'inventario/clientes/candidato.html' with ficha=duplicado %}
+</div>
+<div class="table-responsive mb-4">
+    <table class="table align-middle text-break">
+        <thead><tr><th scope="col">Dato</th><th scope="col">Principal · {{ principal.identificador }}</th><th scope="col">Duplicada · {{ duplicado.identificador }}</th></tr></thead>
+        <tbody>
+            {% for etiqueta, dato_principal, dato_duplicado in filas %}
+            <tr{% if dato_principal != dato_duplicado %} class="table-warning"{% endif %}>
+                <th scope="row">{{ etiqueta }}</th><td>{{ dato_principal|default:"—" }}</td><td>{{ dato_duplicado|default:"—" }}</td>
+            </tr>
+            {% endfor %}
+            <tr><th scope="row">Límite de crédito</th><td>{% if principal.limite_credito %}${{ principal.limite_credito|floatformat:"0g" }}{% else %}Ilimitado{% endif %}</td><td>{% if duplicado.limite_credito %}${{ duplicado.limite_credito|floatformat:"0g" }}{% else %}Ilimitado{% endif %}</td></tr>
+        </tbody>
+    </table>
+</div>
+{% if resumen %}
+<form method="post" class="card card-body">
+    {% csrf_token %}
+    <h2 class="h4">Confirmar consolidación</h2>
+    <p>Saldo conjunto <strong class="stockex-numero">${{ resumen.saldo|floatformat:"0g" }}</strong>. Las operaciones conservarán su ficha de origen y se podrán consultar desde la ficha principal.</p>
+    <input type="hidden" name="principal" value="{{ principal.pk|unlocalize }}">
+    <input type="hidden" name="duplicado" value="{{ duplicado.pk|unlocalize }}">
+    <input type="hidden" name="sello" value="{{ sello }}">
+    {% if resumen.limites_distintos %}
+    <label for="limite" class="form-label">Límite de crédito aplicable</label>
+    <select id="limite" name="limite" class="form-select mb-3" required>
+        <option value="">Selecciona el límite más restrictivo</option>
+        <option value="{{ resumen.limite|unlocalize }}">${{ resumen.limite|floatformat:"0g" }}</option>
+    </select>
+    {% else %}
+    <input type="hidden" name="limite" value="{{ resumen.limite|unlocalize }}">
+    {% endif %}
+    <label for="motivo" class="form-label">Motivo de la consolidación</label>
+    <textarea id="motivo" name="motivo" class="form-control mb-3" rows="2" maxlength="500" required>{{ motivo }}</textarea>
+    <div class="form-check mb-3">
+        <input type="checkbox" name="confirmar" value="si" class="form-check-input" id="confirmar" required>
+        <label class="form-check-label" for="confirmar">Confirmo que las fichas pertenecen a la misma persona y revisé el saldo y el límite.</label>
+    </div>
+    <div><button class="btn btn-primary" type="submit">Consolidar fichas</button></div>
+</form>
+{% endif %}
+{% endblock %}

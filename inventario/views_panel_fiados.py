@@ -19,6 +19,7 @@ from django.views.decorators.http import require_GET
 from . import caja, fiados
 from .access import permiso_requerido, ventas_visibles
 from .bloqueo_caja import id_sesion_activa
+from .busqueda_clientes import clientes_encontrados, tipo_coincidencia
 from .historial_ventas import SANTIAGO
 from .models import Cliente, CuentaPorCobrar, PagoCliente
 from .peticion_financiera import comprobar_cuenta
@@ -44,7 +45,11 @@ def indicadores(auditadas, vencidas, hoy):
     totales = auditadas.aggregate(
         saldo=Sum(IMPORTE_DEUDA, filter=fiados.PENDIENTES, default=0),
         vencido=Sum(IMPORTE_DEUDA, filter=vencidas, default=0),
-        clientes=Count("cliente", filter=fiados.PENDIENTES, distinct=True),
+        clientes=Count(
+            Coalesce("cliente__principal_id", "cliente_id"),
+            filter=fiados.PENDIENTES,
+            distinct=True,
+        ),
         pendientes=Count("pk", filter=fiados.PENDIENTES),
         inconsistentes=Count("pk", filter=Q(inconsistente=True)),
     )
@@ -105,14 +110,17 @@ def panel(request):
     hoy = hoy_chile()
     vencidas = fiados.PENDIENTES & Q(fecha_vencimiento__lt=hoy)
     auditadas = fiados.cuentas_auditadas(CuentaPorCobrar.objects.all())
-    propias = auditadas.filter(cliente_id=OuterRef("pk"))
+    propias = auditadas.filter(
+        cliente_id__in=Cliente.ids_del_titular(OuterRef(OuterRef("pk")))
+    )
     pendientes = propias.filter(fiados.PENDIENTES)
     saldos = (
         pendientes.order_by()
-        .values("cliente_id")
+        .annotate(titular=Coalesce("cliente__principal_id", "cliente_id"))
+        .values("titular")
         .annotate(total=Sum(IMPORTE_DEUDA), cantidad=Count("pk"))
     )
-    clientes = Cliente.objects.annotate(
+    clientes = Cliente.objects.filter(principal__isnull=True).annotate(
         saldo=Coalesce(
             Subquery(saldos.values("total")), 0, output_field=BigIntegerField()
         ),
@@ -122,8 +130,17 @@ def panel(request):
     )
     filtros = parametros_panel(request.GET)
     q = filtros.get("q", "").strip()[:100]
+    prioridad = []
     if q:
-        clientes = clientes.filter(Q(nombre__icontains=q) | Q(rut__icontains=q))
+        buscados = clientes_encontrados(Cliente.objects.all(), q)
+        clientes = clientes.annotate(
+            prioridad=Subquery(
+                buscados.filter(Q(pk=OuterRef("pk")) | Q(principal_id=OuterRef("pk")))
+                .order_by("prioridad")
+                .values("prioridad")[:1]
+            )
+        ).filter(prioridad__isnull=False)
+        prioridad = ["prioridad"]
     if filtros.get("deuda") == "1":
         clientes = clientes.filter(Exists(pendientes))
     if filtros.get("vencidas") == "1":
@@ -133,9 +150,12 @@ def panel(request):
     orden = (
         ["requiere_conciliacion", "-saldo"] if filtros.get("orden") == "saldo" else []
     )
-    pagina = Paginator(clientes.order_by(*orden, "nombre", "pk"), 30).get_page(
-        request.GET.get("page")
-    )
+    pagina = Paginator(
+        clientes.order_by(*prioridad, *orden, "nombre", "pk"), 30
+    ).get_page(request.GET.get("page"))
+    if q:
+        for ficha in pagina:
+            ficha.coincidencia = tipo_coincidencia(ficha.prioridad)
     consulta = request.GET.copy()
     consulta.pop("page", None)
     return render(
@@ -181,14 +201,18 @@ def cliente(request, cliente_id):
         situacion = None
     cuentas, mas_cuentas = pagina_cursor(
         request,
-        fiados.cuentas_auditadas(titular.cuentas_por_cobrar.filter(CUENTAS[estado])),
+        fiados.cuentas_auditadas(
+            CuentaPorCobrar.objects.filter(
+                titular.titularidad_financiera(), CUENTAS[estado]
+            )
+        ),
         "cuentas_antes_de",
     )
     pagos, mas_pagos = pagina_cursor(
         request,
-        PagoCliente.objects.filter(cuenta_por_cobrar__cliente=titular).select_related(
-            "usuario", "cuenta_por_cobrar"
-        ),
+        PagoCliente.objects.filter(
+            titular.titularidad_financiera("cuenta_por_cobrar__cliente")
+        ).select_related("usuario", "cuenta_por_cobrar"),
         "abonos_antes_de",
     )
     return render(

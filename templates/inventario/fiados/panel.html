@@ -31,7 +31,7 @@
     <h2 class="h5">Clientes</h2>
     <form method="get" class="row gx-3 gy-2 align-items-end mb-3">
         <div class="col-sm-6 col-lg-3">
-            <label class="form-label" for="fiados-buscar">Nombre o RUT</label>
+            <label class="form-label" for="fiados-buscar">Nombre, RUT, teléfono o ID</label>
             <input class="form-control" id="fiados-buscar" name="q" type="search" maxlength="100" value="{{ q }}">
         </div>
         <div class="col-sm-6 col-lg-2">
@@ -64,7 +64,7 @@
             <tbody>
                 {% for cliente in pagina %}
                 <tr>
-                    <th scope="row"><a href="{% url 'fiados_cliente_html' cliente.pk %}?lista={{ lista|urlencode }}">{{ cliente.nombre }}</a></th>
+                    <th scope="row"><a href="{% url 'fiados_cliente_html' cliente.pk %}?lista={{ lista|urlencode }}">{{ cliente.nombre }}</a><br><span class="small text-body-secondary">{{ cliente.identificador }}{% if cliente.coincidencia %} · {{ cliente.coincidencia|capfirst }}{% endif %}</span></th>
                     <td>{{ cliente.rut|default:"—" }}</td>
                     <td>{% if cliente.requiere_conciliacion %}Por conciliar{% else %}{{ cliente.saldo|clp }}{% endif %}</td>
                     <td>{{ cliente.pendientes }}</td>

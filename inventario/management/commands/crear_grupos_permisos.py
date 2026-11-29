@@ -36,6 +36,7 @@ ADMINISTRADOR = {
         "add_cliente",
         "change_cliente",
         "delete_cliente",
+        "consolidar_clientes",
         "view_cuentaporcobrar",
         "view_pagocliente",
         "view_cotizacion",

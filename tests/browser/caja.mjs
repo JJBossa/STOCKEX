@@ -526,12 +526,13 @@ try {
         let soltarVieja, terminoVieja;
         const vieja = new Promise(resolve => { soltarVieja = resolve; });
         const viejaTerminada = new Promise(resolve => { terminoVieja = resolve; });
-        await gestion.route("**/fiados/clientes/?q=anterior", async route => {
+        const busquedaAnterior = url => url.pathname === "/fiados/clientes/" && url.searchParams.get("q") === "anterior";
+        await gestion.route(busquedaAnterior, async route => {
             await vieja;
             await route.fulfill({json: {clientes: [{id: 901, nombre: "Resultado anterior", rut: null}]}}).catch(() => {});
             terminoVieja();
         }, {times: 1});
-        const emitida = gestion.waitForRequest(r => r.url().endsWith("?q=anterior"));
+        const emitida = gestion.waitForRequest(r => busquedaAnterior(new URL(r.url())));
         await consulta.fill("anterior");
         await emitida;
         await consulta.fill("Coincidente");
@@ -547,7 +548,7 @@ try {
         await consulta.press("ArrowDown");
         const segunda = await opciones.nth(1).textContent();
         await consulta.press("Enter");
-        assert.equal(await posCampo("cliente-nombre").textContent(), segunda);
+        assert.equal(await posCampo("cliente-nombre").textContent(), segunda.replace(/ · (Exacta|Parcial|Aproximada)$/, ""));
         await btn(gestion, "Quitar cliente").click();
         await btn(gestion, "Crear cliente").click();
         await gestion.locator("#alta-nombre").fill("Cliente <em>Alta fiado</em>");
@@ -830,7 +831,7 @@ try {
         await campo("cliente-buscar").fill("Cliente sintético para fiado");
         await pos.getByRole("option").filter({hasText: "Cliente sintético para fiado"}).waitFor();
         await btn(pos, "Fiado rápido").click();
-        await pos.getByRole("button", {name: /Cliente sintético para fiado · #/}).click();
+        await pos.getByRole("button", {name: /Cliente sintético para fiado · Cliente #[0-9]{4,}/}).click();
         await texto(campo("cliente-saldo"), /Sin tope de crédito/);
         await btn(pos, "Quitar cliente").click();
 
@@ -1008,6 +1009,99 @@ try {
         assert.equal((await cajaA.request.get(origen + "/caja/activa/").then(r => r.json())).resumen.efectivo_esperado, 4125);
         await contextoA.close();
         await contextoB.close();
+    });
+
+    await prueba("identificación POS, revisión y consolidación de clientes", async () => {
+        const semilla = spawnSync(python, ["manage.py", "shell", "-c",
+            "from inventario.models import Cliente; "
+            + "a, b = Cliente.objects.bulk_create([Cliente(nombre='Márina    Sotre', rut='87.654.321-4', telefono='+56923546789'), "
+            + "Cliente(nombre='Marina Soter', rut='87654321-4', limite_credito=1800)]); print(f'{a.pk},{b.pk}')",
+        ], {cwd: raiz, env, encoding: "utf8"});
+        assert.equal(semilla.status, 0, semilla.stderr);
+        const [principal, duplicado] = semilla.stdout.trim().split("\n").at(-1).split(",").map(Number);
+        assert.ok(principal && duplicado);
+        const id = pk => `Cliente #${String(pk).padStart(4, "0")}`;
+        const operador = await contexto();
+        const venta = await operador.newPage();
+        const gestionClientes = await contexto();
+        const ficha = await gestionClientes.newPage();
+        const directorio = process.env.STK09B1D_CAPTURAS;
+
+        async function comprobar(page, nombre) {
+            for (const oscuro of [false, true]) {
+                await page.setViewportSize({width: 1366, height: 900});
+                if (await page.locator("body").evaluate(b => b.classList.contains("dark-mode")) !== oscuro) {
+                    await page.locator("#dark-mode-toggle").click();
+                }
+                await page.waitForFunction(oscuro => document.body.classList.contains("dark-mode") === oscuro, oscuro);
+                for (const width of [390, 1366]) {
+                    await page.setViewportSize({width, height: 900});
+                    await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth + 1);
+                    if (directorio && ((oscuro && width === 390) || (!oscuro && width === 1366))) {
+                        const tema = oscuro ? "oscuro" : "claro";
+                        await page.screenshot({path: join(directorio, `${nombre}-${width}-${tema}.png`), animations: "disabled"});
+                    }
+                }
+            }
+        }
+
+        try {
+            await entrar(venta, vendedor, "/pos/");
+            assert.equal((await venta.request.get(origen + "/clientes/duplicados/")).status(), 403);
+            await venta.locator('label[for="pos-credito"]').click();
+            const campo = venta.locator("#pos-cliente-buscar");
+            const consultas = [];
+            venta.on("request", req => {
+                const ruta = new URL(req.url()).pathname;
+                if (ruta.startsWith("/fiados/clientes/")) consultas.push(ruta);
+            });
+            await campo.fill("Mar");
+            await campo.fill("MARINA    SOTRE");
+            const opciones = venta.getByRole("option");
+            await texto(opciones.first(), /Exacta/);
+            await texto(opciones.nth(1), /Aproximada/);
+            assert.match(await opciones.first().textContent(), new RegExp(id(principal)));
+            assert.match(await opciones.nth(1).textContent(), new RegExp(id(duplicado)));
+            assert.deepEqual(consultas, ["/fiados/clientes/"]);
+            await campo.press("Enter");
+            assert.equal(await venta.locator("#pos-cliente-elegido").isVisible(), false);
+            await comprobar(venta, "pos-busqueda");
+            await opciones.first().click();
+            await texto(venta.locator("#pos-cliente-saldo"), /Saldo anterior/);
+            assert.deepEqual(consultas, ["/fiados/clientes/", `/fiados/clientes/${principal}/saldo/`]);
+
+            await entrar(ficha, admin, "/clientes/");
+            await ficha.getByRole("link", {name: "Posibles duplicados"}).click();
+            const par = ficha.locator("article").filter({hasText: id(principal)}).filter({hasText: id(duplicado)});
+            await texto(par, "Coincidencia fuerte");
+            await comprobar(ficha, "clientes-duplicados");
+            await par.getByRole("link", {name: "Revisar fichas"}).click();
+            await texto(ficha.locator("main"), /Saldo conjunto/);
+            await comprobar(ficha, "clientes-comparar");
+            await ficha.getByLabel("Límite de crédito aplicable").selectOption("1800");
+            await ficha.getByLabel("Motivo de la consolidación").fill("Verificación sintética");
+            await ficha.getByRole("checkbox", {name: /Confirmo que las fichas/}).check();
+            const confirmada = await postUI(ficha, /\/clientes\/duplicados\/comparar\//, () => btn(ficha, "Consolidar fichas").click());
+            assert.equal(confirmada.status(), 302);
+            await texto(ficha.locator("main"), "Fichas vinculadas");
+            await ficha.getByRole("link", {name: new RegExp(id(duplicado))}).click();
+            await texto(ficha.locator(".alert-info"), /Ficha de solo lectura vinculada/);
+            await comprobar(ficha, "clientes-ficha-vinculada");
+
+            await venta.locator("#pos-quitar-cliente").click();
+            await campo.fill(id(duplicado));
+            await texto(opciones.first(), new RegExp(id(principal)));
+            assert.equal(await opciones.count(), 1);
+            await opciones.first().click();
+            await venta.locator("#pos-monto").fill("350");
+            await venta.locator("#pos-registrar").click();
+            const respuesta = await postUI(venta, /\/pos\/registrar-venta\/$/, () => btn(venta, "Confirmar fiado").click());
+            assert.equal(respuesta.status(), 201);
+            assert.equal((await respuesta.json()).cliente_id, principal);
+        } finally {
+            await operador.close();
+            await gestionClientes.close();
+        }
     });
 
     assert.deepEqual(errores, []);

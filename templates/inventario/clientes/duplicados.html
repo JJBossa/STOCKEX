@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block title %}Posibles duplicados - STOCKEX{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="mb-0">Posibles duplicados</h1>
+    <a href="{% url 'listar_clientes' %}" class="btn btn-outline-secondary">Volver a clientes</a>
+</div>
+<p class="text-body-secondary">Verifica a quién corresponde cada ficha. Un nombre similar o un teléfono compartido puede corresponder a personas distintas.</p>
+<form action="{% url 'comparar_clientes' %}" class="card card-body mb-4" method="get">
+    <div class="row g-2 align-items-end">
+        <div class="col-sm-4"><label for="principal" class="form-label">ID del cliente principal</label><input id="principal" name="principal" required maxlength="19" inputmode="numeric" class="form-control" placeholder="0042"></div>
+        <div class="col-sm-4"><label for="duplicado" class="form-label">ID de la ficha duplicada</label><input id="duplicado" name="duplicado" required maxlength="19" inputmode="numeric" class="form-control" placeholder="0043"></div>
+        <div class="col-sm-4"><button class="btn btn-primary">Comparar fichas</button></div>
+    </div>
+</form>
+{% for primero, segundo, motivos, fuerte in pares %}
+<article class="card mb-3">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+        <span class="badge {% if fuerte %}text-bg-primary{% else %}text-bg-secondary{% endif %}">{% if fuerte %}Coincidencia fuerte{% else %}Coincidencia orientativa{% endif %}</span>
+        <span>{{ motivos|join:" · " }}</span>
+    </div>
+    <div class="card-body">
+        <div class="row g-2 mb-3">
+            {% include 'inventario/clientes/candidato.html' with ficha=primero %}
+            {% include 'inventario/clientes/candidato.html' with ficha=segundo %}
+        </div>
+        <a href="{% url 'comparar_clientes' %}?principal={{ primero.pk }}&amp;duplicado={{ segundo.pk }}" class="btn btn-sm btn-outline-primary">Revisar fichas</a>
+    </div>
+</article>
+{% empty %}
+<p class="text-body-secondary">No se encontraron coincidencias en este tramo.</p>
+{% endfor %}
+{% if siguiente %}<a href="?despues={{ siguiente }}" class="btn btn-outline-primary">Más coincidencias</a>{% endif %}
+{% endblock %}

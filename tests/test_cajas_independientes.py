@@ -452,4 +452,5 @@ def test_migracion_caja_compartida_y_recuperacion_anterior(
             MigrationExecutor(connection).migrate(anterior)
         assert SesionCaja.objects.get(pk=activa.pk).propietario_id == admin_user.pk
     finally:
-        MigrationExecutor(connection).migrate(nueva)
+        ejecutor = MigrationExecutor(connection)
+        ejecutor.migrate(ejecutor.loader.graph.leaf_nodes())

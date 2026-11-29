@@ -1,0 +1,10 @@
+<div class="col-12 col-md-6">
+    <div class="border rounded h-100 p-3 text-break">
+        <a href="{% url 'detalle_cliente' ficha.pk %}" class="fw-semibold">{{ ficha.nombre }} · {{ ficha.identificador }}</a>
+        <p class="small text-body-secondary mb-2">
+            RUT {{ ficha.rut|default:"sin registrar" }} · Teléfono {{ ficha.telefono|default:"sin registrar" }}
+            {% if ficha.email %}<br>{{ ficha.email }}{% endif %}
+        </p>
+        {% include 'inventario/clientes/resumen.html' %}
+    </div>
+</div>

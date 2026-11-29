@@ -10,6 +10,9 @@
         <a href="{% url 'inicio' %}" class="btn btn-secondary">
             <i class="bi bi-arrow-left"></i> Volver al Inicio
         </a>
+        {% if perms.inventario.consolidar_clientes %}
+        <a href="{% url 'posibles_duplicados' %}" class="btn btn-outline-primary">Posibles duplicados</a>
+        {% endif %}
         {% if es_admin and perms.inventario.add_cliente %}
         <a href="{% url 'crear_cliente' %}" class="btn btn-primary">
             <i class="bi bi-plus-circle"></i> Nuevo Cliente
@@ -23,7 +26,7 @@
     <div class="card-body">
         <form method="get" class="row g-3">
             <div class="col-md-4">
-                <input type="text" name="q" class="form-control" aria-label="Buscar clientes" placeholder="Buscar por nombre, RUT, email..." value="{{ query }}">
+                <input type="search" name="q" class="form-control" aria-label="Buscar clientes" placeholder="Nombre, RUT, teléfono o ID" maxlength="100" value="{{ query }}">
             </div>
             <div class="col-md-2">
                 <select name="tipo" class="form-select" aria-label="Tipo de cliente">
@@ -65,29 +68,34 @@
                         <i class="bi bi-{{ cliente.tipo_cliente|yesno:'building,person' }}"></i>
                         {{ cliente.nombre }}
                     </h2>
-                    {% if not cliente.activo %}
+                    {% if cliente.principal_id %}
+                    <span class="badge bg-secondary">Vinculada</span>
+                    {% elif not cliente.activo %}
                     <span class="badge bg-secondary">Inactivo</span>
                     {% endif %}
                 </div>
                 <p class="text-muted small mb-2">
+                    {{ cliente.identificador }}{% if cliente.coincidencia %} · {{ cliente.coincidencia|capfirst }}{% endif %}<br>
                     {% if cliente.rut %}<i class="bi bi-credit-card"></i> {{ cliente.rut }}<br>{% endif %}
                     {% if cliente.email %}<i class="bi bi-envelope"></i> {{ cliente.email }}<br>{% endif %}
                     {% if cliente.telefono %}<i class="bi bi-telephone"></i> {{ cliente.telefono }}{% endif %}
                 </p>
                 <div class="d-flex justify-content-between text-muted small mb-3">
-                    <span><i class="bi bi-cart"></i> {{ cliente.cantidad_ventas }} ventas</span>
-                    <span class="stockex-numero"><i class="bi bi-currency-dollar"></i> ${{ cliente.total_compras|floatformat:0 }}</span>
+                    <span><i class="bi bi-cart"></i> {{ cliente.resumen_ventas }} ventas</span>
+                    <span class="stockex-numero"><i class="bi bi-currency-dollar"></i> ${{ cliente.resumen_compras|floatformat:0 }}</span>
                 </div>
-                {% if cliente.saldo_pendiente > 0 %}
+                {% if cliente.resumen_inconsistente %}
+                <p class="text-warning-emphasis small">Saldo por conciliar</p>
+                {% elif cliente.resumen_saldo > 0 %}
                 <div class="alert alert-warning py-2 mb-2">
-                    <small><i class="bi bi-exclamation-triangle"></i> Saldo pendiente: ${{ cliente.saldo_pendiente|floatformat:0 }}</small>
+                    <small><i class="bi bi-exclamation-triangle"></i> Saldo pendiente: ${{ cliente.resumen_saldo|floatformat:0 }}</small>
                 </div>
                 {% endif %}
                 <div class="d-flex flex-wrap gap-2">
                     <a href="{% url 'detalle_cliente' cliente.id %}" class="btn btn-sm btn-outline-primary flex-fill">
                         <i class="bi bi-eye"></i> Ver
                     </a>
-                    {% if es_admin and perms.inventario.change_cliente %}
+                    {% if perms.inventario.change_cliente and not cliente.principal_id %}
                     <a href="{% url 'editar_cliente' cliente.id %}" class="btn btn-sm btn-outline-secondary" aria-label="Editar {{ cliente.nombre }}">
                         <i class="bi bi-pencil"></i>
                     </a>
@@ -105,7 +113,7 @@
     <ul class="pagination justify-content-center">
         {% if clientes.has_previous %}
         <li class="page-item">
-            <a class="page-link" href="?page={{ clientes.previous_page_number }}{% if query %}&q={{ query }}{% endif %}">Anterior</a>
+            <a class="page-link" href="?page={{ clientes.previous_page_number }}{% if sin_pagina %}&amp;{{ sin_pagina }}{% endif %}">Anterior</a>
         </li>
         {% endif %}
         <li class="page-item active">
@@ -113,7 +121,7 @@
         </li>
         {% if clientes.has_next %}
         <li class="page-item">
-            <a class="page-link" href="?page={{ clientes.next_page_number }}{% if query %}&q={{ query }}{% endif %}">Siguiente</a>
+            <a class="page-link" href="?page={{ clientes.next_page_number }}{% if sin_pagina %}&amp;{{ sin_pagina }}{% endif %}">Siguiente</a>
         </li>
         {% endif %}
     </ul>
