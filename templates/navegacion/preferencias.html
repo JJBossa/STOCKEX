@@ -1,0 +1,29 @@
+<script>
+// Las preferencias se aplican antes de cargar las hojas de estilo.
+const stockexPreferences = {
+    get(key) {
+        try {
+            return localStorage.getItem(key);
+        } catch {
+            return null;
+        }
+    },
+    set(key, value) {
+        try {
+            localStorage.setItem(key, value);
+        } catch {
+            // La preferencia sigue activa en la página actual.
+        }
+    },
+};
+
+(() => {
+    const root = document.documentElement;
+    root.classList.add('stockex-js');
+    const fontSize = parseInt(stockexPreferences.get('fontSize'), 10) || 100;
+    root.style.fontSize = Math.max(80, Math.min(150, fontSize)) + '%';
+    root.dataset.bsTheme = stockexPreferences.get('darkMode') === 'true' ? 'dark' : 'light';
+    root.dataset.stockexSidebar = stockexPreferences.get('stockexSidebarCollapsed') === 'true' ? 'collapsed' : 'expanded';
+    root.dataset.stockexContrast = String(stockexPreferences.get('altoContraste') === 'true');
+})();
+</script>

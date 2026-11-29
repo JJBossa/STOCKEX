@@ -112,16 +112,16 @@ async function entrar(usuario, javaScriptEnabled = true) {
 
 async function comprobarPantallas(page, estado) {
     for (const modo of [false, true]) {
-        // El selector del tema pertenece a la barra de escritorio.
+        // El selector se mantiene en la barra superior en ambos formatos.
         await page.setViewportSize({width: 1366, height: 900});
         const oscuro = await page.locator("body").evaluate(el => el.classList.contains("dark-mode"));
         if (oscuro !== modo) await page.locator("#dark-mode-toggle").click();
-        const color = modo ? "rgb(45, 53, 66)" : "rgb(255, 255, 255)";
+        const color = modo ? "rgb(27, 45, 56)" : "rgb(255, 255, 255)";
         await page.waitForFunction(
             esperado => getComputedStyle(document.querySelector(".hist-panel")).backgroundColor === esperado,
             color,
         );
-        for (const width of [390, 768, 1366, 1920]) {
+        for (const width of [390, 768, 950, 1366, 1920]) {
             await page.setViewportSize({width, height: 900});
             const resultado = await page.evaluate(() => {
                 const ventas = document.querySelector("[data-estado-venta]");
@@ -247,7 +247,7 @@ try {
     await nativa.locator('[data-estado-venta="anulada"]').waitFor();
     assert.deepEqual(errores, []);
     console.log("OK confirmación, CSRF, permisos, doble envío, pérdida de respuesta y recuperación.");
-    console.log("OK historial y filtros, modo sin JavaScript y 390/768/1366/1920 px en claro y oscuro.");
+    console.log("OK historial y filtros, modo sin JavaScript y 390/768/950/1366/1920 px en claro y oscuro.");
 } catch (error) {
     const log = await readFile(join(temporal, "django.log"), "utf8").catch(() => "");
     console.error(log.split("\n").slice(-24).join("\n"));

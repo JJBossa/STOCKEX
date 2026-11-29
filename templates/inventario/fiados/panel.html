@@ -10,7 +10,7 @@
     {% if totales.inconsistentes %}
         <p class="alert alert-warning">Hay {{ totales.inconsistentes }} cuenta{{ totales.inconsistentes|pluralize }} por conciliar. Los importes pendientes y vencidos requieren revisión.</p>
     {% endif %}
-    <div class="row row-cols-2 row-cols-lg-5 g-2 mb-3">
+    <div class="row row-cols-2 row-cols-lg-5 g-2 mb-3 stockex-numero">
         <div class="col"><div class="card h-100"><div class="card-body">
             <span>Saldo pendiente</span>
             <strong class="d-block text-break">{% if totales.saldo is not None %}{{ totales.saldo|clp }}{% else %}Por conciliar{% endif %}</strong>
@@ -69,9 +69,9 @@
                     <td>{% if cliente.requiere_conciliacion %}Por conciliar{% else %}{{ cliente.saldo|clp }}{% endif %}</td>
                     <td>{{ cliente.pendientes }}</td>
                     <td>{% if cliente.requiere_conciliacion %}Por revisar{% elif cliente.vencidas %}Con deuda vencida{% else %}—{% endif %}</td>
-                    <td>{{ cliente.activo|yesno:"Activo,Inactivo" }}</td>
+                    <td><span class="badge {% if cliente.activo %}bg-success{% else %}bg-secondary{% endif %}">{{ cliente.activo|yesno:"Activo,Inactivo" }}</span></td>
                 </tr>
-                {% empty %}<tr><td colspan="6">No hay clientes para esos filtros.</td></tr>{% endfor %}
+                {% empty %}<tr><td class="text-body-secondary" colspan="6">No hay clientes para esos filtros.</td></tr>{% endfor %}
             </tbody>
         </table>
     </div>

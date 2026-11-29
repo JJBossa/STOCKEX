@@ -5,6 +5,7 @@
 // ===== INICIALIZAR TOOLTIPS DE BOOTSTRAP =====
 function initTooltips() {
     // Inicializar todos los tooltips
+    if (!window.bootstrap?.Tooltip) return [];
     const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
     tooltipTriggerList.map(function (tooltipTriggerEl) {
         return new bootstrap.Tooltip(tooltipTriggerEl, {
@@ -19,13 +20,13 @@ function initTooltips() {
 const PrimerUso = {
     // Verificar si es la primera vez que el usuario ve algo
     esPrimeraVez: function(feature) {
-        const visto = localStorage.getItem(`primer_uso_${feature}`);
+        const visto = stockexPreferences.get(`primer_uso_${feature}`);
         return visto !== 'true';
     },
     
     // Marcar como visto
     marcarComoVisto: function(feature) {
-        localStorage.setItem(`primer_uso_${feature}`, 'true');
+        stockexPreferences.set(`primer_uso_${feature}`, 'true');
     },
     
     // Mostrar mensaje de primer uso
@@ -38,8 +39,7 @@ const PrimerUso = {
         mensajeDiv.style.cssText = `
             z-index: 1060;
             max-width: 350px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-            animation: slideInPrimerUso 0.3s ease-out;
+            box-shadow: var(--stockex-sombra-elevada);
         `;
         
         // Posicionar según el parámetro
@@ -57,13 +57,13 @@ const PrimerUso = {
         
         mensajeDiv.innerHTML = `
             <div class="d-flex align-items-start">
-                <i class="bi bi-lightbulb-fill me-2" style="font-size: 1.2rem; color: #0dcaf0;"></i>
+                <i class="bi bi-lightbulb-fill me-2" style="font-size: 1.2rem; color: var(--stockex-info);"></i>
                 <div class="flex-grow-1">
                     <strong>💡 Primera vez aquí?</strong>
                     <p class="mb-0 mt-1" style="font-size: 0.9rem;">${mensaje}</p>
                 </div>
             </div>
-            <button type="button" class="btn-close" data-bs-dismiss="alert" onclick="PrimerUso.marcarComoVisto('${feature}')"></button>
+            <button type="button" class="btn-close" aria-label="Cerrar aviso" data-bs-dismiss="alert" onclick="PrimerUso.marcarComoVisto('${feature}')"></button>
         `;
         
         document.body.appendChild(mensajeDiv);
@@ -168,28 +168,3 @@ document.addEventListener('DOMContentLoaded', function() {
     // Mostrar mensajes de primer uso
     mostrarMensajesPrimerUso();
 });
-
-// CSS para animación
-const style = document.createElement('style');
-style.textContent = `
-    @keyframes slideInPrimerUso {
-        from {
-            transform: translateX(100%);
-            opacity: 0;
-        }
-        to {
-            transform: translateX(0);
-            opacity: 1;
-        }
-    }
-    
-    .primer-uso-mensaje {
-        border-left: 4px solid #0dcaf0;
-    }
-    
-    .primer-uso-mensaje .btn-close {
-        padding: 0.5rem 0.5rem;
-    }
-`;
-document.head.appendChild(style);
-

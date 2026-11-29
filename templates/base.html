@@ -1,246 +1,60 @@
-{% load i18n %}
+{% load i18n static stockex_nav %}
 <!DOCTYPE html>
-<html lang="{{ LANGUAGE_CODE|default:'es' }}">
+<html lang="{{ LANGUAGE_CODE|default:'es' }}" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    {% csrf_token %}
     <meta name="csrf-token" content="{{ csrf_token }}">
     <title>{% block title %}STOCKEX{% endblock %}</title>
+    {% include "navegacion/preferencias.html" %}
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet"
           integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css"
           integrity="sha384-QuGBSgV5Im3DzL2z+8Ko9/hqNy/N0O7zwvXAtfd1MvPKWa/UbeLV65cfm4BV5Wgq" crossorigin="anonymous">
-    {% load static %}
+    <link rel="stylesheet" href="{% static 'css/design-tokens.css' %}">
     <link rel="stylesheet" href="{% static 'css/main.css' %}">
-    <link rel="stylesheet" href="{% static 'css/dark-mode.css' %}" id="dark-mode-stylesheet" disabled>
     <link rel="stylesheet" href="{% static 'css/accesibilidad.css' %}">
-    <link rel="stylesheet" href="{% static 'css/mejoras-ui.css' %}">
     {% block extra_css %}{% endblock %}
 </head>
 <body class="light-mode">
-    {% if user.is_authenticated %}
-    <nav class="navbar navbar-expand-lg navbar-dark navbar-custom">
-        <div class="container-fluid">
-            <a class="navbar-brand" href="{% url 'inicio' %}">
-                <i class="bi bi-box-seam"></i> STOCKEX
-                <small class="text-light ms-2" style="font-size: 0.7rem;">[{{ LANGUAGE_CODE }}|{{ current_language|default:'es' }}]</small>
-            </a>
-            <div class="navbar-nav ms-auto d-flex align-items-center">
-                <!-- Botón de Ventas - Grande y Visible (solo para usuarios no-admin) -->
-                {% if not es_administrador_nav %}
-                {% if perms.inventario.registrar_venta %}
-                <a href="{% url 'punto_venta' %}" class="btn btn-success btn-lg me-3" style="font-weight: 600; box-shadow: 0 2px 8px rgba(40, 167, 69, 0.3);">
-                    <i class="bi bi-cash-register"></i> {% if t %}{{ t.Ventas }}{% else %}Ventas{% endif %}
-                </a>
-                {% endif %}
-                {% if perms.inventario.consultar_caja or perms.inventario.abrir_caja %}
-                <a class="btn btn-outline-light btn-sm me-2" href="{% url 'caja_gestion' %}">Caja</a>
-                {% elif perms.inventario.consultar_cierres_caja %}
-                <a class="btn btn-outline-light btn-sm me-2" href="{% url 'caja_historial' %}">Caja</a>
-                {% endif %}
-                {% if perms.inventario.consultar_cuentas_por_cobrar %}
-                <a class="btn btn-outline-light btn-sm me-2" href="{% url 'fiados_panel' %}">Fiados</a>
-                {% endif %}
-                {% else %}
-                <!-- Menú Principal para Admin -->
-                <noscript>
-                    {% if perms.inventario.consultar_caja or perms.inventario.abrir_caja %}
-                    <a class="btn btn-outline-light btn-sm me-2" href="{% url 'caja_gestion' %}">Caja</a>
-                    {% elif perms.inventario.consultar_cierres_caja %}
-                    <a class="btn btn-outline-light btn-sm me-2" href="{% url 'caja_historial' %}">Caja</a>
-                    {% endif %}
-                    {% if perms.inventario.consultar_cuentas_por_cobrar %}
-                    <a class="btn btn-outline-light btn-sm me-2" href="{% url 'fiados_panel' %}">Fiados</a>
-                    {% endif %}
-                </noscript>
-                <div class="dropdown me-2">
-                    <button class="btn btn-outline-light btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-grid-3x3-gap"></i> {% if t %}{{ t.Menú }}{% else %}Menú{% endif %}
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li><h6 class="dropdown-header">Ventas</h6></li>
-                        {% if perms.inventario.registrar_venta %}
-                        <li><a class="dropdown-item" href="{% url 'punto_venta' %}"><i class="bi bi-cash-register text-success"></i> Punto de Venta</a></li>
-                        {% endif %}
-                        <li><a class="dropdown-item" href="{% url 'listar_ventas' %}"><i class="bi bi-clock-history text-primary"></i> Historial</a></li>
-                        {% if perms.inventario.consultar_caja or perms.inventario.abrir_caja %}
-                        <li><a class="dropdown-item" href="{% url 'caja_gestion' %}"><i class="bi bi-cash-stack text-success" aria-hidden="true"></i> Caja</a></li>
-                        {% elif perms.inventario.consultar_cierres_caja %}
-                        <li><a class="dropdown-item" href="{% url 'caja_historial' %}"><i class="bi bi-cash-stack text-success" aria-hidden="true"></i> Caja</a></li>
-                        {% endif %}
-                        <li><a class="dropdown-item" href="{% url 'listar_cotizaciones' %}"><i class="bi bi-file-earmark-text text-info"></i> Cotizaciones</a></li>
-                        {% if perms.inventario.consultar_cuentas_por_cobrar %}
-                        <li><a class="dropdown-item" href="{% url 'fiados_panel' %}"><i class="bi bi-credit-card text-danger"></i> Fiados</a></li>
-                        {% endif %}
-                        <li><hr class="dropdown-divider"></li>
-                        <li><h6 class="dropdown-header">Inventario</h6></li>
-                        <li><a class="dropdown-item" href="{% url 'agregar_producto' %}"><i class="bi bi-plus-circle text-primary"></i> Agregar Producto</a></li>
-                        <li><a class="dropdown-item" href="{% url 'listar_almacenes' %}"><i class="bi bi-building text-secondary"></i> Almacenes</a></li>
-                        <li><a class="dropdown-item" href="{% url 'listar_ordenes_compra' %}"><i class="bi bi-cart-check text-success"></i> Compras</a></li>
-                        <li><a class="dropdown-item" href="{% url 'listar_movimientos' %}"><i class="bi bi-arrow-left-right text-info"></i> Movimientos</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><h6 class="dropdown-header">Relaciones</h6></li>
-                        <li><a class="dropdown-item" href="{% url 'listar_clientes' %}"><i class="bi bi-person-badge text-primary"></i> Clientes</a></li>
-                        <li><a class="dropdown-item" href="{% url 'gestionar_proveedores' %}"><i class="bi bi-truck text-success"></i> Proveedores</a></li>
-                        <li><a class="dropdown-item" href="{% url 'listar_facturas' %}"><i class="bi bi-receipt text-warning"></i> Facturas</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><h6 class="dropdown-header">Sistema</h6></li>
-                        <li><a class="dropdown-item" href="{% url 'reportes_avanzados' %}"><i class="bi bi-graph-up text-primary"></i> Reportes</a></li>
-                        <li><a class="dropdown-item" href="{% url 'dashboard' %}"><i class="bi bi-speedometer2 text-info"></i> Dashboard</a></li>
-                        <li><a class="dropdown-item" href="{% url 'listar_usuarios' %}"><i class="bi bi-people text-warning"></i> Usuarios</a></li>
-                        <li><a class="dropdown-item" href="{% url 'gestionar_categorias' %}"><i class="bi bi-tags text-secondary"></i> Categorías</a></li>
-                    </ul>
-                </div>
-                {% endif %}
-                <!-- Selector de Idioma -->
-                <div class="dropdown me-2">
-                    <button class="btn btn-outline-light btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Idioma">
-                        <i class="bi bi-translate"></i>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li>
-                            <a href="#" class="dropdown-item {% if LANGUAGE_CODE == 'es' or LANGUAGE_CODE|slice:':2' == 'es' %}active{% endif %}" onclick="cambiarIdioma('es'); return false;">
-                                <i class="bi bi-flag"></i> {% if t %}{{ t.Español }}{% else %}Español{% endif %}
-                            </a>
-                        </li>
-                        <li>
-                            <a href="#" class="dropdown-item {% if LANGUAGE_CODE == 'en' or LANGUAGE_CODE|slice:':2' == 'en' %}active{% endif %}" onclick="cambiarIdioma('en'); return false;">
-                                <i class="bi bi-flag"></i> {% if t %}{{ t.English }}{% else %}English{% endif %}
-                            </a>
-                        </li>
-                        <li>
-                            <a href="#" class="dropdown-item {% if LANGUAGE_CODE == 'pt' or LANGUAGE_CODE|slice:':2' == 'pt' %}active{% endif %}" onclick="cambiarIdioma('pt'); return false;">
-                                <i class="bi bi-flag"></i> {% if t %}{{ t.Português }}{% else %}Português{% endif %}
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-                <button class="btn btn-outline-light btn-sm me-2" id="dark-mode-toggle" title="Modo Oscuro/Claro">
-                    <i class="bi bi-moon-stars" id="dark-mode-icon"></i>
-                </button>
-                <!-- Menú de usuario -->
-                <div class="dropdown">
-                    <button class="btn btn-outline-light btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-person-circle"></i> {{ user.username }}
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        {% if es_administrador_nav %}
-                        <li><a class="dropdown-item" href="{% url 'dashboard' %}"><i class="bi bi-speedometer2"></i> {% if t %}{{ t.Dashboard }}{% else %}Dashboard{% endif %}</a></li>
+    <a class="skip-link visually-hidden-focusable" href="#main-content">Saltar al contenido</a>
+    {% seccion_stockex request.resolver_match as seccion %}
+    <div class="stockex-shell{% if user.is_authenticated %} stockex-authenticated{% endif %}">
+        {% if user.is_authenticated %}{% include "navegacion/lateral.html" %}{% endif %}
+        <div class="stockex-workspace">
+            {% include "navegacion/superior.html" %}
+            <main id="main-content" class="main-container" tabindex="-1">
+                {% if messages %}
+                    {% for message in messages %}
+                    <div class="alert {% if message.level_tag == 'error' %}alert-danger{% else %}alert-{{ message.level_tag|default:'info' }}{% endif %} alert-dismissible fade show" role="alert">
+                        {% if message.level_tag == 'success' %}
+                            <i class="bi bi-check-circle" aria-hidden="true"></i>
+                        {% elif message.level_tag == 'error' or message.level_tag == 'warning' %}
+                            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
                         {% else %}
-                        <li><a class="dropdown-item" href="{% url 'dashboard_usuario' %}"><i class="bi bi-speedometer2"></i> {% if t %}{{ t.Dashboard }}{% else %}Dashboard{% endif %}</a></li>
+                            <i class="bi bi-info-circle" aria-hidden="true"></i>
                         {% endif %}
-                        <li><hr class="dropdown-divider"></li>
-                        {% if perms.inventario.view_venta %}
-                        <li><a class="dropdown-item" href="{% url 'listar_ventas' %}"><i class="bi bi-clock-history text-primary"></i> Historial de Ventas</a></li>
-                        {% endif %}
-                        {% if perms.inventario.view_cotizacion %}
-                        <li><a class="dropdown-item" href="{% url 'listar_cotizaciones' %}"><i class="bi bi-file-earmark-text text-info"></i> Cotizaciones</a></li>
-                        {% endif %}
-                        <li><a class="dropdown-item" href="{% url 'mis_favoritos' %}"><i class="bi bi-star text-warning"></i> Mis Favoritos</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li>
-                            <form method="post" action="{% url 'logout' %}">
-                                {% csrf_token %}
-                                <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right"></i> Salir</button>
-                            </form>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </div>
-    </nav>
-    {% endif %}
-    
-    <div class="container-fluid">
-        <main id="main-content" class="main-container fade-in">
-            {% if messages %}
-                {% for message in messages %}
-                <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
-                    {% if message.tags == 'success' %}
-                        <i class="bi bi-check-circle"></i>
-                    {% elif message.tags == 'error' %}
-                        <i class="bi bi-exclamation-triangle"></i>
-                    {% elif message.tags == 'warning' %}
-                        <i class="bi bi-exclamation-triangle"></i>
-                    {% else %}
-                        <i class="bi bi-info-circle"></i>
-                    {% endif %}
-                    {{ message }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-                {% endfor %}
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar aviso"></button>
+                    </div>
+                    {% endfor %}
+                {% endif %}
+                {% block content %}{% endblock %}
+            </main>
+            {% if user.is_authenticated %}
+            <footer class="footer">
+                <small>© {% now "Y" %} STOCKEX · Creado por Juan Jose Bossa Canto</small>
+            </footer>
             {% endif %}
-            {% block content %}{% endblock %}
-        </main>
-    </div>
-    
-    {% block ayuda %}{% endblock %}
-    
-    {% if user.is_authenticated %}
-    <footer class="footer">
-        <div class="container">
-            <p>
-                <i class="bi bi-box-seam"></i> STOCKEX - Sistema de Gestión de Inventario 
-                <br>
-                <small>© {% now "Y" %} - Todos los derechos reservados</small>
-                <small>- Creado por Juan Jose Bossa Canto</small>
-            </p>
         </div>
-    </footer>
-    {% endif %}
-    
+    </div>
+    {% block ayuda %}{% endblock %}
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js"
             integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu" crossorigin="anonymous"></script>
     <script src="{% static 'js/dark-mode.js' %}"></script>
     <script src="{% static 'js/mejoras-ux.js' %}"></script>
     <script src="{% static 'js/tooltips-primer-uso.js' %}"></script>
     <script src="{% static 'js/busqueda-global.js' %}"></script>
-    <script>
-        // Función para cambiar idioma con AJAX y token CSRF
-        function cambiarIdioma(idioma) {
-            // Obtener el token CSRF de múltiples fuentes
-            let csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
-                           document.querySelector('[name=csrfmiddlewaretoken]')?.value ||
-                           document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1];
-            
-            if (!csrfToken) {
-                // Si no hay token CSRF, usar método GET como fallback
-                window.location.href = '{% url "cambiar_idioma" %}?idioma=' + idioma;
-                return;
-            }
-            
-            // Crear FormData para enviar el idioma
-            const formData = new FormData();
-            formData.append('idioma', idioma);
-            formData.append('csrfmiddlewaretoken', csrfToken);
-            
-            // Enviar solicitud POST con fetch
-            fetch('{% url "cambiar_idioma" %}', {
-                method: 'POST',
-                body: formData,
-                headers: {
-                    'X-CSRFToken': csrfToken
-                },
-                credentials: 'same-origin'
-            })
-            .then(response => {
-                if (response.ok || response.redirected) {
-                    // Recargar la página para aplicar el nuevo idioma
-                    window.location.reload();
-                } else {
-                    console.error('Error al cambiar idioma:', response.status);
-                    // Fallback: intentar con GET
-                    window.location.href = '{% url "cambiar_idioma" %}?idioma=' + idioma;
-                }
-            })
-            .catch(error => {
-                console.error('Error de red al cambiar idioma:', error);
-                // Fallback: intentar con GET
-                window.location.href = '{% url "cambiar_idioma" %}?idioma=' + idioma;
-            });
-        }
-    </script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>
