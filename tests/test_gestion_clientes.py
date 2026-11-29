@@ -312,6 +312,14 @@ def test_consolidacion_conserva_operaciones_y_reintentos(
         cancelada.pk,
     }
     assert parcial in ficha.context["abonos"]
+    directorio = client.get(reverse("listar_clientes"), {"orden": "saldo_pendiente"})
+    filas = {fila.pk: fila for fila in directorio.context["clientes"]}
+    titular, vinculada = filas[principal.pk], filas[duplicado.pk]
+    assert (titular.resumen_ventas, titular.resumen_anuladas) == (5, 1)
+    assert (titular.resumen_compras, titular.resumen_saldo) == (1900, saldo_previo)
+    assert (titular.resumen_abonos, titular.resumen_cuentas) == (2, 5)
+    assert (vinculada.resumen_compras, vinculada.resumen_saldo) == (1600, 500)
+    assert not titular.resumen_inconsistente and not vinculada.resumen_inconsistente
     panel = client.get(reverse("fiados_panel"))
     titular = next(x for x in panel.context["pagina"] if x.pk == principal.pk)
     assert titular.saldo == saldo_previo and panel.context["totales"]["clientes"] == 1

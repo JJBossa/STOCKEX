@@ -3,17 +3,35 @@ from hashlib import sha256
 from django.core.paginator import Paginator
 from django.http import HttpResponseNotModified, JsonResponse
 from django.shortcuts import get_object_or_404, render
-from django.utils.http import parse_etags
+from django.utils.http import parse_etags, parse_header_parameters
+from django.utils.text import compress_string
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
-from django.views.decorators.vary import vary_on_cookie
+from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from .access import permiso_requerido
 from .models import Producto
 
 
+def acepta_gzip(cabecera):
+    comodin = False
+    for opcion in cabecera.split(","):
+        algoritmo, parametros = parse_header_parameters(opcion)
+        if algoritmo not in {"gzip", "*"}:
+            continue
+        try:
+            aceptado = 0 < float(parametros.get("q", "1")) <= 1
+        except ValueError:
+            aceptado = False
+        if algoritmo == "gzip":
+            return aceptado
+        comodin = aceptado
+    return comodin
+
+
 @never_cache
 @vary_on_cookie
+@vary_on_headers("Accept-Encoding")
 @permiso_requerido("inventario.view_producto")
 @require_safe
 def catalogo_productos(request):
@@ -41,6 +59,14 @@ def catalogo_productos(request):
     etiquetas = parse_etags(request.headers.get("If-None-Match", ""))
     if any(etiqueta.removeprefix("W/") in (etag, "*") for etiqueta in etiquetas):
         respuesta = HttpResponseNotModified()
+    elif len(respuesta.content) >= 200 and acepta_gzip(
+        request.headers.get("Accept-Encoding", "")
+    ):
+        comprimido = compress_string(respuesta.content, max_random_bytes=100)
+        if len(comprimido) < len(respuesta.content):
+            respuesta.content = comprimido
+            respuesta["Content-Encoding"] = "gzip"
+            etag = f"W/{etag}"
     respuesta["ETag"] = etag
     return respuesta
 
