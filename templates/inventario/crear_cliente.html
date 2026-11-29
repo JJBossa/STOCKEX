@@ -7,7 +7,6 @@
         <div class="card-body">
             {% csrf_token %}
             <input type="hidden" name="clave_alta" value="{{ clave_alta }}">
-            <input type="hidden" name="cuenta_alta" value="{{ request.user.pk }}">
             {% if error_campo %}
             {% include "retroalimentacion/aviso.html" with nivel="error" texto="Revisa el campo destacado antes de continuar." only %}
             {% endif %}

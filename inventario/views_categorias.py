@@ -67,7 +67,7 @@ def gestionar_categorias(request):
     context = {
         "categorias": categorias,
         "form": form,
-        "categoria_id": categoria_id if form.is_bound else "",
+        "categoria_id": categoria_id if form.is_bound and categoria_id else "",
         "error_categoria": error_categoria,
         "es_admin": True,
     }

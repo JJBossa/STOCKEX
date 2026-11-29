@@ -6,9 +6,8 @@ from inventario.models import Categoria, Cliente, Producto
 pytestmark = pytest.mark.django_db
 
 
-def datos_alta(client, usuario, **campos):
+def datos_alta(client, **campos):
     return {
-        "cuenta_alta": str(usuario.pk),
         "clave_alta": client.get(reverse("crear_cliente")).context["clave_alta"],
         "nombre": "Cliente sintético",
         **campos,
@@ -18,7 +17,7 @@ def datos_alta(client, usuario, **campos):
 def test_alta_rut_invalido_conserva_datos_y_reintenta(client, admin_user):
     client.force_login(admin_user)
     url = reverse("crear_cliente")
-    datos = datos_alta(client, admin_user, rut="12.345.678-0", telefono="911112222")
+    datos = datos_alta(client, rut="12.345.678-0", telefono="911112222")
     respuesta = client.post(url, datos)
     assert 'id="alta-rut-error"' in respuesta.content.decode()
     assert "dígito verificador" in respuesta.context["error_campo"]["rut"]
@@ -40,18 +39,13 @@ def test_rut_duplicado_en_formatos_equivalentes_y_homonimos(client, admin_user):
     antigua = Cliente.objects.create(nombre="Nombre similar", rut="12.345.678-5")
     client.force_login(admin_user)
     url = reverse("crear_cliente")
-    datos = datos_alta(
-        client, admin_user, rut="  12345678-5  ", nombre="Nombre similar"
-    )
+    datos = datos_alta(client, rut="  12345678-5  ", nombre="Nombre similar")
     respuesta = client.post(url, datos)
     assert "ya está registrado" in respuesta.context["error_campo"]["rut"]
     assert Cliente.objects.get().pk == antigua.pk
     assert client.post(url, {**datos, "rut": "  "}).status_code == 302
     assert (
-        client.post(
-            url, datos_alta(client, admin_user, nombre="Nombre similar")
-        ).status_code
-        == 302
+        client.post(url, datos_alta(client, nombre="Nombre similar")).status_code == 302
     )
     assert (
         Cliente.objects.filter(nombre="Nombre similar", rut__isnull=True).count() == 2
@@ -61,7 +55,7 @@ def test_rut_duplicado_en_formatos_equivalentes_y_homonimos(client, admin_user):
 def test_alta_html_requiere_la_clave_y_la_cuenta_del_formulario(client, admin_user):
     client.force_login(admin_user)
     url = reverse("crear_cliente")
-    datos = datos_alta(client, admin_user)
+    datos = datos_alta(client)
     assert client.post(url, {"nombre": datos["nombre"]})["Location"] == url
     otro = type(admin_user).objects.create_superuser(username="admin-sintetico-2")
     client.force_login(otro)

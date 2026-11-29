@@ -4,6 +4,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from django import forms
 from django.contrib import messages
+from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, OperationalError
 from django.http import JsonResponse
@@ -24,6 +25,7 @@ from .rut_clientes import normalizar_rut
 from .views_caja import endpoint_caja
 
 PERMISO_ALTA_POS = "inventario.crear_cliente_pos"
+SALT_ALTA_WEB = "inventario.alta_cliente.web.v1"
 
 
 class AltaCliente(forms.Form):
@@ -98,6 +100,20 @@ def verificar_huella(cliente, huella):
             "Esta clave de alta ya se usó con otros datos.",
             estado=409,
         )
+
+
+def clave_alta_web(usuario, sello):
+    try:
+        cuenta, clave = signing.loads(sello, salt=SALT_ALTA_WEB)
+        if cuenta == usuario.pk:
+            return clave
+    except signing.BadSignature:
+        pass
+    raise ErrorCaja(
+        "alta_no_vigente",
+        "Abre un formulario nuevo con tu cuenta antes de crear el cliente.",
+        estado=409,
+    )
 
 
 def guardar_cliente(usuario, parametros, clave):
@@ -266,17 +282,20 @@ def crear_cliente(request):
                     )
             else:
                 datos = request.POST
-                if datos.get("cuenta_alta") != str(request.user.pk) or not clave:
-                    raise ErrorCaja(
-                        "alta_no_vigente",
-                        "Abre un formulario nuevo con tu cuenta antes de crear el cliente.",
-                        estado=409,
-                    )
+                if not clave:
+                    # Conserva la retroalimentación del formulario para envíos incompletos.
+                    datos_cliente(AltaCliente(datos))
+                clave_validada = clave_alta_web(request.user, clave or "")
             with transaccion_caja():
-                cliente, creada = guardar_cliente(request.user, datos, clave)
+                cliente, creada = guardar_cliente(
+                    request.user, datos, clave if api else clave_validada
+                )
             if api:
                 return respuesta_alta(cliente, creada)
-            messages.success(request, "Cliente registrado.")
+            messages.success(
+                request,
+                "Cliente registrado." if creada else "El cliente ya estaba registrado.",
+            )
             return redirect("detalle_cliente", cliente_id=cliente.pk)
         except ErrorJSON as error:
             return JsonResponse({"error": error.codigo}, status=error.estado)
@@ -310,7 +329,8 @@ def crear_cliente(request):
         "inventario/crear_cliente.html",
         {
             "datos": request.POST,
-            "clave_alta": clave or str(uuid4()),
+            "clave_alta": clave
+            or signing.dumps([request.user.pk, str(uuid4())], salt=SALT_ALTA_WEB),
             "error_campo": error_campo,
         },
     )
