@@ -116,31 +116,20 @@ class ProductoForm(forms.ModelForm):
         return precio_compra
     
     def clean_precio(self) -> float:
-        """Valida el precio de venta"""
-        precio = self.cleaned_data.get('precio')
-        precio_compra = self.cleaned_data.get('precio_compra')
-        
-        if precio is not None:
-            validate_precio_positivo(precio)
-            if precio == 0:
-                raise ValidationError('El precio de venta debe ser mayor a 0. Si el producto es gratuito, ingresa 1.')
-            if precio_compra:
-                validate_precio_compra_menor_precio(precio_compra, precio)
-        
+        precio = self.cleaned_data["precio"]
+        validate_precio_positivo(precio)
+        if precio == 0:
+            raise ValidationError(
+                "El precio de venta debe ser mayor a 0. Si el producto es gratuito, ingresa 1."
+            )
         return precio
-    
+
     def clean_precio_promo(self) -> Optional[float]:
-        """Valida el precio promocional"""
-        precio_promo = self.cleaned_data.get('precio_promo')
-        precio = self.cleaned_data.get('precio')
-        
+        precio_promo = self.cleaned_data["precio_promo"]
         if precio_promo is not None:
             validate_precio_positivo(precio_promo)
-            if precio:
-                validate_precio_promo_menor_precio(precio_promo, precio)
-        
         return precio_promo
-    
+
     def clean_stock(self) -> int:
         """Valida el stock"""
         stock = self.cleaned_data.get('stock')
@@ -174,21 +163,17 @@ class ProductoForm(forms.ModelForm):
     def clean(self) -> dict:
         """Validación cruzada de campos"""
         cleaned_data = super().clean()
-        precio_compra = cleaned_data.get('precio_compra')
-        precio = cleaned_data.get('precio')
-        precio_promo = cleaned_data.get('precio_promo')
-        
-        # Validar relaciones entre precios
-        if precio_compra and precio and precio_compra >= precio:
-            raise ValidationError({
-                'precio_compra': 'El precio de compra debe ser menor al precio de venta para tener ganancia.'
-            })
-        
-        if precio_promo and precio and precio_promo >= precio:
-            raise ValidationError({
-                'precio_promo': 'El precio promocional debe ser menor al precio de venta.'
-            })
-        
+        precio = cleaned_data.get("precio")
+
+        for campo, validar in (
+            ("precio_compra", validate_precio_compra_menor_precio),
+            ("precio_promo", validate_precio_promo_menor_precio),
+        ):
+            try:
+                validar(cleaned_data.get(campo), precio)
+            except ValidationError as error:
+                self.add_error(campo, error)
+
         return cleaned_data
 
 class CategoriaForm(forms.ModelForm):

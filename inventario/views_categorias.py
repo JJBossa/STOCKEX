@@ -1,7 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import models
 from django.http import JsonResponse
 from .models import Categoria
@@ -24,60 +24,60 @@ def gestionar_categorias(request):
         .order_by("nombre")
     )
 
-    # Formulario para nueva categoría
+    form = CategoriaForm()
+    categoria_id = None
+    error_categoria = ""
     if request.method == "POST":
-        accion = "add"
-        if "eliminar" in request.POST:
-            accion = "delete"
-        elif request.POST.get("categoria_id"):
-            accion = "change"
+        valor_id = request.POST.get("categoria_id", "")
+        eliminar = "eliminar" in request.POST
+        accion = "delete" if eliminar else "change" if valor_id else "add"
         if not request.user.has_perm(f"inventario.{accion}_categoria"):
             raise PermissionDenied
-        if "eliminar" in request.POST:
-            # Eliminar categoría
-            categoria_id = request.POST.get("categoria_id")
-            categoria = get_object_or_404(Categoria, id=categoria_id)
-            nombre = categoria.nombre
-            categoria.delete()
-            invalidar_cache_categorias()  # Invalidar caché al eliminar categoría
-            messages.success(request, f'Categoría "{nombre}" eliminada exitosamente.')
-            return redirect("gestionar_categorias")
-        else:
-            # Crear o editar categoría
-            categoria_id = request.POST.get("categoria_id")
-            if categoria_id:
-                # Editar existente
-                categoria = get_object_or_404(Categoria, id=categoria_id)
+
+        categoria = None
+        if accion != "add":
+            try:
+                categoria_id = Categoria._meta.pk.clean(valor_id, None)
+                if not categoria_id or categoria_id < 1:
+                    raise ValidationError("Identificador inválido.")
+            except ValidationError:
+                error_categoria = (
+                    "Selecciona una categoría válida y vuelve a intentarlo."
+                )
+            else:
+                categoria = get_object_or_404(Categoria, pk=categoria_id)
+
+        if not error_categoria:
+            if eliminar:
+                categoria.delete()
+                mensaje = f'Categoría "{categoria.nombre}" eliminada exitosamente.'
+            else:
                 form = CategoriaForm(request.POST, instance=categoria)
                 if form.is_valid():
-                    form.save()
-                    invalidar_cache_categorias()  # Invalidar caché al modificar categoría
-                    messages.success(
-                        request,
-                        f'Categoría "{categoria.nombre}" actualizada exitosamente.',
-                    )
-                    return redirect("gestionar_categorias")
-            else:
-                # Crear nueva
-                form = CategoriaForm(request.POST)
-                if form.is_valid():
                     categoria = form.save()
-                    invalidar_cache_categorias()  # Invalidar caché al crear categoría
-                    messages.success(
-                        request, f'Categoría "{categoria.nombre}" creada exitosamente.'
+                    resultado = "actualizada" if categoria_id else "creada"
+                    mensaje = (
+                        f'Categoría "{categoria.nombre}" {resultado} exitosamente.'
                     )
-                    return redirect("gestionar_categorias")
-    else:
-        form = CategoriaForm()
+            if eliminar or not form.errors:
+                invalidar_cache_categorias()
+                messages.success(request, mensaje)
+                return redirect("gestionar_categorias")
 
     context = {
         "categorias": categorias,
         "form": form,
         "categoria_id": categoria_id if form.is_bound else "",
+        "error_categoria": error_categoria,
         "es_admin": True,
     }
 
-    return render(request, "inventario/gestionar_categorias.html", context)
+    return render(
+        request,
+        "inventario/gestionar_categorias.html",
+        context,
+        status=400 if error_categoria else 200,
+    )
 
 
 @login_required

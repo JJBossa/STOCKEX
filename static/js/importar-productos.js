@@ -4,6 +4,7 @@
     const error = document.querySelector('#importacion-error');
     const incierta = document.querySelector('#importacion-incierta');
     const verificar = document.querySelector('#importacion-verificar');
+    const enlace = verificar.querySelector('a');
     let confirmando = false;
 
     formulario.addEventListener('submit', async evento => {
@@ -36,16 +37,12 @@
                 signal: AbortSignal.timeout(120_000),
                 redirect: 'manual',
             });
-            if (respuesta.type === 'opaqueredirect') {
-                fallo = 'La sesión terminó. Vuelve a iniciar sesión y genera una vista previa nueva antes de importar.';
-                nuevaVistaPrevia = true;
-            } else if (respuesta.status === 403) {
-                fallo = 'La solicitud fue rechazada. Vuelve a iniciar sesión y genera una vista previa nueva. Si el problema continúa, pide acceso a un administrador.';
-                nuevaVistaPrevia = true;
-            } else {
+            const tipo = respuesta.headers.get('Content-Type');
+            if (tipo?.includes('application/json')) {
                 const resultado = await respuesta.json();
-                if (respuesta.ok && resultado.comprobante) {
-                    window.location.replace(resultado.comprobante);
+                if ([200, 409].includes(respuesta.status)
+                    && resultado.comprobante === enlace.getAttribute('href')) {
+                    window.location.replace(enlace.href);
                     return;
                 }
                 if ([400, 409].includes(respuesta.status)) fallo = resultado.error;
@@ -68,7 +65,6 @@
         }
         formulario.hidden = true;
         incierta.hidden = false;
-        verificar.hidden = false;
-        verificar.querySelector('a').focus();
+        enlace.focus();
     });
 })();

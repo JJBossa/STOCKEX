@@ -11,3 +11,10 @@ Rama `fix/stk-10b-validaciones-prevencion`. Base `845128fcdbab11b7683e1bd0a20f4c
 | P2 | El POS pierde el carrito detallado sin guardar al recargar o abandonar la página. | El carrito vive en memoria antes del envío, salvo cuando forma parte de un alta rápida pendiente. El intento de venta enviado ya dispone de recuperación. |
 
 Se identificaron los controles de CLP entero, límites, productos activos, precio vigente, bloqueo financiero, caja esperada, claves por actor y recuperación de registros retirados. La validación debe comprobarlos antes de considerar cambios al núcleo. Se inició la línea base de SQLite compartida, SQLite en archivo y PostgreSQL 15 en bases desechables.
+
+## B · Importación y formularios
+
+- La migración aditiva `0031` registra una referencia al generar una vista previa válida. La confirmación conserva el resultado bajo el bloqueo de importadores y en la misma transacción que los cambios de catálogo. El responsable puede consultar su historial en otra sesión.
+- El alta, la edición y Django Admin validan el RUT normalizado. La edición permite conservar sin cambios un RUT histórico. La alta administrativa web exige la clave generada y la cuenta del formulario. POS conserva su flujo de coincidencias y recuperación.
+- Los formularios muestran el error de RUT y del límite en su campo. Productos informa las dos relaciones de precios inválidas. Categorías valida el color y el identificador enviado.
+- La línea base reprodujo 418 aprobadas y 10 omitidas en cada SQLite, y 427 aprobadas y 1 omitida en PostgreSQL 15. Las pruebas de regresión y las suites finales están en ejecución.

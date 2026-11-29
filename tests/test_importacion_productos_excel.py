@@ -2,6 +2,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO, StringIO
 from threading import Barrier
+from datetime import timedelta
 from time import perf_counter
 from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -15,11 +16,23 @@ from django.db import IntegrityError, connection, connections
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 from openpyxl import Workbook
 
 from inventario import lectura_productos_excel as lector
-from inventario.importacion_productos import ConflictoImportacion, importar, planificar
-from inventario.models import Categoria, HistorialPrecio, MovimientoStock, Producto
+from inventario.importacion_productos import (
+    ConflictoImportacion,
+    confirmar_importacion,
+    importar,
+    planificar,
+)
+from inventario.models import (
+    Categoria,
+    HistorialPrecio,
+    ImportacionProductos,
+    MovimientoStock,
+    Producto,
+)
 
 
 def archivo_excel(filas, *, hoja="Productos", columnas=lector.COLUMNAS, mascara=False):
@@ -361,7 +374,19 @@ def test_web_permiso_csrf_y_archivo_temporal(
     assert not client.get(url).context.get("importado")
     repetida = enviar(client, data, token=token, csrf=csrf, accion="confirmar")
     assert repetida.status_code == 303
-    assert client.get(repetida["Location"]).context["resumen"]["sin_cambios"] == 1
+    assert repetida["Location"] == final["Location"]
+    assert client.get(repetida["Location"]).context["resumen"]["nuevos"] == 1
+    otra_previa = enviar(client, data, csrf=csrf)
+    nueva = enviar(
+        client,
+        data,
+        token=otra_previa.context["vista_previa"],
+        csrf=csrf,
+        accion="confirmar",
+    )
+    assert nueva["Location"] != final["Location"]
+    assert client.get(nueva["Location"]).context["resumen"]["sin_cambios"] == 1
+    assert client.get(final["Location"]).context["resumen"]["nuevos"] == 1
     assert Producto.objects.count() == HistorialPrecio.objects.count() == 1
     assert list(tmp_path.iterdir()) == []
 
@@ -391,6 +416,12 @@ def test_web_validacion_y_conflicto_despues_de_previsualizar(
     conflicto = enviar(client, data, token=token, accion="confirmar")
     assert conflicto.status_code == 409
     assert "catálogo cambió" in conflicto.context["error"]
+    assert (
+        "catálogo cambió"
+        in client.get(
+            f"{reverse('importar_productos_excel')}?comprobante={conflicto.context['operacion'].pk}"
+        ).context["rechazo"]
+    )
     assert Producto.objects.get(pk=producto.pk).precio == 300
 
 
@@ -435,3 +466,127 @@ def test_comandos_y_proteccion_del_catalogo(tmp_path):
     with pytest.raises(CommandError, match="--clear"):
         call_command("importar_datos", str(respaldo), "--clear")
     assert Producto.objects.get(sku="001").precio == 1
+
+
+@pytest.mark.django_db
+def test_comprobante_recupera_el_resultado_sin_la_sesion_original(client, admin_user):
+    data = archivo_excel([("0001", "Agua sintética", None, 1)])
+    client.force_login(admin_user)
+    previa = enviar(client, data)
+    url = previa.context["url_comprobante"]
+    assert client.get(url).context["pendiente"]
+    token = previa.context["vista_previa"]
+    assert enviar(client, data, token=token, accion="confirmar")["Location"] == url
+    client.logout()
+    assert client.get(url).status_code == 302
+
+    nueva_sesion = Client()
+    nueva_sesion.force_login(admin_user)
+    assert (
+        url.split("?")[1]
+        in nueva_sesion.get(reverse("importar_productos_excel")).content.decode()
+    )
+    resumen = nueva_sesion.get(url).context["resumen"]
+    assert resumen["nuevos"] == resumen["precio_un_peso_total"] == 1
+    assert resumen["precio_un_peso"] == [{"sku": "0001", "fila": 2}]
+
+    otro = type(admin_user).objects.create_superuser(username="otra-cuenta")
+    nueva_sesion.force_login(otro)
+    assert nueva_sesion.get(url).status_code == 404
+    assert (
+        enviar(nueva_sesion, data, token=token, accion="confirmar").status_code == 403
+    )
+    assert Producto.objects.filter(sku="0001").count() == 1
+
+
+@pytest.mark.django_db
+def test_comprobante_vencido_no_escribe_el_catalogo(client, admin_user):
+    data = archivo_excel([("VENCE", "Agua sintética", None, 50)])
+    client.force_login(admin_user)
+    previa = enviar(client, data)
+    ImportacionProductos.objects.update(vence_en=timezone.now() - timedelta(seconds=1))
+    assert "venció" in client.get(previa.context["url_comprobante"]).context["rechazo"]
+    assert (
+        enviar(
+            client, data, token=previa.context["vista_previa"], accion="confirmar"
+        ).status_code
+        == 409
+    )
+    assert not Producto.objects.filter(sku="VENCE").exists()
+
+
+@pytest.mark.django_db
+def test_fallo_al_guardar_comprobante_revierte_catalogo(
+    client, admin_user, monkeypatch
+):
+    data = archivo_excel([("REVERSA", "Agua sintética", "Bebidas", 50)])
+    client.force_login(admin_user)
+    previa = enviar(client, data)
+
+    def fallo(*args, **kwargs):
+        raise IntegrityError("Fallo sintético")
+
+    with monkeypatch.context() as m:
+        m.setattr(ImportacionProductos, "save", fallo)
+        assert (
+            enviar(
+                client,
+                data,
+                token=previa.context["vista_previa"],
+                accion="confirmar",
+            ).status_code
+            == 409
+        )
+    assert client.get(previa.context["url_comprobante"]).context["pendiente"]
+    assert not Producto.objects.exists()
+    assert not HistorialPrecio.objects.exists()
+    assert not Categoria.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("misma_operacion", [True, False])
+def test_confirmaciones_concurrentes_postgresql(admin_user, misma_operacion):
+    if connection.vendor != "postgresql":
+        pytest.skip("Requiere PostgreSQL y conexiones independientes.")
+    primero = leer(archivo_excel([("100", "Agua", None, 100)]))
+    segundo = (
+        primero
+        if misma_operacion
+        else leer(archivo_excel([("100", "Agua", None, 200)]))
+    )
+    operaciones = [
+        ImportacionProductos.objects.create(
+            responsable=admin_user, vence_en=timezone.now() + timedelta(minutes=15)
+        )
+    ]
+    operaciones.append(
+        operaciones[0]
+        if misma_operacion
+        else ImportacionProductos.objects.create(
+            responsable=admin_user, vence_en=timezone.now() + timedelta(minutes=15)
+        )
+    )
+    barrera = Barrier(2)
+
+    def ejecutar(datos):
+        catalogo, operacion = datos
+        try:
+            version = planificar(catalogo).version
+            barrera.wait(timeout=10)
+            return confirmar_importacion(
+                catalogo, version=version, usuario=admin_user, operacion_id=operacion.pk
+            )
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as grupo:
+        resultados = list(grupo.map(ejecutar, zip([primero, segundo], operaciones)))
+    assert Producto.objects.count() == HistorialPrecio.objects.count() == 1
+    if misma_operacion:
+        assert resultados[0].pk == resultados[1].pk
+        assert all(resultado.resumen["nuevos"] == 1 for resultado in resultados)
+    else:
+        assert sum(bool(resultado.resumen) for resultado in resultados) == 1
+        assert (
+            sum("catálogo cambió" in resultado.rechazo for resultado in resultados) == 1
+        )

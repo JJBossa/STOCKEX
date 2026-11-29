@@ -13,6 +13,9 @@
 </header>
 {% include "retroalimentacion/aviso.html" with nivel="procesamiento" aviso_id="categoria-procesando" texto="Cargando categoría…" only %}
 {% include "retroalimentacion/aviso.html" with nivel="error" aviso_id="categoria-error" texto="No se pudo cargar la categoría. Vuelve a seleccionar Editar." only %}
+{% if error_categoria %}
+{% include "retroalimentacion/aviso.html" with nivel="error" texto=error_categoria only %}
+{% endif %}
 {% if form.errors %}
 <div class="alert alert-danger" role="alert">
     Hay datos que corregir para guardar la categoría.

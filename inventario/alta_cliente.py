@@ -4,7 +4,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from django import forms
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, OperationalError
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
@@ -104,14 +104,20 @@ def guardar_cliente(usuario, parametros, clave):
     datos = datos_cliente(AltaCliente(parametros))
     datos["tipo_cliente"] = datos["tipo_cliente"] or "natural"
     datos["limite_credito"] = int(datos["limite_credito"] or 0)
-    if not clave:
-        return Cliente.objects.create(**datos), True
+    cliente = Cliente(**datos)
     identificador_alta, huella = identidad_alta(usuario, clave, datos)
-    cliente, creada = Cliente.objects.get_or_create(
-        clave_alta=identificador_alta, defaults={**datos, "huella_alta": huella}
-    )
-    verificar_huella(cliente, huella)
-    return cliente, creada
+    anterior = Cliente.objects.filter(clave_alta=identificador_alta).first()
+    if anterior is not None:
+        verificar_huella(anterior, huella)
+        return anterior, False
+    cliente.clave_alta = identificador_alta
+    cliente.huella_alta = huella
+    try:
+        cliente.validar_rut()
+    except ValidationError as error:
+        raise ErrorCaja("cliente_invalido", error.messages[0], campo="rut") from error
+    cliente.save()
+    return cliente, True
 
 
 def respuesta_alta(cliente, creada):
@@ -241,6 +247,7 @@ def crear_cliente(request):
         if request.content_type != "application/json"
         else None
     )
+    error_campo = {}
     if request.method == "POST":
         api = request.content_type == "application/json"
         try:
@@ -259,6 +266,12 @@ def crear_cliente(request):
                     )
             else:
                 datos = request.POST
+                if datos.get("cuenta_alta") != str(request.user.pk) or not clave:
+                    raise ErrorCaja(
+                        "alta_no_vigente",
+                        "Abre un formulario nuevo con tu cuenta antes de crear el cliente.",
+                        estado=409,
+                    )
             with transaccion_caja():
                 cliente, creada = guardar_cliente(request.user, datos, clave)
             if api:
@@ -269,7 +282,10 @@ def crear_cliente(request):
             return JsonResponse({"error": error.codigo}, status=error.estado)
         except IntegrityError:
             error = ErrorCaja(
-                "rut_en_conflicto", "Revisa que el RUT no esté registrado.", estado=409
+                "rut_en_conflicto",
+                "Revisa que el RUT no esté registrado.",
+                estado=409,
+                campo="rut",
             )
         except OperationalError as error_db:
             if not sqlite_ocupado(error_db):
@@ -283,12 +299,18 @@ def crear_cliente(request):
             error = error_caja
         if api:
             return JsonResponse(error.datos, status=error.estado)
-        messages.error(request, error.datos["mensaje"])
+        if campo := error.datos.get("campo"):
+            error_campo[campo] = error.datos["mensaje"]
+        else:
+            messages.error(request, error.datos["mensaje"])
+        if error.datos["error"] == "alta_no_vigente":
+            return redirect("crear_cliente")
     return render(
         request,
         "inventario/crear_cliente.html",
         {
             "datos": request.POST,
             "clave_alta": clave or str(uuid4()),
+            "error_campo": error_campo,
         },
     )
