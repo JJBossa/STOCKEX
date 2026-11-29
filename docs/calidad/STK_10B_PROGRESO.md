@@ -24,4 +24,11 @@ Se identificaron los controles de CLP entero, límites, productos activos, preci
 - El POS avisa al salir con líneas sin guardar. Cancelar la salida conserva el carrito. Si ya existe un intento recuperable, el control usa ese intento.
 - El comprobante de venta debe coincidir con el total, efectivo recibido, vuelto y contexto de la solicitud. Si llega una respuesta incoherente, el POS conserva la clave hasta que el vendedor consulte el mismo intento.
 - Se ejecutó la selección de PostgreSQL 15 para concurrencia, reintentos y recuperación. Pasaron 46 casos y se omitió uno específico de SQLite. Incluye cajas independientes, límites de fiado, abonos, cierre, anulación, mantenimiento, precio vigente y confirmación de Excel desde dos conexiones.
-- La primera pasada completa detectó compatibilidad insuficiente con el formulario nativo de alta. Se corrigió con una clave firmada que vincula la cuenta sin cambiar el campo existente. Chromium detectó que una categoría nueva devolvía un identificador literal vacío incorrecto al corregir un error. Se corrigió el valor del campo oculto. Las suites finales se repitieron tras ambos cambios.
+- La primera pasada completa detectó compatibilidad insuficiente con el formulario nativo de alta. Se corrigió con una clave firmada que vincula la cuenta sin cambiar el campo existente. Chromium detectó que el formulario devolvía la cadena `None` como identificador de una categoría nueva al corregir un error. Se corrigió el valor del campo oculto. Las suites finales se repitieron tras ambos cambios.
+
+## D · Validación y entrega
+
+- SQLite en memoria compartida y en archivo obtuvieron 429 aprobadas y 12 omitidas cada una. PostgreSQL 15.20 obtuvo 440 aprobadas y 1 omitida. Google Apps Script obtuvo 8 aprobadas.
+- Pasaron ocho guiones de Chromium con Django real. La prueba de pérdida de respuesta cerró Chromium y recuperó el mismo comprobante tras autenticar una sesión nueva. Se guardaron dos capturas sintéticas.
+- Pasaron dependencias, comprobaciones de Django, migraciones, estáticos, lint y sintaxis JavaScript. Se mantuvieron los recuentos SQL de los recorridos medidos del POS y cero solicitudes HTTP al buscar o cambiar cantidades.
+- La matriz de resultados, las limitaciones y los datos comparativos están en [la documentación definitiva](STK_10B_VALIDACIONES_PREVENCION.md).

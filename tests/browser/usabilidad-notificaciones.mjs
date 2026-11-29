@@ -139,7 +139,7 @@ try {
     const origen = await iniciar();
     browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"]});
     const admin = await contexto();
-    const page = await admin.newPage();
+    let page = await admin.newPage();
     await entrar(page, origen, usuario, "clave incorrecta");
     await page.getByText(/usuario o la contraseña son incorrectos/i).first().waitFor();
     assert.equal(await page.locator("#id_username").inputValue(), usuario);
@@ -260,21 +260,20 @@ assert Producto.objects.get(sku='000020').stock == 5`);
     assert.equal(await page.getByRole("button", {name: confirmacion}).count(), 0);
     assert.equal(await page.locator(":focus").textContent(), "Consultar comprobante");
     const urlPerdida = await page.locator(":focus").getAttribute("href");
-    // Consultar desde una sesión nueva de la misma cuenta sin depender de la pestaña original.
+    // Cerrar Chromium después del envío y recuperar el resultado desde una sesión nueva.
+    await browser.close();
+    browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"]});
     const recuperacion = await contexto({viewport: {width: 390, height: 844}});
-    const consulta = await recuperacion.newPage();
-    await entrar(consulta, origen);
-    await consulta.goto(origen + rutaImportacion);
-    const lista = consulta.getByRole("region", {name: "Tus importaciones recientes"});
+    page = await recuperacion.newPage();
+    await entrar(page, origen);
+    await page.goto(origen + rutaImportacion);
+    const lista = page.getByRole("region", {name: "Tus importaciones recientes"});
     await lista.getByRole("link", {name: /Completada/}).first().press("Enter");
-    await consulta.getByRole("heading", {name: "Importación completada"}).waitFor();
-    assert.equal(new URL(consulta.url()).search, new URL(urlPerdida, origen).search);
-    await sinDesborde(consulta);
-    await captura(consulta, "10b-comprobante-recuperado");
-    await recuperacion.close();
-    // También verifica el acceso directo desde el aviso original.
-    await page.locator(":focus").press("Enter");
     await page.getByRole("heading", {name: "Importación completada"}).waitFor();
+    assert.equal(new URL(page.url()).search, new URL(urlPerdida, origen).search);
+    await sinDesborde(page);
+    await captura(page, "10b-comprobante-recuperado");
+    await page.setViewportSize({width: 1366, height: 950});
     await page.getByRole("link", {name: "Ver productos", exact: true}).click();
     await page.getByLabel("Buscar productos").fill("STK10A-PERDIDO");
     await page.getByRole("link", {name: "Respuesta perdida"}).waitFor();
