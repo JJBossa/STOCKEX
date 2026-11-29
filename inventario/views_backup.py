@@ -1,3 +1,5 @@
+import logging
+
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -11,6 +13,8 @@ import os
 from datetime import datetime
 from pathlib import Path
 from .utils import es_administrador
+
+logger = logging.getLogger(__name__)
 
 @login_required
 def crear_backup(request):
@@ -52,8 +56,12 @@ def crear_backup(request):
             
             messages.success(request, f'Backup creado exitosamente: {backup_file.name} ({file_size:.2f} KB)')
             return redirect('gestionar_backups')
-        except Exception as e:
-            messages.error(request, f'Error al crear backup: {str(e)}')
+        except Exception:
+            logger.exception("No se pudo crear la copia de seguridad.")
+            messages.error(
+                request,
+                "No se pudo crear la copia de seguridad. Vuelve a intentarlo y avisa al administrador si el problema continúa.",
+            )
             return redirect('gestionar_backups')
     
     return redirect('gestionar_backups')

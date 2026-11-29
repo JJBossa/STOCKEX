@@ -77,7 +77,7 @@
         <h2 class="h5" id="confirmacion-limpieza">Confirmar datos de prueba</h2>
         <p>Se retirarán {{ plan.conteos.ventas }} ventas, {{ plan.conteos.items }} ítems, {{ plan.conteos.anulaciones }} comprobantes de anulación y {{ plan.conteos.cuentas }} cuentas por cobrar. Quedará un comprobante de auditoría.</p>
         <p class="small text-body-secondary text-break">Referencia <code>{{ solicitud }}</code> · <a href="{% url 'limpieza_recibo' solicitud %}">Consultar comprobante</a></p>
-        <form method="post" action="{% url 'limpieza_confirmar' plan.tipo %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">
+        <form method="post" data-procesando="Procesando eliminación…" action="{% url 'limpieza_confirmar' plan.tipo %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">
             {% csrf_token %}
             <input type="hidden" name="sello" value="{{ sello }}">
             <div class="mb-3">

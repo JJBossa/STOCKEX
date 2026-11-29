@@ -14,3 +14,11 @@
 - La confirmación se abre como comprobante de solo lectura, con conteos reales, advertencias y enlace directo a `/productos/`. El formulario ya no comparte la pantalla del resultado. La sesión conserva el comprobante más reciente.
 - Verificada la importación visible, conteos, protección de reenvío y regreso en Chromium. La regresión también cubre formato inválido, advertencias, respuesta perdida, formulario, acceso denegado y navegación sin JavaScript.
 - Pasaron 46 pruebas focalizadas de Django. En ejecución C y D, con revisión de módulos y suites completas.
+
+## C. Revisión por módulo
+
+- Se recorrieron en Chromium 35 pantallas administrativas y secundarias con datos sintéticos. Los flujos de venta, caja, fiados, historial y mantenimiento tienen recorridos específicos.
+- Ajustados los formularios de productos, usuarios, categorías y clientes. Los campos con errores conservan los datos válidos y las contraseñas se solicitan de nuevo.
+- Los formularios HTML seleccionados muestran el envío en curso. Caja distingue el envío del resultado confirmado y conserva el comprobante financiero separado del estado del correo.
+- Se reemplazaron los avisos duplicados de producto y copias de seguridad, se añadió una página de acceso denegado y se mantuvieron las confirmaciones e idempotencia financieras.
+- En curso D, con capturas, verificación final y matriz de hallazgos.

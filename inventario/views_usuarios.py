@@ -39,12 +39,6 @@ def usuario_administrable(actor, user_id):
     return usuario
 
 
-def mostrar_errores(request, form):
-    for error_list in form.errors.values():
-        for error in error_list:
-            messages.error(request, error)
-
-
 @permiso_requerido('auth.view_user')
 def listar_usuarios(request):
     query = request.GET.get('q', '')
@@ -65,6 +59,7 @@ def listar_usuarios(request):
 @sensitive_post_parameters()
 @permiso_requerido('auth.add_user')
 def crear_usuario(request):
+    form = None
     if request.method == 'POST':
         data = request.POST.copy()
         data['password1'] = data.get('password', '')
@@ -73,21 +68,23 @@ def crear_usuario(request):
         if form.is_valid():
             operador = Group.objects.filter(name='Vendedor').first()
             if operador is None:
-                messages.error(request, 'Configura los roles con crear_grupos_permisos.')
+                messages.error(
+                    request,
+                    "Por ahora no se pueden crear operadores. Pide al administrador del sistema que revise los roles.",
+                )
             else:
                 with transaction.atomic():
                     usuario = form.save()
                     usuario.groups.add(operador)
                 messages.success(request, 'Operador creado exitosamente.')
                 return redirect('listar_usuarios')
-        else:
-            mostrar_errores(request, form)
-    return render(request, 'inventario/crear_usuario.html')
+    return render(request, "inventario/crear_usuario.html", {"form": form})
 
 
 @permiso_requerido('auth.change_user')
 def editar_usuario(request, user_id):
     usuario = usuario_administrable(request.user, user_id)
+    form = None
     editar_preferencias = (
         request.method == "POST" and request.POST.get("accion") == "personalizacion"
     )
@@ -109,13 +106,13 @@ def editar_usuario(request, user_id):
             form.save(commit=False).save(update_fields=UsuarioForm.Meta.fields)
             messages.success(request, 'Usuario actualizado exitosamente.')
             return redirect('listar_usuarios')
-        mostrar_errores(request, form)
         usuario.refresh_from_db()
     return render(
         request,
         "inventario/editar_usuario.html",
         {
             "usuario": usuario,
+            "form": form,
             "personalizacion": personalizacion,
             "saludo_predeterminado": saludo_predeterminado(usuario),
         },
@@ -126,6 +123,7 @@ def editar_usuario(request, user_id):
 @permiso_requerido('auth.change_user')
 def resetear_password(request, user_id):
     usuario = usuario_administrable(request.user, user_id)
+    form = None
     if request.method == 'POST':
         form = SetPasswordForm(usuario, {
             'new_password1': request.POST.get('nueva_password', ''),
@@ -135,8 +133,9 @@ def resetear_password(request, user_id):
             form.save(commit=False).save(update_fields=['password'])
             messages.success(request, 'Contraseña actualizada exitosamente.')
             return redirect('listar_usuarios')
-        mostrar_errores(request, form)
-    return render(request, 'inventario/resetear_password.html', {'usuario': usuario})
+    return render(
+        request, "inventario/resetear_password.html", {"usuario": usuario, "form": form}
+    )
 
 
 @permiso_requerido('auth.change_user')

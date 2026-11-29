@@ -53,7 +53,13 @@ def importar_productos_excel(request):
     # La protección interior lee el POST tras instalar el límite para esta ruta.
     if request.method == "POST":
         request.upload_handlers.insert(0, LimiteExcel(request))
-    return procesar_formulario(request)
+    try:
+        return procesar_formulario(request)
+    except RequestDataTooBig:
+        mensaje = "El archivo es demasiado grande. Selecciona un Excel de hasta 5 MB."
+        if request.headers.get("Accept") == "application/json":
+            return JsonResponse({"error": mensaje}, status=400)
+        return render(request, PLANTILLA, {"error": mensaje}, status=400)
 
 
 @csrf_protect

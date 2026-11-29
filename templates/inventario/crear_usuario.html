@@ -17,61 +17,68 @@
 
 <div class="card">
     <div class="card-body">
-        <form method="post">
+        <form method="post" data-procesando="Creando operador…">
             {% csrf_token %}
+            {% include "retroalimentacion/errores_formulario.html" %}
             
             <div class="row mb-3">
                 <div class="col-md-6">
-                    <label class="form-label">Nombre de Usuario <span class="text-danger">*</span></label>
+                    <label class="form-label" for="id_username">Nombre de Usuario <span class="text-danger">*</span></label>
                     <input type="text" 
                            class="form-control" 
-                           name="username" 
+                           name="username" value="{{ form.username.value|default_if_none:'' }}" id="id_username" {% if form.username.errors %}aria-invalid="true" aria-describedby="id_username_error"{% endif %}
                            required 
                            placeholder="usuario123">
+                    {% if form.username.errors %}<div class="text-danger">{{ form.username.errors }}</div>{% endif %}
                     <small class="form-text text-muted">Obligatorio. Debe ser único.</small>
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label">Email</label>
+                    <label class="form-label" for="id_email">Email</label>
                     <input type="email" 
                            class="form-control" 
-                           name="email" 
+                           name="email" value="{{ form.email.value|default_if_none:'' }}" id="id_email" {% if form.email.errors %}aria-invalid="true" aria-describedby="id_email_error"{% endif %}
                            placeholder="usuario@ejemplo.com">
+                    {% if form.email.errors %}<div class="text-danger">{{ form.email.errors }}</div>{% endif %}
                 </div>
             </div>
             
             <div class="row mb-3">
                 <div class="col-md-6">
-                    <label class="form-label">Nombre</label>
+                    <label class="form-label" for="id_first_name">Nombre</label>
                     <input type="text" 
                            class="form-control" 
-                           name="first_name" 
+                           name="first_name" value="{{ form.first_name.value|default_if_none:'' }}" id="id_first_name" {% if form.first_name.errors %}aria-invalid="true" aria-describedby="id_first_name_error"{% endif %}
                            placeholder="Juan">
+                    {% if form.first_name.errors %}<div class="text-danger">{{ form.first_name.errors }}</div>{% endif %}
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label">Apellido</label>
+                    <label class="form-label" for="id_last_name">Apellido</label>
                     <input type="text" 
                            class="form-control" 
-                           name="last_name" 
+                           name="last_name" value="{{ form.last_name.value|default_if_none:'' }}" id="id_last_name" {% if form.last_name.errors %}aria-invalid="true" aria-describedby="id_last_name_error"{% endif %}
                            placeholder="Pérez">
+                    {% if form.last_name.errors %}<div class="text-danger">{{ form.last_name.errors }}</div>{% endif %}
                 </div>
             </div>
             
             <div class="row mb-3">
                 <div class="col-md-6">
-                    <label class="form-label">Contraseña <span class="text-danger">*</span></label>
+                    <label class="form-label" for="id_password1">Contraseña <span class="text-danger">*</span></label>
                     <input type="password" 
                            class="form-control" 
-                           name="password" 
+                           name="password" id="id_password1" {% if form.password1.errors %}aria-invalid="true" aria-describedby="id_password1_error"{% endif %}
                            required 
                            autocomplete="new-password">
+                    {% if form.password1.errors %}<div class="text-danger">{{ form.password1.errors }}</div>{% endif %}
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label">Confirmar Contraseña <span class="text-danger">*</span></label>
+                    <label class="form-label" for="id_password2">Confirmar Contraseña <span class="text-danger">*</span></label>
                     <input type="password" 
                            class="form-control" 
-                           name="password_confirm" 
+                           name="password_confirm" id="id_password2" {% if form.password2.errors %}aria-invalid="true" aria-describedby="id_password2_error"{% endif %}
                            required 
                            autocomplete="new-password">
+                    {% if form.password2.errors %}<div class="text-danger">{{ form.password2.errors }}</div>{% endif %}
                 </div>
             </div>
             

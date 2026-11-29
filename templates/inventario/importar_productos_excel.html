@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Importar Excel - STOCKEX{% endblock %}
+{% block title %}{% if importado %}Importación completada{% else %}Importar Excel{% endif %} - STOCKEX{% endblock %}
 
 {% block content %}
 <h1 class="mb-3">{% if importado %}Importación completada{% else %}Importar Excel{% endif %}</h1>

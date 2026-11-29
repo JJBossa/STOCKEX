@@ -27,16 +27,21 @@
             'Estamos importando los productos. Espera la confirmación antes de volver a la lista.';
 
         let fallo;
+        let nuevaVistaPrevia = false;
         try {
             const respuesta = await fetch(formulario.action, {
                 method: 'POST',
                 body: datos,
                 headers: {Accept: 'application/json'},
                 signal: AbortSignal.timeout(120_000),
-                redirect: 'error',
+                redirect: 'manual',
             });
-            if (respuesta.status === 403) {
+            if (respuesta.type === 'opaqueredirect') {
+                fallo = 'La sesión terminó. Vuelve a iniciar sesión y genera una vista previa nueva antes de importar.';
+                nuevaVistaPrevia = true;
+            } else if (respuesta.status === 403) {
                 fallo = 'La solicitud fue rechazada. Vuelve a iniciar sesión y genera una vista previa nueva. Si el problema continúa, pide acceso a un administrador.';
+                nuevaVistaPrevia = true;
             } else {
                 const resultado = await respuesta.json();
                 if (respuesta.ok && resultado.comprobante) {
@@ -44,6 +49,7 @@
                     return;
                 }
                 if ([400, 409].includes(respuesta.status)) fallo = resultado.error;
+                nuevaVistaPrevia = respuesta.status === 409;
             }
         } catch {
             // Una respuesta perdida no determina si Django guardó los productos.
@@ -52,6 +58,7 @@
         procesando.hidden = true;
         if (fallo) {
             controles.forEach(control => { control.disabled = false; });
+            boton.disabled = nuevaVistaPrevia;
             boton.textContent = etiqueta;
             error.hidden = false;
             error.querySelector('[data-aviso-texto]').textContent = fallo;

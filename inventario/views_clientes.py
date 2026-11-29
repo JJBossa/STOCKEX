@@ -119,6 +119,7 @@ def detalle_cliente(request, cliente_id):
 @permiso_requerido("inventario.change_cliente", administrativo=True)
 @require_http_methods(["GET", "POST"])
 def editar_cliente(request, cliente_id):
+    errores = {}
     if request.method == "POST":
         try:
             with transaccion_caja():
@@ -163,7 +164,10 @@ def editar_cliente(request, cliente_id):
             )
             return redirect("detalle_cliente", cliente_id=cliente_id)
         except ValidationError as error:
-            messages.error(request, " ".join(error.messages))
+            errores = getattr(error, "message_dict", {})
+            pendientes = errores.get("__all__") if errores else error.messages
+            if pendientes:
+                messages.error(request, " ".join(pendientes))
         except ErrorCaja as error:
             messages.error(request, error.datos["mensaje"])
             if error.estado == 503:
@@ -171,17 +175,31 @@ def editar_cliente(request, cliente_id):
                     error.datos["mensaje"], status=503, headers={"Retry-After": "1"}
                 )
         except IntegrityError:
-            messages.error(
-                request, "Revisa que el RUT no esté registrado para otro cliente."
-            )
+            errores = {
+                "rut": ["Revisa que el RUT no esté registrado para otro cliente."]
+            }
 
     cliente = get_object_or_404(Cliente, pk=cliente_id)
     if cliente.principal_id:
         return HttpResponse("La ficha vinculada es de solo lectura.", status=409)
+    if request.method == "POST":
+        for campo in (
+            "nombre",
+            "rut",
+            "tipo_cliente",
+            "limite_credito",
+            "email",
+            "telefono",
+            "direccion",
+            "contacto",
+            "notas",
+        ):
+            setattr(cliente, campo, request.POST.get(campo, ""))
+        cliente.activo = request.POST.get("activo") == "on"
     return render(
         request,
         "inventario/editar_cliente.html",
-        {"cliente": cliente, "es_admin": True},
+        {"cliente": cliente, "errores": errores, "es_admin": True},
     )
 
 

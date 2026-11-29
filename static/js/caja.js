@@ -8,6 +8,10 @@ const numero = new Intl.NumberFormat("es-CL");
 const clasificaciones = {cuadrada: "Caja cuadrada", faltante: "Faltante", sobrante: "Sobrante"};
 const clasificar = diferencia => diferencia === 0n ? "cuadrada" : diferencia < 0n ? "faltante" : "sobrante";
 const operaciones = {apertura: "Apertura", ingreso: "Ingreso", retiro: "Retiro", cierre: "Cierre"};
+const mensajesProcesamiento = {
+    apertura: "Abriendo caja…", ingreso: "Registrando ingreso…",
+    retiro: "Registrando retiro…", cierre: "Cerrando caja…",
+};
 const rechazos = new Map([
     [410, new Set(["operacion_retirada"])],
     [400, new Set(["json_invalido", "campos_invalidos", "entero_invalido", "texto_invalido",
@@ -179,7 +183,7 @@ function montarCaja(raiz) {
             const acciones = document.createElement("div");
             acciones.className = "d-flex flex-wrap gap-2";
             if (intento && !intento.conflicto) {
-                acciones.append(boton("Reintentar", () => enviar(intento), "btn-primary"));
+                acciones.append(boton("Reintentar", () => enviar(intento, true), "btn-primary"));
             }
             acciones.append(boton("Resolver tras revisar", () => reconciliar(operacion), "btn-outline-secondary"));
             fila.append(detalle, acciones);
@@ -335,13 +339,14 @@ function montarCaja(raiz) {
         contenedor.hidden = false;
     }
 
-    async function enviar(intento) {
+    async function enviar(intento, recuperando = false) {
         if (ocupado || pendientes.get(intento.operacion) !== intento || intento.conflicto) return;
         const {operacion, sesion} = intento;
         const ruta = operacion === "apertura" ? raiz.dataset.apertura
             : destino(operacion === "cierre" ? raiz.dataset.cierre : raiz.dataset.movimiento, sesion);
         avisar("");
-        mensaje.textContent = "Consultando el resultado…";
+        mensaje.classList.remove("text-success");
+        mensaje.textContent = recuperando ? "Consultando el resultado…" : mensajesProcesamiento[operacion];
         establecerOcupado(true);
         try {
             const respuesta = await fetch(ruta, {
@@ -371,6 +376,7 @@ function montarCaja(raiz) {
                     if (!instantanea) throw new Error("Falta la instantánea confirmada");
                 }
                 retirar(operacion);
+                mensaje.classList.add("text-success");
                 mensaje.textContent = `${operaciones[operacion]} confirmad${operacion === "apertura" ? "a" : "o"}`
                     + (datos.repetida ? " · recuperado del servidor." : ".");
                 const tipoFormulario = ["ingreso", "retiro"].includes(operacion) ? "movimiento" : operacion;

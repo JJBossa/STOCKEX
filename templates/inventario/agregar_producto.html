@@ -12,31 +12,20 @@
                 </h4>
             </div>
             <div class="card-body p-4">
-                {% if messages %}
-                    {% for message in messages %}
-                    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
-                        {{ message }}
-                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                    </div>
-                    {% endfor %}
-                {% endif %}
 
-                <form method="post" enctype="multipart/form-data">
+
+                <form method="post" enctype="multipart/form-data" data-procesando="Guardando producto…">
                     {% csrf_token %}
+                    {% include "retroalimentacion/errores_formulario.html" %}
                     
                     <div class="mb-3">
                         <label for="{{ form.nombre.id_for_label }}" class="form-label">
-                            <i class="bi bi-tag"></i> {{ form.nombre.label }}
+                            <i class="bi bi-tag"></i> {{ form.nombre.label }}{% if form.nombre.field.required %} (obligatorio){% endif %}
                         </label>
                         {{ form.nombre }}
                         {% if form.nombre.errors %}
-                            <div class="alert alert-danger mt-2">
-                                <i class="bi bi-exclamation-circle"></i> 
-                                {% for error in form.nombre.errors %}
-                                    <div>{{ error }}</div>
-                                {% endfor %}
-                            </div>
-                        {% endif %}
+                                <div class="text-danger">{{ form.nombre.errors }}</div>
+                            {% endif %}
                         <small class="form-text text-muted">
                             <i class="bi bi-info-circle"></i> Ingresa el nombre completo del producto. Ejemplo: "Coca Cola 500ml"
                         </small>
@@ -89,12 +78,7 @@
                                 {{ form.precio_compra }}
                             </div>
                             {% if form.precio_compra.errors %}
-                                <div class="alert alert-danger mt-2">
-                                    <i class="bi bi-exclamation-circle"></i> 
-                                    {% for error in form.precio_compra.errors %}
-                                        <div>{{ error }}</div>
-                                    {% endfor %}
-                                </div>
+                                <div class="text-danger">{{ form.precio_compra.errors }}</div>
                             {% endif %}
                             <small class="form-text text-muted">
                                 <i class="bi bi-info-circle"></i> Precio al que compraste el producto (opcional). Se usa para calcular el margen.
@@ -102,19 +86,14 @@
                         </div>
                         <div class="col-md-4 mb-3">
                             <label for="{{ form.precio.id_for_label }}" class="form-label">
-                                <i class="bi bi-currency-dollar"></i> {{ form.precio.label }}
+                                <i class="bi bi-currency-dollar"></i> {{ form.precio.label }}{% if form.precio.field.required %} (obligatorio){% endif %}
                             </label>
                             <div class="input-group">
                                 <span class="input-group-text">$</span>
                                 {{ form.precio }}
                             </div>
                             {% if form.precio.errors %}
-                                <div class="alert alert-danger mt-2">
-                                    <i class="bi bi-exclamation-circle"></i> 
-                                    {% for error in form.precio.errors %}
-                                        <div>{{ error }}</div>
-                                    {% endfor %}
-                                </div>
+                                <div class="text-danger">{{ form.precio.errors }}</div>
                             {% endif %}
                             <small class="form-text text-muted">
                                 <i class="bi bi-info-circle"></i> Precio de venta al público. Solo números enteros (sin decimales). Debe ser mayor a 0.
@@ -141,12 +120,7 @@
                             </label>
                             {{ form.stock }}
                             {% if form.stock.errors %}
-                                <div class="alert alert-danger mt-2">
-                                    <i class="bi bi-exclamation-circle"></i> 
-                                    {% for error in form.stock.errors %}
-                                        <div>{{ error }}</div>
-                                    {% endfor %}
-                                </div>
+                                <div class="text-danger">{{ form.stock.errors }}</div>
                             {% endif %}
                             <small class="form-text text-muted">
                                 <i class="bi bi-info-circle"></i> Cantidad actual en inventario. Debe ser 0 o mayor.
@@ -159,12 +133,7 @@
                             </label>
                             {{ form.stock_minimo }}
                             {% if form.stock_minimo.errors %}
-                                <div class="alert alert-danger mt-2">
-                                    <i class="bi bi-exclamation-circle"></i> 
-                                    {% for error in form.stock_minimo.errors %}
-                                        <div>{{ error }}</div>
-                                    {% endfor %}
-                                </div>
+                                <div class="text-danger">{{ form.stock_minimo.errors }}</div>
                             {% endif %}
                             <small class="form-text text-muted">
                                 <i class="bi bi-info-circle"></i> Cantidad mínima antes de recibir alerta. Recomendado: 10 unidades.
