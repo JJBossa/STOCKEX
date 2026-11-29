@@ -201,6 +201,9 @@ urlpatterns = [
     path("clientes/", views_clientes.listar_clientes, name="listar_clientes"),
     path("clientes/crear/", alta_cliente.crear_cliente, name="crear_cliente"),
     path(
+        "pos/clientes/alta/", alta_cliente.crear_cliente_pos, name="crear_cliente_pos"
+    ),
+    path(
         "clientes/<int:cliente_id>/",
         views_clientes.detalle_cliente,
         name="detalle_cliente",

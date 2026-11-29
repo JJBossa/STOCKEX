@@ -7,6 +7,7 @@ from .access import ventas_visibles
 from .models import Cliente
 from .peticion_financiera import comprobar_cuenta
 from .registro_ventas import PERMISO_REGISTRAR_VENTA
+from .rut_clientes import coincidencia_rut, normalizar_rut
 from .views_caja import cursor_pagina, endpoint_caja, fecha_chile, resultado_json
 
 LIMITE_PAGINA = 50
@@ -66,9 +67,11 @@ def buscar_clientes(request):
     consulta = caja.texto(request.GET.get("q", ""), "q", 0, 100)
     if len(consulta) < 2:
         return JsonResponse({"clientes": []})
+    coincidencias = Q(nombre__icontains=consulta) | Q(rut__icontains=consulta)
+    if rut := normalizar_rut(consulta):
+        coincidencias |= Q(coincidencia_rut(rut))
     clientes = (
-        Cliente.objects.filter(activo=True)
-        .filter(Q(nombre__icontains=consulta) | Q(rut__icontains=consulta))
+        Cliente.objects.filter(coincidencias, activo=True)
         .order_by("nombre", "pk")
         .values("id", "nombre", "rut")[:20]
     )

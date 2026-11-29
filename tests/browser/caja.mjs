@@ -213,9 +213,9 @@ try {
     await prueba("apertura cero, doble clic, respuesta perdida, recarga y aislamiento por cuenta", async () => {
         await esperarEstado(gestion, false);
         assert.equal(await pos.locator("#pos-registrar").isDisabled(), true);
-        assert.equal(await pos.getByRole("link", {name: "Ir a apertura"}).count(), 0);
+        assert.equal(await pos.getByRole("link", {name: "Abrir caja", exact: true}).isVisible(), true);
         assert.equal(await pos.request.get(origen + "/pos/estado-caja/").then(r => r.json()).then(r => r.abierta), false);
-        assert.equal((await pos.request.get(origen + "/caja/")).status(), 403);
+        assert.equal((await pos.request.get(origen + "/caja/")).status(), 200);
         for (const importe of ["-1", "1,5", "1000000000000"]) {
             await el(gestion, "inicial").fill(importe);
             await btn(gestion, "Abrir caja").click();
@@ -509,7 +509,7 @@ try {
 
     await prueba("fiado rápido con clientes homónimos, búsqueda fuera de orden y alta que conserva el borrador", async () => {
         await pos.goto(origen + "/pos/");
-        assert.equal(await pos.locator("#pos-credito").count(), 0);
+        assert.equal(await pos.locator("#pos-credito").count(), 1);
         await abrirParaFiados();
         await posCampo("monto").fill("1000");
         const modoFiado = gestion.locator('label[for="pos-credito"]');
@@ -761,6 +761,154 @@ try {
         await texto(correo, /Cuota de correo agotada/);
         await btn(sinJs, "Programar un reintento").press("Enter");
         await texto(correo, "Pendiente");
+    });
+
+    await prueba("jornada de vendedor y recuperación del alta POS con Django real", async () => {
+        await gestion.goto(origen + "/caja/");
+        const activa = JSON.parse(await el(gestion, "datos-estado").textContent());
+        if (activa.abierta) {
+            const cierre = await escribir(gestion, `/caja/${activa.id}/cerrar/`, {
+                efectivo_contado: Number(activa.esperado), huella: activa.huella,
+            });
+            assert.equal(cierre.status(), 201);
+        }
+
+        const campo = id => pos.locator("#pos-" + id);
+        const rutaAlta = "**/pos/clientes/alta/";
+        const altas = observar(pos, /\/pos\/clientes\/alta\/$/);
+        const capturas = process.env.STOCKEX_CAPTURAS;
+        async function verificarPantalla(nombre, selector = "main") {
+            for (const oscuro of [false, true]) {
+                const tema = await pos.locator("body").evaluate(body => body.classList.contains("dark-mode"));
+                if (tema !== oscuro) await pos.locator("#dark-mode-toggle").evaluate(boton => boton.click());
+                await pos.waitForFunction(oscuro => document.body.classList.contains("dark-mode") === oscuro, oscuro);
+                for (const width of [390, 1366]) {
+                    await pos.setViewportSize({width, height: 900});
+                    await pos.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth + 1);
+                    const rect = await pos.locator(selector).boundingBox();
+                    assert(rect && rect.x >= 0 && rect.x + rect.width <= width + 1);
+                    if (selector === "#pos-cliente-alta") assert(rect.height < 450);
+                    if (capturas && ((oscuro && width === 390) || (!oscuro && width === 1366))) {
+                        await pos.screenshot({
+                            path: join(capturas, `${nombre}-${width}-${oscuro ? "oscuro" : "claro"}.png`),
+                            animations: "disabled",
+                        });
+                    }
+                }
+            }
+        }
+
+        await entrar(pos, vendedor, "/");
+        await texto(pos.locator("main"), "Caja cerrada");
+        const avisoInicio = btn(pos, "Cerrar aviso");
+        await avisoInicio.waitFor({timeout: 2500}).catch(() => {});
+        if (await avisoInicio.isVisible()) await avisoInicio.click();
+        await verificarPantalla("inicio-vendedor");
+        await pos.getByRole("link", {name: "Abrir caja", exact: true}).click();
+        await el(pos, "inicial").fill("1000");
+        await btn(pos, "Abrir caja").click();
+        await esperarEstado(pos, true);
+        await pos.goto(origen + "/pos/");
+        await campo("monto").fill("900");
+        await campo("registrar").click();
+        await texto(campo("estado"), "Venta registrada.");
+        await pos.locator('label[for="pos-modo-detallada"]').click();
+        await pos.getByText(/^Catálogo listo ·/).waitFor();
+        await pos.locator("[data-consulta]").fill("000020");
+        await pos.getByRole("option").filter({hasText: "Jugo de manzana"}).click();
+        await pos.locator("[data-cantidad]").fill("2");
+        await pos.locator('label[for="pos-credito"]').click();
+        await campo("fiado-vencimiento").fill("2030-01-15");
+        await campo("fiado-notas").fill("Turno sintético");
+        await campo("cliente-buscar").fill("Cliente sintético para fiado");
+        await pos.getByRole("option").filter({hasText: "Cliente sintético para fiado"}).waitFor();
+        await btn(pos, "Fiado rápido").click();
+        await pos.getByRole("button", {name: /Cliente sintético para fiado · #/}).click();
+        await texto(campo("cliente-saldo"), /Sin tope de crédito/);
+        await btn(pos, "Quitar cliente").click();
+
+        await btn(pos, "Fiado rápido").click();
+        await pos.locator("#alta-nombre").fill("Apodo recuperación sintética");
+        await verificarPantalla("fiado-rapido", "#pos-cliente-alta");
+        await perderTrasGuardar(pos, rutaAlta);
+        await btn(pos, "Crear y seleccionar").click();
+        await texto(campo("cliente-alta-error"), /Alta sin confirmar/);
+        const cuentaOriginal = await pos.locator("[data-punto-venta]").getAttribute("data-usuario");
+        const claveAlta = "stockex.pos.alta-cliente.v1." + cuentaOriginal;
+        const almacenada = () => pos.evaluate(clave => JSON.parse(sessionStorage.getItem(clave)), claveAlta);
+        const {operacion} = await almacenada();
+        assert.deepEqual(altas[0], {clave: operacion.clave, cuerpo: operacion.cuerpo});
+        await pos.reload();
+        await btn(pos, "Recuperar alta pendiente").waitFor();
+        assert.equal(altas.length, 1);
+        assert.equal(await pos.locator("[data-cantidad]").inputValue(), "2");
+        assert.equal(await campo("fiado-notas").inputValue(), "Turno sintético");
+
+        await entrar(pos, "pos-vendedor-b", "/pos/");
+        assert.equal(await btn(pos, "Recuperar alta pendiente").count(), 0);
+        assert.equal(await campo("monto").inputValue(), "");
+        assert.equal(await pos.locator("[data-cantidad]").count(), 0);
+        await entrar(pos, vendedor, "/pos/");
+        await btn(pos, "Recuperar alta pendiente").click();
+        const recuperada = await postUI(pos, /\/pos\/clientes\/alta\/$/, () => btn(pos, "Reintentar alta").click());
+        assert.equal(recuperada.status(), 200);
+        const {id: idCliente} = await recuperada.json();
+        await texto(campo("cliente-nombre"), /Apodo recuperación sintética/);
+        assert.equal((await almacenada()).operacion, null);
+        assert.deepEqual(altas[1], altas[0]);
+        const clientes = await pos.request.get(origen + "/fiados/clientes/?q=Apodo%20recuperaci%C3%B3n");
+        assert.equal((await clientes.json()).clientes.length, 1);
+
+        await pos.reload();
+        await texto(campo("cliente-nombre"), /Apodo recuperación sintética/);
+        assert.equal(await campo("fiado-vencimiento").inputValue(), "2030-01-15");
+        const ultimasVentas = observar(pos, /\/pos\/registrar-venta\/$/);
+        await campo("registrar").click();
+        await texto(pos.getByRole("dialog", {name: "Confirmar fiado"}), "$3.400");
+        assert.equal(ultimasVentas.length, 0);
+        await perderTrasGuardar(pos, rutaVenta);
+        await btn(pos, "Confirmar fiado").click();
+        await texto(campo("error"), /No se pudo verificar/);
+        await pos.reload();
+        await btn(pos, "Reintentar registro").click();
+        await texto(campo("estado"), /Venta recuperada/);
+        assert.equal(await almacenada(), null);
+        assert.deepEqual(ultimasVentas[1], ultimasVentas[0]);
+        const cuentas = await pos.request.get(origen + `/fiados/clientes/${idCliente}/cuentas/`);
+        const [cuenta, ...otras] = (await cuentas.json()).cuentas;
+        assert.equal(otras.length, 0);
+        assert.equal(cuenta.monto_total, 3400);
+
+        await btn(pos, "Fiado rápido").click();
+        await pos.locator("#alta-nombre").fill("Ficha opcional sintética");
+        await pos.getByText("Agregar datos opcionales", {exact: true}).click();
+        await pos.locator("#alta-rut").fill("12.345.678-5");
+        await pos.locator("#alta-direccion").fill("Dirección sintética");
+        await pos.locator("#alta-email").fill("prueba@example.invalid");
+        assert.equal(await pos.locator("#alta-limite").count(), 0);
+        await btn(pos, "Crear y seleccionar").click();
+        await texto(campo("cliente-nombre"), /Ficha opcional sintética.*12345678-5/);
+
+        await pos.goto(origen + `/fiados/gestion/cuentas/${cuenta.id}/`);
+        await verificarPantalla("abono-vendedor");
+        await pos.locator("#abono-importe").fill("500");
+        await btn(pos, "Revisar abono").click();
+        await btn(pos, "Confirmar abono").click();
+        await texto(pos.locator("#abono-estado"), "Abono confirmado.");
+        await btn(pos, "Pagar saldo completo").click();
+        await pos.locator("#abono-metodo").selectOption("tarjeta");
+        await btn(pos, "Revisar abono").click();
+        await btn(pos, "Confirmar abono").click();
+        await texto(pos.locator("#abono-estado"), "Abono confirmado.");
+        await pos.goto(origen + "/caja/");
+        await revisar(pos, 2395, "Diferencia sintética");
+        await btn(pos, "Confirmar cierre").click();
+        await texto(el(pos, "confirmado"), /Cierre de caja #/);
+        await verificarPantalla("cierre-vendedor", "#caja-confirmado");
+        assert.equal((await pos.request.get(origen + "/caja/historial/")).status(), 403);
+        await pos.goto(origen + "/pos/");
+        await texto(campo("estado-caja"), "Caja cerrada");
+        assert.equal(await campo("registrar").isDisabled(), true);
     });
 
     assert.deepEqual(errores, []);

@@ -1,0 +1,27 @@
+<label class="form-label" for="alta-nombre">Nombre o apodo</label>
+<input class="form-control mb-2" id="alta-nombre" name="nombre" required maxlength="200" autocomplete="off">
+<details>
+    <summary>Agregar datos opcionales</summary>
+    <div class="row g-2 mt-1">
+        <div class="col-sm-6">
+            <label class="form-label" for="alta-rut">RUT</label>
+            <input class="form-control" id="alta-rut" name="rut" maxlength="20">
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label" for="alta-telefono">Teléfono</label>
+            <input class="form-control" id="alta-telefono" name="telefono" type="tel" maxlength="50">
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label" for="alta-email">Correo electrónico</label>
+            <input class="form-control" id="alta-email" name="email" type="email" maxlength="254">
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label" for="alta-direccion">Dirección</label>
+            <input class="form-control" id="alta-direccion" name="direccion" maxlength="500">
+        </div>
+        <div class="col-12">
+            <label class="form-label" for="alta-notas">Observaciones del cliente</label>
+            <textarea class="form-control" id="alta-notas" name="notas" maxlength="500" rows="2"></textarea>
+        </div>
+    </div>
+</details>

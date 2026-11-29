@@ -88,8 +88,10 @@ function montarPuntoVenta(raiz) {
     const usuario = raiz.dataset.usuario;
     const panelFiado = elemento("fiado");
     const almacenamiento = `stockex.pos.pendiente.v1.${usuario}`;
+    const almacenamientoAlta = `stockex.pos.alta-cliente.v1.${usuario}`;
     let buscador, cargaBuscador;
     let fiado, cargaFiado, restauracionFiado;
+    let altaGuardada = null;
     let pendiente = null, claveEdicion = null, preciosNuevos = null;
     let enviando = false, revisarClave = false;
     let cajaAbierta = raiz.dataset.cajaAbierta === "true";
@@ -100,6 +102,7 @@ function montarPuntoVenta(raiz) {
     const metodo = () => formulario.elements.metodo.value;
     const enEfectivo = () => metodo() === "efectivo";
     const bloqueado = () => Boolean(pendiente || preciosNuevos || revisarClave);
+    const altaPendiente = () => Boolean(altaGuardada?.operacion);
     const nombreLinea = linea => linea.nombre ?? `Producto #${linea.id}`;
 
     function avisar(texto = "", destino) {
@@ -137,14 +140,16 @@ function montarPuntoVenta(raiz) {
         vuelto.textContent = diferencia === null ? "—"
             : diferencia < 0 ? `Faltan ${moneda.format(-diferencia)}` : moneda.format(diferencia);
         vuelto.parentElement.classList.toggle("invalido", diferencia < 0);
+        conservarBorrador();
     }
 
     function mostrarEstado() {
         edicion.disabled = pago.disabled = bloqueado();
         bloqueBusqueda.inert = bloqueado();
-        registrar.disabled = enviando || revisarClave || Boolean(preciosNuevos) || (!cajaPermiteVender() && !pendiente);
+        registrar.disabled = enviando || revisarClave || Boolean(preciosNuevos)
+            || (!pendiente && (altaPendiente() || !cajaPermiteVender()));
         registrar.textContent = enviando ? "Registrando…" : pendiente ? "Reintentar registro" : "Registrar venta";
-        elemento("atajo").hidden = enviando || bloqueado() || !cajaPermiteVender();
+        elemento("atajo").hidden = enviando || bloqueado() || altaPendiente() || !cajaPermiteVender();
         formulario.setAttribute("aria-busy", String(enviando));
         const estadoCaja = elemento("estado-caja");
         estadoCaja.textContent = !estadoDisponible ? "Estado de caja no disponible"
@@ -152,6 +157,11 @@ function montarPuntoVenta(raiz) {
         estadoCaja.parentElement.dataset.cajaEstado = !estadoDisponible ? "no-disponible"
             : cajaAbierta ? "abierta" : "cerrada";
         elemento("caja-cerrada").hidden = cajaAbierta || !estadoDisponible;
+        const gestionarCaja = elemento("gestionar-caja");
+        if (gestionarCaja) gestionarCaja.hidden = !cajaPermiteVender();
+        const alta = elemento("alta-cliente");
+        if (alta) alta.hidden = !altaPendiente() && !cajaPermiteVender();
+        for (const control of formulario.elements.metodo) control.disabled = altaPendiente();
     }
 
     const actualizarCaja = elemento("actualizar-caja");
@@ -199,7 +209,12 @@ function montarPuntoVenta(raiz) {
     function cargarFiado() {
         if (cargaFiado) return;
         cargaFiado = import(panelFiado.dataset.modulo).then(({montarFiado}) => {
-            fiado = montarFiado(raiz, usuario);
+            fiado = montarFiado(raiz, usuario, {
+                pendiente: altaGuardada?.operacion,
+                guardar: guardarAlta,
+                clienteElegido: cliente => conservarBorrador(cliente),
+                guardarBorrador: conservarBorrador,
+            });
             if (restauracionFiado) fiado.restaurar(...restauracionFiado);
             fiado.actualizar(totalVisual());
         }).catch(() => {
@@ -383,7 +398,73 @@ function montarPuntoVenta(raiz) {
         }
     }
 
+    function guardarAlta(operacion, cliente) {
+        const borrador = {
+            modalidad: modalidad(), metodo: metodo(), monto: monto.value, recibido: recibido.value,
+            lineas: [...lineas.values()].map(({id, cantidad, precio}) => ({id, cantidad, precio})),
+            ...fiado.borrador(),
+        };
+        const seleccion = cliente ? {id: cliente.id, nombre: cliente.nombre, rut: null} : null;
+        const registro = {usuario, operacion, cliente: seleccion, borrador};
+        sessionStorage.setItem(almacenamientoAlta, JSON.stringify(registro));
+        if (altaPendiente() && !operacion) avisar();
+        altaGuardada = registro;
+        mostrarEstado();
+    }
+
+    function conservarBorrador(cliente = altaGuardada?.cliente) {
+        if (!altaGuardada || !fiado || bloqueado()) return;
+        try {
+            guardarAlta(altaGuardada.operacion, cliente);
+        } catch {
+            avisar("No se pudo actualizar el borrador en esta pestaña.");
+        }
+    }
+
+    function leerAlta() {
+        try {
+            const registro = JSON.parse(sessionStorage.getItem(almacenamientoAlta));
+            if (registro?.usuario !== usuario) return;
+            const {borrador, operacion, cliente} = registro;
+            if (!borrador || !["rapida", "detallada"].includes(borrador.modalidad)
+                || !metodos.has(borrador.metodo) || !Array.isArray(borrador.lineas)
+                || borrador.lineas.length > MAX_LINEAS || !borrador.lineas.every(linea => linea
+                    && enteroPositivo(linea.id, Number.MAX_SAFE_INTEGER) && enteroPositivo(linea.precio, MAX_SUBTOTAL)
+                    && (linea.cantidad === null || enteroPositivo(linea.cantidad, MAX_CANTIDAD)))
+                || !["monto", "recibido", "fecha_vencimiento", "notas"].every(campo => typeof borrador[campo] === "string")
+                || (cliente && (!enteroPositivo(cliente.id, Number.MAX_SAFE_INTEGER) || typeof cliente.nombre !== "string"
+                    || cliente.rut !== null))
+                || (operacion && (!UUID_V4.test(operacion.clave) || typeof operacion.cuerpo !== "string"
+                    || typeof operacion.operativa !== "boolean" || borrador.metodo !== "credito"))) throw new Error("Alta inválida");
+            altaGuardada = registro;
+        } catch {
+            avisar("No se pudo leer el alta guardada en esta pestaña.");
+        }
+    }
+
+    function recuperarBorradorAlta() {
+        if (!altaGuardada || bloqueado()) return;
+        if (!panelFiado) {
+            if (altaPendiente()) avisar("Hay un alta pendiente. Abre el POS con los permisos originales para recuperarla.");
+            return;
+        }
+        const {borrador, cliente} = altaGuardada;
+        const metodoGuardado = elemento(borrador.metodo);
+        elemento(`modo-${borrador.modalidad}`).checked = true;
+        metodoGuardado.checked = true;
+        monto.value = borrador.monto;
+        recibido.value = borrador.recibido;
+        for (const linea of borrador.lineas) agregarLinea(linea);
+        restauracionFiado = [{...borrador, cliente_id: cliente?.id}, cliente, true];
+        if (altaPendiente()) {
+            avisar(elemento("alta-cliente") ? "Hay un alta pendiente. Recupera la misma solicitud para continuar."
+                : "Hay un alta pendiente. Abre el POS con los permisos originales para recuperarla.");
+        }
+    }
+
     function limpiarVenta() {
+        if (altaGuardada) sessionStorage.removeItem(almacenamientoAlta);
+        altaGuardada = null;
         claveEdicion = null;
         restauracionFiado = null;
         fiado?.limpiar();
@@ -549,6 +630,7 @@ function montarPuntoVenta(raiz) {
         evento.preventDefault();
         if (enviando || revisarClave || preciosNuevos || (!cajaPermiteVender() && !pendiente)) return;
         if (pendiente) return enviarVenta();
+        if (altaPendiente()) return;
         avisar();
         const datos = armarDatos();
         if (!datos) return;
@@ -636,7 +718,9 @@ function montarPuntoVenta(raiz) {
         if (evento.persisted) window.location.reload();
     });
 
+    leerAlta();
     recuperarIntento();
+    recuperarBorradorAlta();
     mostrarModalidad();
     mostrarLineas();
     mostrarEstado();

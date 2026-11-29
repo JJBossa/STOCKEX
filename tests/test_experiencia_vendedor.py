@@ -74,7 +74,7 @@ def test_inicio_operativo_aisla_ventas_y_respeta_dia_chileno(
     contenido = respuesta.content.decode()
     assert "Hola, Nombre sintético" in contenido
     assert "Caja cerrada" in contenido and "Solicita al responsable" in contenido
-    assert "Ir a apertura" not in contenido
+    assert ">Abrir caja</a>" not in contenido
     assert "DE-OTRO-VENDEDOR" not in contenido
     assert "Stock Bajo" not in contenido and "Mostrando" not in contenido
     assert (
@@ -99,7 +99,7 @@ def test_inicio_delega_solo_operaciones_autorizadas(client, normal_user):
     client.force_login(normal_user)
     respuesta = client.get(reverse("inicio"))
     contenido = respuesta.content.decode()
-    assert "Ir a apertura" in contenido
+    assert ">Abrir caja</a>" in contenido
     assert "catalogo-consulta" not in contenido
     assert "Mis ventas de hoy" not in contenido
     assert 'data-stockex-section="ventas"' not in contenido

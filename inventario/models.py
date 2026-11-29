@@ -611,6 +611,7 @@ class Cliente(models.Model):
     class Meta:
         verbose_name = "Cliente"
         verbose_name_plural = "Clientes"
+        permissions = (("crear_cliente_pos", "Puede dar de alta clientes desde POS"),)
         ordering = ['nombre']
         indexes = [
             models.Index(fields=['nombre']),

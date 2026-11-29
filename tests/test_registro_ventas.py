@@ -239,7 +239,10 @@ def test_metodos_de_pago_excluidos(pos, metodo):
     assert not Venta.objects.exists()
 
 
-def test_credito_exige_permiso_adicional(pos):
+def test_credito_exige_permiso_adicional(pos, vendedor):
+    vendedor.groups.get(name="Vendedor").permissions.remove(
+        Permission.objects.get(codename="registrar_venta_fiada")
+    )
     assert enviar(pos, rapida(metodo_pago="credito", cliente_id=1)).status_code == 403
     assert not Venta.objects.exists() and not RegistroVenta.objects.exists()
 
