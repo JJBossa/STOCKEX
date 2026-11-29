@@ -83,6 +83,7 @@ try {
             const input = document.querySelector("[data-consulta]");
             const consultas = ["bebida", "sintetica frias", "000019", "limon", "ausente"];
             const busqueda = [], visual = [];
+            for (const termino of consultas) buscarProductos(indice, termino);
             for (let i = 0; i < 100; i++) {
                 const inicio = performance.now();
                 buscarProductos(indice, consultas[i % consultas.length]);
@@ -100,12 +101,12 @@ try {
                     });
                 }));
             }
-            const p95 = lista => lista.sort((a, b) => a - b)[Math.ceil(lista.length * 0.95) - 1];
-            return [p95(busqueda), p95(visual)];
+            const percentil = (lista, p) => lista.toSorted((a, b) => a - b)[Math.ceil(lista.length * p) - 1];
+            return [percentil(busqueda, 0.50), percentil(busqueda, 0.95), percentil(visual, 0.95)];
         }, productos);
         assert.equal(peticiones, 1);
-        console.log(`STK-03 navegador ${cantidad}: búsqueda p95 ${medidas[0].toFixed(2)} ms, `
-            + `actualización visual p95 ${medidas[1].toFixed(2)} ms, 0 HTTP por búsquedas`);
+        console.log(`STK-03 navegador ${cantidad}: búsqueda p50 ${medidas[0].toFixed(2)} ms, `
+            + `p95 ${medidas[1].toFixed(2)} ms, actualización visual p95 ${medidas[2].toFixed(2)} ms, 0 HTTP por búsquedas`);
 
         async function volver(validacion) {
             await page.evaluate(() => {
