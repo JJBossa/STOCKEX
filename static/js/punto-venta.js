@@ -58,21 +58,24 @@ function datosRecuperables(datos) {
 }
 
 function confirmacionValida(venta, status, usuario, solicitud) {
-    const coincide = venta && String(venta.usuario_id) === usuario && venta.modalidad === solicitud.modalidad
+    const total = solicitud.monto
+        ?? solicitud.items.reduce((suma, item) => suma + item.precio_visto * item.cantidad, 0);
+    const coincide = venta && enteroPositivo(venta.id, Number.MAX_SAFE_INTEGER)
+        && String(venta.usuario_id) === usuario && venta.modalidad === solicitud.modalidad
         && venta.metodo_pago === solicitud.metodo_pago && venta.repetida === (status === 200)
         && typeof venta.numero_venta === "string" && venta.numero_venta.length > 0
         && typeof venta.fecha === "string" && Number.isFinite(Date.parse(venta.fecha))
-        && enteroPositivo(venta.total, MAX_MONTO)
+        && enteroPositivo(total, MAX_MONTO) && venta.total === total
         && (solicitud.sesion_caja_id === undefined || solicitud.sesion_caja_id === venta.sesion_caja_id);
     if (!coincide) return false;
     if (solicitud.metodo_pago === "credito") {
-        const total = solicitud.monto ?? solicitud.items.reduce((suma, item) => suma + item.precio_visto * item.cantidad, 0);
-        return enteroPositivo(venta.id, Number.MAX_SAFE_INTEGER) && venta.total === total && venta.es_credito === true
-            && venta.cliente_id === solicitud.cliente_id && enteroPositivo(venta.cuenta_id, Number.MAX_SAFE_INTEGER)
-            && enteroPositivo(venta.sesion_caja_id, Number.MAX_SAFE_INTEGER) && venta.monto_recibido === 0 && venta.cambio === 0;
+        return venta.es_credito === true && venta.cliente_id === solicitud.cliente_id
+            && enteroPositivo(venta.cuenta_id, Number.MAX_SAFE_INTEGER)
+            && sesionValida(venta.sesion_caja_id) && venta.monto_recibido === 0 && venta.cambio === 0;
     }
-    return enteroPositivo(venta.monto_recibido, MAX_MONTO)
-        && Number.isSafeInteger(venta.cambio) && venta.cambio >= 0 && venta.cambio <= MAX_MONTO;
+    const recibido = solicitud.monto_recibido ?? total;
+    return venta.es_credito !== true && recibido >= total
+        && venta.monto_recibido === recibido && venta.cambio === recibido - total;
 }
 
 function montarPuntoVenta(raiz) {
@@ -149,7 +152,21 @@ function montarPuntoVenta(raiz) {
         conservarBorrador();
     }
 
+    function advertirSalida(evento) {
+        evento.preventDefault();
+        evento.returnValue = true;
+    }
+
+    function actualizarAvisoSalida() {
+        if (lineas.size && !pendiente && !altaPendiente()) {
+            window.addEventListener("beforeunload", advertirSalida);
+        } else {
+            window.removeEventListener("beforeunload", advertirSalida);
+        }
+    }
+
     function mostrarEstado() {
+        actualizarAvisoSalida();
         edicion.disabled = pago.disabled = bloqueado();
         bloqueBusqueda.inert = bloqueado();
         registrar.disabled = enviando || revisarClave || Boolean(preciosNuevos)
@@ -263,6 +280,7 @@ function montarPuntoVenta(raiz) {
     }
 
     function mostrarLineas() {
+        actualizarAvisoSalida();
         elemento("vacio").hidden = lineas.size > 0;
         elemento("columnas").hidden = lineas.size === 0;
         mostrarTotales();

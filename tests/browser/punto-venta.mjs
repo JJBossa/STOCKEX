@@ -264,6 +264,36 @@ try {
         assert.equal(JSON.parse(envios.at(-1).cuerpo).items.length, 2);
     });
 
+    await prueba("carrito detallado sin guardar advierte al salir y conserva las líneas al cancelar", async () => {
+        await (await buscar(page, "000019", "Agua con gas")).click();
+        const antes = await ventas(admin);
+        const dialogo = page.waitForEvent("dialog").then(async aviso => {
+            assert.equal(aviso.type(), "beforeunload");
+            await aviso.dismiss();
+        });
+        await Promise.all([dialogo, page.evaluate(() => location.reload())]);
+        assert.equal(await control(page, "total").textContent(), "$1");
+        await page.getByRole("button", {name: "Quitar Agua con gas"}).click();
+        await pos(page);
+        assert.equal(await ventas(admin), antes);
+    });
+
+    await prueba("Ctrl + Enter repetido durante el envío registra una sola venta", async () => {
+        const antes = envios.length;
+        const existentes = await ventas(admin);
+        await elegir(page, "modo-rapida");
+        await control(page, "monto").fill("901");
+        await page.route(registro, async route => {
+            await esperar(300);
+            await route.continue();
+        }, {times: 1});
+        await control(page, "monto").press("Control+Enter");
+        await page.keyboard.press("Control+Enter");
+        await exito(page, "$901");
+        assert.equal(envios.length, antes + 1);
+        assert.equal(await ventas(admin), existentes + 1);
+    });
+
     await prueba("respuesta perdida después de confirmar, recarga y aislamiento por cuenta", async () => {
         await elegir(page, "modo-rapida");
         await elegir(page, "efectivo");
@@ -318,6 +348,26 @@ try {
         assert.equal(await ventas(admin), antes);
         await cobro(page).click();
         await exito(page, "$724");
+        assert.deepEqual(envios.at(-1), intento);
+        assert.equal(await ventas(admin), antes + 1);
+    });
+
+    await prueba("un comprobante incoherente conserva el intento hasta recuperar el importe confirmado", async () => {
+        const antes = await ventas(admin);
+        await control(page, "monto").fill("725");
+        await page.route(registro, async route => {
+            const respuesta = await route.fetch();
+            assert.equal(respuesta.status(), 201);
+            const datos = await respuesta.json();
+            await route.fulfill({response: respuesta, json: {...datos, total: 726}});
+        }, {times: 1});
+        await cobro(page).click();
+        await page.getByText(/No se pudo verificar el resultado/).waitFor();
+        const intento = envios.at(-1);
+        assert.deepEqual(await clave(page, usuario), intento);
+        assert.equal(await ventas(admin), antes + 1);
+        await cobro(page).click();
+        await exito(page, "$725", true);
         assert.deepEqual(envios.at(-1), intento);
         assert.equal(await ventas(admin), antes + 1);
     });

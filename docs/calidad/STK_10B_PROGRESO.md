@@ -18,3 +18,10 @@ Se identificaron los controles de CLP entero, límites, productos activos, preci
 - El alta, la edición y Django Admin validan el RUT normalizado. La edición permite conservar sin cambios un RUT histórico. La alta administrativa web exige la clave generada y la cuenta del formulario. POS conserva su flujo de coincidencias y recuperación.
 - Los formularios muestran el error de RUT y del límite en su campo. Productos informa las dos relaciones de precios inválidas. Categorías valida el color y el identificador enviado.
 - La línea base reprodujo 418 aprobadas y 10 omitidas en cada SQLite, y 427 aprobadas y 1 omitida en PostgreSQL 15. Las pruebas de regresión y las suites finales están en ejecución.
+
+## C · Operación financiera y recuperación
+
+- El POS avisa al salir con líneas sin guardar. Cancelar la salida conserva el carrito. Si ya existe un intento recuperable, el control usa ese intento.
+- El comprobante de venta debe coincidir con el total, efectivo recibido, vuelto y contexto de la solicitud. Si llega una respuesta incoherente, el POS conserva la clave hasta que el vendedor consulte el mismo intento.
+- Se ejecutó la selección de PostgreSQL 15 para concurrencia, reintentos y recuperación. Pasaron 46 casos y se omitió uno específico de SQLite. Incluye cajas independientes, límites de fiado, abonos, cierre, anulación, mantenimiento, precio vigente y confirmación de Excel desde dos conexiones.
+- La primera pasada completa detectó compatibilidad insuficiente con el formulario nativo de alta. Se corrigió con una clave firmada que vincula la cuenta sin cambiar el campo existente. Chromium detectó que una categoría nueva devolvía un identificador literal vacío incorrecto al corregir un error. Se corrigió el valor del campo oculto. Las suites finales se repitieron tras ambos cambios.
