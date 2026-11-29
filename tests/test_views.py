@@ -40,32 +40,35 @@ class TestLogin:
 @pytest.mark.django_db
 class TestProductoViews:
     """Tests para las vistas de productos"""
-    
+
     def test_inicio_view_requiere_login(self, client):
         """Test que la vista inicio requiere autenticación"""
-        response = client.get(reverse('inicio'))
+        response = client.get(reverse("inicio"))
         # Debería redirigir al login
         assert response.status_code == 302
-        assert '/login' in response.url
-    
+        assert "/login" in response.url
+
     def test_inicio_view_autenticado(self, client, admin_user):
         """Test que la vista inicio funciona con usuario autenticado"""
         client.force_login(admin_user)
-        response = client.get(reverse('inicio'))
+        response = client.get(reverse("inicio"))
         assert response.status_code == 200
-        assert 'productos' in response.context
-    
+        assert response.context["ventas"]["vigentes"].total == 0
+        assert b"Inicio administrativo" in response.content
+
     def test_agregar_producto_requiere_permiso(self, client, normal_user):
         """Test que agregar producto requiere autorización"""
         client.force_login(normal_user)
         response = client.get(reverse('agregar_producto'))
         # Debería redirigir o mostrar error
         assert response.status_code in [302, 403]
-    
-    def test_nombre_historico_no_otorga_permiso_para_agregar_producto(self, client, bossa_user, categoria):
+
+    def test_nombre_historico_no_otorga_permiso_para_agregar_producto(
+        self, client, bossa_user, categoria
+    ):
         """El nombre histórico por sí solo no concede acceso administrativo."""
         client.force_login(bossa_user)
-        response = client.get(reverse('agregar_producto'))
+        response = client.get(reverse("agregar_producto"))
         assert response.status_code == 403
 
 

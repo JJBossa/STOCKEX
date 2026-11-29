@@ -1,0 +1,371 @@
+.admin-panel {
+    display: grid;
+    gap: var(--stockex-espacio-4);
+    min-width: 0;
+    color: var(--stockex-texto);
+}
+
+.admin-cabecera,
+.admin-seccion,
+.admin-acciones,
+.admin-filtros-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--stockex-espacio-3);
+}
+
+.admin-cabecera,
+.admin-seccion,
+.admin-filtros-acciones {
+    justify-content: space-between;
+}
+
+.admin-cabecera {
+    padding-block: var(--stockex-espacio-1);
+}
+
+.admin-cabecera h1 {
+    margin: 0 0 .25rem;
+    font-size: var(--stockex-titulo-pagina);
+    font-weight: 700;
+}
+
+.admin-cabecera p,
+.admin-nota,
+.admin-vacio {
+    color: var(--stockex-texto-secundario);
+    font-size: var(--stockex-texto-sm);
+}
+
+.admin-nota,
+.admin-cabecera p {
+    margin: 0;
+}
+
+.admin-panel h2 {
+    margin: 0 0 .25rem;
+    font-size: var(--stockex-titulo-seccion);
+    font-weight: 650;
+}
+
+.admin-panel .admin-subtitulo {
+    margin-bottom: var(--stockex-espacio-3);
+}
+
+.admin-tarjeta {
+    min-width: 0;
+    padding: var(--stockex-espacio-4);
+    border: 1px solid var(--stockex-borde);
+    border-radius: var(--stockex-radio);
+    background: var(--stockex-superficie);
+    box-shadow: var(--stockex-sombra);
+}
+
+.admin-indicadores,
+.admin-columnas {
+    display: grid;
+    gap: var(--stockex-espacio-3);
+}
+
+.admin-indicadores {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.3rem), 1fr));
+    margin: 0;
+}
+
+.admin-indicador-principal {
+    background: var(--stockex-seleccion);
+    border-color: var(--stockex-borde-control);
+}
+
+.admin-indicador dt,
+.admin-saldos dt,
+.admin-barras dt {
+    color: var(--stockex-texto-secundario);
+    font-size: var(--stockex-texto-sm);
+    font-weight: 600;
+}
+
+.admin-indicador dd,
+.admin-saldos dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: clamp(1.15rem, 1rem + .45vw, 1.5rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-indicador dt + dd,
+.admin-saldos dt + dd {
+    margin-top: var(--stockex-espacio-1);
+    line-height: 1.2;
+}
+
+.admin-indicador .admin-nota {
+    margin-top: var(--stockex-espacio-1);
+    font-size: var(--stockex-texto-xs);
+    font-weight: 500;
+}
+
+.admin-panel .admin-aviso {
+    color: var(--stockex-advertencia);
+}
+
+.admin-saldos {
+    margin: var(--stockex-espacio-3) 0 0;
+}
+
+.admin-saldos > div,
+.admin-barras > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+    padding-block: var(--stockex-espacio-2);
+    border-bottom: 1px solid var(--stockex-borde);
+}
+
+.admin-saldos > div:last-child,
+.admin-barras > div:last-child {
+    border-bottom: 0;
+}
+
+.admin-barras {
+    margin: var(--stockex-espacio-2) 0 0;
+}
+
+.admin-barras > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.admin-barras dt {
+    overflow-wrap: anywhere;
+}
+
+.admin-barras dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-barras dd small {
+    margin-inline-start: .4rem;
+    color: var(--stockex-texto-secundario);
+}
+
+.admin-panel meter {
+    display: block;
+    width: 100%;
+    height: .4rem;
+    align-self: center;
+    grid-column: 1 / -1;
+    appearance: none;
+    background: var(--stockex-superficie-suave);
+    border-radius: .25rem;
+}
+
+.admin-panel meter::-webkit-meter-bar {
+    background: var(--stockex-superficie-suave);
+    border: 0;
+}
+
+.admin-panel meter::-webkit-meter-optimum-value {
+    background: var(--stockex-enlace);
+    border-radius: .25rem;
+}
+
+.admin-panel meter::-moz-meter-bar {
+    background: var(--stockex-enlace);
+    border-radius: .25rem;
+}
+
+.admin-filtros {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: var(--stockex-espacio-3);
+}
+
+.admin-filtros label {
+    display: block;
+    font-size: var(--stockex-texto-sm);
+    font-weight: 600;
+    margin-bottom: .3rem;
+}
+
+.admin-filtros-acciones {
+    margin-top: var(--stockex-espacio-3);
+}
+
+.admin-filtros-acciones .admin-nota {
+    flex: 1 1 15rem;
+}
+
+.admin-error {
+    color: var(--stockex-error);
+    font-size: var(--stockex-texto-sm);
+}
+
+.admin-error ul {
+    list-style: none;
+    margin: .25rem 0 0;
+    padding: 0;
+}
+
+.admin-tabla {
+    overflow-x: auto;
+    margin-top: var(--stockex-espacio-3);
+}
+
+.admin-tabla table {
+    margin-bottom: 0;
+    font-size: var(--stockex-texto-sm);
+    --bs-table-bg: transparent;
+}
+
+.admin-tabla thead th {
+    color: var(--stockex-texto-secundario);
+    font-size: var(--stockex-texto-xs);
+}
+
+.admin-tabla tbody th {
+    font-weight: 600;
+}
+
+.admin-tabla td,
+.admin-tabla th {
+    padding: var(--stockex-espacio-2);
+    vertical-align: middle;
+}
+
+.admin-tabla td {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-tabla th small {
+    display: block;
+    color: var(--stockex-texto-secundario);
+    font-weight: 400;
+}
+
+.admin-tabla-operadores th:not(:first-child),
+.admin-tabla-operadores td {
+    text-align: right;
+}
+
+.admin-celda-barra {
+    min-width: 7rem;
+}
+
+.admin-celda-barra meter {
+    max-width: 13rem;
+    margin: .3rem 0 0 auto;
+}
+
+.admin-vacio {
+    margin: var(--stockex-espacio-3) 0 0;
+    padding: var(--stockex-espacio-3);
+    background: var(--stockex-superficie-suave);
+    border-radius: var(--stockex-radio-sm);
+}
+
+.admin-panel > .admin-vacio {
+    margin: 0;
+}
+
+.admin-desplegable,
+.admin-serie,
+.admin-pie {
+    margin-top: var(--stockex-espacio-3);
+}
+
+.admin-desplegable summary {
+    color: var(--stockex-enlace);
+    cursor: pointer;
+    font-size: var(--stockex-texto-sm);
+}
+
+.admin-tabla-serie {
+    max-height: 17rem;
+}
+
+.admin-serie .btn {
+    margin: 0 .25rem .35rem 0;
+}
+
+.admin-serie .btn-check:focus-visible + .btn {
+    outline: 2px solid var(--stockex-focus);
+    outline-offset: 2px;
+}
+
+.admin-serie-monto,
+.admin-serie-cantidad {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--stockex-espacio-2);
+    display: none;
+    margin-top: var(--stockex-espacio-2);
+}
+
+#admin-evolucion-monto:checked ~ .admin-serie-monto,
+#admin-evolucion-cantidad:checked ~ .admin-serie-cantidad {
+    display: grid;
+}
+
+.admin-grafico {
+    width: 100%;
+    height: clamp(7rem, 14vw, 11rem);
+    overflow: visible;
+    fill: none;
+}
+
+.admin-grafico-base,
+.admin-grafico-guia,
+.admin-grafico-linea {
+    vector-effect: non-scaling-stroke;
+}
+
+.admin-grafico-guia {
+    stroke: var(--stockex-borde);
+    stroke-dasharray: 3 3;
+}
+
+.admin-grafico-base {
+    stroke: var(--stockex-borde-control);
+}
+
+.admin-grafico-linea {
+    stroke: var(--stockex-enlace);
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+
+.admin-eje,
+.admin-eje-y {
+    display: flex;
+    justify-content: space-between;
+    color: var(--stockex-texto-secundario);
+    font-size: var(--stockex-texto-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-eje {
+    margin-top: var(--stockex-espacio-1);
+}
+
+.admin-eje-y {
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+@media (min-width: 48rem) {
+    .admin-columnas {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+}
+
+@media (min-width: 75rem) {
+    .admin-columnas-graficos {
+        grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    }
+}

@@ -1,0 +1,165 @@
+{% extends "inventario/administracion/base.html" %}
+{% load tz ventas_tags %}
+{% block title %}Inicio administrativo · STOCKEX{% endblock %}
+{% block content %}
+<div class="admin-panel">
+    <header class="admin-cabecera">
+        <div>
+            <h1>Inicio administrativo</h1>
+            <p><i class="bi bi-calendar3" aria-hidden="true"></i> <time datetime="{{ hoy|date:'Y-m-d' }}">{{ hoy|date:"l j \d\e F \d\e Y"|capfirst }}</time></p>
+        </div>
+        <nav class="admin-acciones" aria-label="Operaciones frecuentes">
+            {% if perms.inventario.registrar_venta %}
+            <a class="btn btn-primary" href="{% url 'punto_venta' %}"><i class="bi bi-cart3" aria-hidden="true"></i> Punto de venta</a>
+            {% endif %}
+            {% if perms.inventario.consultar_caja or perms.inventario.abrir_caja %}
+            <a class="btn btn-outline-primary" href="{% url 'caja_gestion' %}"><i class="bi bi-cash-stack" aria-hidden="true"></i> Mi caja</a>
+            {% endif %}
+            {% if perms.inventario.view_producto %}
+            <a id="productos" class="btn btn-outline-secondary" href="{% url 'productos' %}"><i class="bi bi-boxes" aria-hidden="true"></i> Productos</a>
+            {% endif %}
+        </nav>
+    </header>
+
+    {% if error_consulta %}
+    <p role="alert" class="alert alert-danger">No se pudo consultar el estado del negocio. Vuelve a cargar la página.</p>
+    {% else %}
+    {% if ventas or abonos %}
+    <section aria-labelledby="admin-dia">
+        <h2 class="admin-subtitulo" id="admin-dia">Operaciones de hoy</h2>
+        <dl class="admin-indicadores">
+            {% if ventas %}
+            <div class="admin-tarjeta admin-indicador admin-indicador-principal"><dt>Ventas vigentes</dt><dd>{{ ventas.vigentes.total|clp }}</dd></div>
+            <div class="admin-tarjeta admin-indicador"><dt>Cantidad de ventas</dt><dd>{{ ventas.vigentes.cantidad }}</dd></div>
+            <div class="admin-tarjeta admin-indicador"><dt>Promedio por venta</dt><dd>{{ ventas.vigentes.promedio|clp }}</dd></div>
+            <div class="admin-tarjeta admin-indicador"><dt>Ventas fiadas</dt><dd>{{ ventas.fiados.total|clp }}</dd><dd class="admin-nota">{{ ventas.fiados.cantidad }} venta{{ ventas.fiados.cantidad|pluralize }}</dd></div>
+            {% endif %}
+            {% if abonos %}
+            <div class="admin-tarjeta admin-indicador">
+                <dt>Abonos recibidos</dt>
+                {% if abonos.requieren_revision %}
+                <dd class="admin-nota admin-aviso">Requieren conciliación</dd>
+                {% else %}
+                <dd>{{ abonos.importe|clp }}</dd><dd class="admin-nota">{{ abonos.cantidad }} abono{{ abonos.cantidad|pluralize }}</dd>
+                {% endif %}
+            </div>
+            {% endif %}
+        </dl>
+    </section>
+    {% endif %}
+
+    {% if ventas or deuda %}
+    <div class="admin-columnas">
+        {% if ventas %}
+        <section class="admin-tarjeta" aria-labelledby="admin-pagos">
+            <h2 id="admin-pagos">Ventas de hoy por método de pago</h2>
+            <p class="admin-nota">Importes de ventas vigentes. Fiado corresponde a crédito otorgado.</p>
+            {% if ventas.vigentes.cantidad %}
+            {% include "inventario/administracion/pagos.html" with pagos=ventas.pagos escala=ventas.escala_pagos only %}
+            {% else %}<p class="admin-vacio">Hoy no hay ventas vigentes.</p>{% endif %}
+        </section>
+        {% endif %}
+        {% if deuda %}
+        <section class="admin-tarjeta" aria-labelledby="admin-deuda">
+            <header class="admin-seccion">
+                <div>
+                    <h2 id="admin-deuda">Cuentas por cobrar</h2>
+                    <p class="admin-nota">Deuda actual del negocio</p>
+                </div>
+                <a class="btn btn-outline-primary btn-sm" href="{% url 'fiados_panel' %}">Ver fiados y abonos</a>
+            </header>
+            {% if deuda.inconsistentes %}
+            <p class="alert alert-warning mb-0" role="status">{{ deuda.inconsistentes }} cuenta{{ deuda.inconsistentes|pluralize }} por conciliar. Los saldos están pendientes de verificación.</p>
+            {% else %}
+            <dl class="admin-saldos">
+                <div><dt>Saldo pendiente</dt><dd>{{ deuda.saldo|clp }}</dd></div>
+                <div><dt>Saldo vencido</dt><dd {% if deuda.vencido %}class="admin-aviso"{% endif %}>{{ deuda.vencido|clp }}</dd></div>
+                <div><dt>Clientes con deuda</dt><dd>{{ deuda.clientes }}</dd></div>
+            </dl>
+            {% endif %}
+        </section>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if mostrar_cajas %}
+    <section class="admin-tarjeta" aria-labelledby="admin-cajas">
+        <header class="admin-seccion">
+            <div>
+                <h2 id="admin-cajas">{% if perms.inventario.supervisar_cajas %}Cajas abiertas{% else %}Mi caja{% endif %}</h2>
+                <p class="admin-nota">Estado actual</p>
+            </div>
+            <div class="admin-acciones">
+                {% if perms.inventario.supervisar_cajas %}<a class="btn btn-outline-primary btn-sm" href="{% url 'caja_supervision' %}">Supervisar cajas</a>{% endif %}
+                {% if perms.inventario.consultar_cierres_caja %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'caja_historial' %}">Historial de cierres</a>{% endif %}
+            </div>
+        </header>
+        {% if cajas %}
+        {% timezone "America/Santiago" %}
+        <div class="admin-tabla" tabindex="0" role="region" aria-labelledby="admin-cajas">
+            <table class="table table-sm">
+                <thead><tr>
+                    <th scope="col">Propietario</th><th scope="col">Apertura</th><th scope="col">Efectivo inicial</th>
+                    {% if perms.inventario.view_venta %}<th scope="col">Ventas asociadas</th>{% endif %}
+                    {% if perms.inventario.consultar_cuentas_por_cobrar %}<th scope="col">Abonos recibidos</th>{% endif %}
+                    <th scope="col">Ingresos</th><th scope="col">Retiros</th><th scope="col">Efectivo esperado</th>
+                </tr></thead>
+                <tbody>
+                {% for sesion in cajas %}
+                <tr>
+                    <th scope="row">
+                        {% if perms.inventario.supervisar_cajas %}
+                        <a href="{% url 'caja_supervision_detalle' sesion.pk %}">{{ sesion.propietario|nombre_operador }}</a>
+                        {% else %}<a href="{% url 'caja_gestion' %}">{{ sesion.propietario|nombre_operador }}</a>{% endif %}
+                        <small>{% if sesion.propietario_id == user.pk %}Mi caja{% else %}Supervisión{% endif %}</small>
+                    </th>
+                    <td><time datetime="{{ sesion.abierta_en|date:'c' }}">{{ sesion.abierta_en|date:"d/m H:i" }}</time></td>
+                    <td>{{ sesion.efectivo_inicial|clp }}</td>
+                    {% if perms.inventario.view_venta %}<td>{{ sesion.vendido|clp }}</td>{% endif %}
+                    {% if perms.inventario.consultar_cuentas_por_cobrar %}<td>{{ sesion.abonos_recibidos|clp }}</td>{% endif %}
+                    <td>{{ sesion.ingresos|clp }}</td><td>{{ sesion.retiros|clp }}</td><td><strong>{{ sesion.efectivo_esperado|clp }}</strong></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endtimezone %}
+        {% if mas_cajas %}<p class="admin-nota mt-2 mb-0">Se muestran las últimas 8 cajas abiertas. <a href="{% url 'caja_supervision' %}">Consultar todas</a>.</p>{% endif %}
+        {% else %}<p class="admin-vacio">{% if perms.inventario.supervisar_cajas %}No hay cajas abiertas.{% else %}Tu caja está cerrada.{% endif %}</p>{% endif %}
+    </section>
+    {% endif %}
+
+    {% if ventas %}
+    <section class="admin-tarjeta" aria-labelledby="admin-recientes">
+        <header class="admin-seccion">
+            <h2 id="admin-recientes">Últimas ventas</h2>
+            <a class="btn btn-outline-primary btn-sm" href="{% url 'listar_ventas' %}?periodo=todas">Ver historial de ventas</a>
+        </header>
+        {% if ventas.recientes %}
+        {% timezone "America/Santiago" %}
+        <div class="admin-tabla" tabindex="0" role="region" aria-labelledby="admin-recientes">
+            <table class="table table-sm">
+                <thead><tr><th scope="col">Número</th><th scope="col">Fecha y hora</th><th scope="col">Operador</th><th scope="col">Método</th><th scope="col">Total</th><th scope="col">Estado</th></tr></thead>
+                <tbody>
+                {% for venta in ventas.recientes %}
+                <tr>
+                    <th scope="row"><a href="{% url 'detalle_venta' venta.pk %}?periodo=todas">{{ venta.numero_venta }}</a></th>
+                    <td><time datetime="{{ venta.fecha|date:'c' }}">{{ venta.fecha|date:"d/m/Y H:i" }}</time></td>
+                    <td>{{ venta.usuario|nombre_operador }}</td><td>{{ venta.metodo_pago|metodo_venta }}</td>
+                    <td>{{ venta.total|clp }}</td><td>{% include "inventario/fragmentos/estado_venta.html" %}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endtimezone %}
+        {% else %}<p class="admin-vacio">Todavía no hay ventas registradas.</p>{% endif %}
+    </section>
+    {% endif %}
+    {% if not ventas and not abonos and not mostrar_cajas %}
+    <p class="admin-tarjeta admin-vacio">No tienes permisos para consultar el resumen financiero.</p>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}
+{% block ayuda %}{% include "inventario/administracion/ayuda.html" %}{% endblock %}

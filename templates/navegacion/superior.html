@@ -24,9 +24,7 @@
                 <span class="stockex-account-name">{{ user.get_username }}</span>
             </button>
             <ul class="dropdown-menu dropdown-menu-end stockex-account-menu">
-                {% if es_administrador_nav %}
-                <li><a class="dropdown-item" href="{% url 'dashboard' %}"><i class="bi bi-speedometer2" aria-hidden="true"></i> {{ t.Dashboard|default:'Dashboard' }}</a></li>
-                {% else %}
+                {% if not es_administrador_nav %}
                 <li><a class="dropdown-item" href="{% url 'dashboard_usuario' %}"><i class="bi bi-speedometer2" aria-hidden="true"></i> {{ t.Dashboard|default:'Dashboard' }}</a></li>
                 {% endif %}
                 <li><a class="dropdown-item" href="{% url 'mis_favoritos' %}"><i class="bi bi-star" aria-hidden="true"></i> Mis favoritos</a></li>

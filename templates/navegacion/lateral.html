@@ -10,6 +10,9 @@
         </button>
     </div>
     <nav class="stockex-nav" aria-label="Navegación principal">
+        {% if es_administrador_nav %}
+        {% include "navegacion/lateral_admin.html" %}
+        {% else %}
         <h2 class="stockex-nav-group" id="stockex-nav-operaciones">Operaciones</h2>
         <ul aria-labelledby="stockex-nav-operaciones">
             {% include "navegacion/enlace.html" with clave="inicio" ruta="inicio" icono="house-door" etiqueta="Inicio" %}
@@ -17,11 +20,7 @@
                 {% include "navegacion/enlace.html" with clave="pos" ruta="punto_venta" icono="cart3" etiqueta="Punto de venta" %}
             {% endif %}
             {% if perms.inventario.view_venta %}
-                {% if es_administrador_nav %}
-                    {% include "navegacion/enlace.html" with clave="ventas" ruta="listar_ventas" icono="clock-history" etiqueta="Historial de ventas" %}
-                {% else %}
-                    {% include "navegacion/enlace.html" with clave="ventas" ruta="listar_ventas" icono="clock-history" etiqueta="Mis ventas" %}
-                {% endif %}
+                {% include "navegacion/enlace.html" with clave="ventas" ruta="listar_ventas" icono="clock-history" etiqueta="Mis ventas" %}
             {% endif %}
             {% if perms.inventario.consultar_caja or perms.inventario.abrir_caja %}
                 {% include "navegacion/enlace.html" with clave="caja" ruta="caja_gestion" icono="cash-stack" etiqueta="Caja" %}
@@ -34,11 +33,8 @@
             {% if perms.inventario.view_producto %}
                 {% include "navegacion/enlace.html" with clave="productos" ruta="productos" icono="boxes" etiqueta="Productos" %}
             {% endif %}
-            {% if es_administrador_nav and perms.inventario.view_cliente %}
-                {% include "navegacion/enlace.html" with clave="clientes" ruta="listar_clientes" icono="person-vcard" etiqueta="Clientes" %}
-            {% endif %}
         </ul>
-        {% if es_administrador_nav or perms.auth.view_user or perms.inventario.view_cotizacion or perms.inventario.view_movimientostock %}
+        {% if perms.auth.view_user or perms.inventario.view_cotizacion or perms.inventario.view_movimientostock %}
         <h2 class="stockex-nav-group" id="stockex-nav-gestion">Gestión</h2>
         <ul aria-labelledby="stockex-nav-gestion">
             {% if perms.inventario.view_cotizacion %}
@@ -47,18 +43,11 @@
             {% if perms.inventario.view_movimientostock %}
                 {% include "navegacion/enlace.html" with clave="movimientos" ruta="listar_movimientos" icono="arrow-left-right" etiqueta="Movimientos" %}
             {% endif %}
-            {% if es_administrador_nav %}
-                {% include "navegacion/enlace.html" with clave="almacenes" ruta="listar_almacenes" icono="building" etiqueta="Almacenes" %}
-                {% include "navegacion/enlace.html" with clave="compras" ruta="listar_ordenes_compra" icono="bag-check" etiqueta="Compras" %}
-                {% include "navegacion/enlace.html" with clave="proveedores" ruta="gestionar_proveedores" icono="truck" etiqueta="Proveedores" %}
-                {% include "navegacion/enlace.html" with clave="facturas" ruta="listar_facturas" icono="receipt" etiqueta="Facturas" %}
-                {% include "navegacion/enlace.html" with clave="reportes" ruta="reportes_avanzados" icono="bar-chart" etiqueta="Reportes" %}
-                {% include "navegacion/enlace.html" with clave="categorias" ruta="gestionar_categorias" icono="tags" etiqueta="Categorías" %}
-            {% endif %}
             {% if perms.auth.view_user %}
                 {% include "navegacion/enlace.html" with clave="usuarios" ruta="listar_usuarios" icono="people" etiqueta="Usuarios" %}
             {% endif %}
         </ul>
+        {% endif %}
         {% endif %}
     </nav>
 </aside>

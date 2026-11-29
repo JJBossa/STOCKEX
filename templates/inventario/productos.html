@@ -16,10 +16,22 @@
             {% if perms.inventario.add_producto and perms.inventario.change_producto and perms.inventario.add_categoria %}
             <a href="{% url 'importar_productos_excel' %}" class="btn btn-outline-secondary">Importar Excel</a>
             {% endif %}
-            <a href="{% url 'inicio' %}#productos" class="btn btn-outline-secondary">Gestión de inventario</a>
+            <a href="{% url 'historial_precios_general' %}" class="btn btn-outline-secondary">Historial de precios</a>
         </div>
         {% endif %}
     </header>
+    {% if es_administrador_nav %}
+    <details class="mb-3">
+        <summary class="text-body-secondary">Exportar o imprimir catálogo</summary>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'exportar_excel' %}">Excel</a>
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'exportar_pdf' %}">PDF</a>
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'exportar_csv' %}">CSV</a>
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'imprimir_etiquetas' %}">Etiquetas</a>
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'imprimir_lista_precios' %}">Lista de precios</a>
+        </div>
+    </details>
+    {% endif %}
     {% if not catalogo_nativo %}
     <div class="card mb-3" data-buscador-manual>
         <div class="card-body productos-filtros">

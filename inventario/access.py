@@ -7,9 +7,12 @@ from django.http import JsonResponse
 from .models import Venta
 from .utils import es_administrador
 
+PERMISO_ESTADISTICAS = "inventario.consultar_estadisticas"
+
 
 def permiso_requerido(permiso, *, administrativo=False):
     """Redirige al visitante anónimo y deniega al usuario sin permiso."""
+
     def decorator(view):
         @login_required
         @wraps(view)
@@ -27,7 +30,7 @@ def permiso_requerido(permiso, *, administrativo=False):
 
 def ventas_visibles(user):
     ventas = Venta.objects.all()
-    if not user.has_perm('inventario.view_venta'):
+    if not user.has_perm("inventario.view_venta"):
         return ventas.none()
     if es_administrador(user):
         return ventas
@@ -36,6 +39,8 @@ def ventas_visibles(user):
 
 def operaciones_financieras_suspendidas():
     return JsonResponse(
-        {'error': 'Operación suspendida hasta habilitar el registro financiero seguro.'},
+        {
+            "error": "Operación suspendida hasta habilitar el registro financiero seguro."
+        },
         status=423,
     )

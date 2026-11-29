@@ -35,6 +35,7 @@ abrir_caja(admin, str(uuid4()), {"efectivo_inicial": 0})
 usuarios = [User.objects.create_user("hist-" + sufijo, password="${password}") for sufijo in ("a", "b")]
 for usuario in usuarios:
     usuario.groups.add(Group.objects.get(name="Vendedor"))
+abrir_caja(usuarios[0], str(uuid4()), {"efectivo_inicial": 0})
 lote = []
 for i in range(55):
     lote.append(Venta(numero_venta=f"LOTE-{i:03}", usuario=usuarios[0], modalidad="detallada", metodo_pago="tarjeta", total=100))
@@ -151,7 +152,7 @@ try {
     await login(vendedor, "hist-a");
     assert.equal(await total(admin), "$11.100");
     assert.equal(await total(vendedor), "$6.100");
-    assert.equal(await vendedor.getByLabel("Vendedor", {exact: true}).count(), 0);
+    assert.equal(await vendedor.getByLabel("Operador", {exact: true}).count(), 0);
     assert.equal(await vendedor.getByText("V-B-PRIVADA").count(), 0);
     console.log("OK alcance de Administrador y Vendedor, hoy por defecto");
 
@@ -173,7 +174,7 @@ try {
     console.log("OK rangos, actualización parcial, atrás del navegador y validación");
 
     await parcial(admin, () => admin.getByRole("link", {name: "Limpiar"}).click());
-    await admin.getByLabel("Vendedor", {exact: true}).selectOption({label: "hist-a"});
+    await admin.getByLabel("Operador", {exact: true}).selectOption({label: "hist-a"});
     await admin.getByLabel("Método de pago", {exact: true}).selectOption("tarjeta");
     const solicitudes = [];
     const observar = r => { if (new URL(r.url()).pathname === "/ventas/") solicitudes.push(r.url()); };
@@ -202,8 +203,12 @@ try {
     console.log("OK filtros combinados sin tráfico por letra, totales por página y enlaces de regreso");
 
     const encabezado = await vendedor.locator('meta[name="csrf-token"]').getAttribute("content");
+    const estado = await vendedor.request.get(origen + "/pos/estado-caja/");
+    assert.equal(estado.status(), 200);
+    const {sesion_caja_id} = await estado.json();
+    assert.ok(sesion_caja_id);
     const nueva = await vendedor.request.post(origen + "/pos/registrar-venta/", {
-        data: {modalidad: "rapida", monto: 50, metodo_pago: "efectivo"},
+        data: {modalidad: "rapida", monto: 50, metodo_pago: "efectivo", sesion_caja_id},
         headers: {"X-CSRFToken": encabezado, "Idempotency-Key": randomUUID()},
     });
     assert.equal(nueva.status(), 201, await nueva.text());

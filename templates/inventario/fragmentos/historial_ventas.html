@@ -1,6 +1,7 @@
 {% load tz ventas_tags %}
 <div class="hist-contenido" data-historial-contenido>
     <form method="get" action="{% url 'listar_ventas' %}" class="hist-panel hist-filtros" data-historial-filtros>
+        {% if regreso_estadisticas %}<input type="hidden" name="desde_estadisticas" value="{{ filtros_anterior }}">{% endif %}
         <fieldset class="hist-periodos">
             <legend>Período</legend>
             {% for opcion in formulario.periodo %}
@@ -35,6 +36,7 @@
         <div class="hist-acciones">
             <button class="btn btn-primary btn-sm" type="submit">Filtrar</button>
             <a class="btn btn-outline-secondary btn-sm" href="{% url 'listar_ventas' %}" data-historial-enlace>Limpiar</a>
+            {% if regreso_estadisticas %}<a class="btn btn-outline-primary btn-sm" href="{{ regreso_estadisticas }}">Volver a Estadísticas</a>{% endif %}
         </div>
     </form>
 
@@ -91,9 +93,9 @@
                         <th scope="row">{{ venta.numero_venta }}</th>
                         <td><time datetime="{{ venta.fecha|date:'c' }}">{{ venta.fecha|date:"d/m/Y H:i" }}</time></td>
                         <td>{{ venta.get_modalidad_display|default_if_none:"Histórica sin clasificar" }}</td>
-                        <td>{% if venta.metodo_pago == 'credito' %}Fiado{% else %}{{ venta.get_metodo_pago_display }}{% endif %}</td>
+                        <td>{% if es_admin %}{{ venta.metodo_pago|metodo_venta }}{% elif venta.metodo_pago == 'credito' %}Fiado{% else %}{{ venta.get_metodo_pago_display }}{% endif %}</td>
                         <td class="hist-monto">{{ venta.total|clp }}</td>
-                        {% if es_admin %}<td>{{ venta.usuario.username|default:"—" }}</td>{% endif %}
+                        {% if es_admin %}<td>{{ venta.usuario|nombre_operador }}</td>{% endif %}
                         <td>{% include 'inventario/fragmentos/estado_venta.html' %}</td>
                         <td><a href="{% url 'detalle_venta' venta.id %}{% querystring filtros_url page=ventas.number %}"
                                aria-label="Ver venta {{ venta.numero_venta }}">Ver</a></td>

@@ -4,7 +4,7 @@
 {% block content %}
 <section class="caja-vista">
     <header class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3" data-controles-accesibilidad>
-        <h1 class="mb-0">Fiados</h1>
+        <h1 class="mb-0">{% if es_administrador_nav %}Fiados y abonos{% else %}Fiados{% endif %}</h1>
         {% if es_administrador_nav and perms.inventario.add_cliente %}<a class="btn btn-outline-primary" href="{% url 'crear_cliente' %}">Crear cliente</a>{% endif %}
     </header>
     {% if totales.inconsistentes %}

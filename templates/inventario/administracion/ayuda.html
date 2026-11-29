@@ -1,0 +1,29 @@
+<div id="ayuda-flotante">
+    <button type="button" id="btn-ayuda-flotante" class="btn btn-primary stockex-ayuda"
+            data-bs-toggle="modal" data-bs-target="#modalAyuda" aria-label="Ayuda">
+        <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
+</div>
+<div class="modal" id="modalAyuda" tabindex="-1" aria-labelledby="ayuda-administracion-titulo" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="ayuda-administracion-titulo">Ayuda de administración</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p><strong>Estadísticas.</strong> Elige un período y un operador para analizar ventas. Usa el historial para revisar los comprobantes.</p>
+                <p class="mb-0"><strong>Caja.</strong> Usa Mi caja para operar y Supervisar cajas para consultar las sesiones de otros operadores.</p>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const mostrarAyuda = () => {
+            if (location.hash === '#ayuda-flotante') document.getElementById('btn-ayuda-flotante').click();
+        };
+        mostrarAyuda();
+        window.addEventListener('hashchange', mostrarAyuda);
+    });
+</script>

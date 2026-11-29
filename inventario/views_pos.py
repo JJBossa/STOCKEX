@@ -1,6 +1,6 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
-from django.http import JsonResponse
+from django.http import JsonResponse, QueryDict
 from django.core.paginator import Paginator
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -16,12 +16,15 @@ from .anulacion_ventas import (
     tiene_permiso_anulacion,
 )
 from .bloqueo_caja import id_sesion_activa
+from .fiados import CONSULTAR_CUENTAS
+from .filtros_ventas import url_con_filtros
 from .historial_ventas import FiltrosHistorialVentas, resumir_ventas
 from .models import Producto
 from .peticion_financiera import comprobar_cuenta
 from .registro_ventas import PERMISO_REGISTRAR_VENTA
 from .utils import es_administrador
 from .access import (
+    PERMISO_ESTADISTICAS,
     operaciones_financieras_suspendidas,
     permiso_requerido,
     ventas_visibles,
@@ -110,7 +113,11 @@ def procesar_venta(request):
 @require_safe
 def listar_ventas(request):
     es_admin = es_administrador(request.user)
-    formulario = FiltrosHistorialVentas(request.GET, es_admin=es_admin)
+    formulario = FiltrosHistorialVentas(
+        request.GET,
+        es_admin=es_admin,
+        permite_abonos=es_admin and request.user.has_perm(CONSULTAR_CUENTAS),
+    )
     ventas = formulario.aplicar(ventas_visibles(request.user))
     resumen = resumir_ventas(ventas)
     resultados = ventas.order_by("-fecha", "-pk")
@@ -127,6 +134,16 @@ def listar_ventas(request):
         "es_admin": es_admin,
         "filtros_url": formulario.parametros(incluir_pagina=False),
     }
+    origen = request.GET.get("desde_estadisticas", "")
+    if (
+        es_admin
+        and request.user.has_perm(PERMISO_ESTADISTICAS)
+        and 0 < len(origen) <= 512
+    ):
+        contexto["filtros_anterior"] = origen
+        contexto["regreso_estadisticas"] = url_con_filtros(
+            "estadisticas", QueryDict(origen)
+        )
     plantilla = (
         "inventario/fragmentos/historial_ventas.html"
         if request.headers.get("X-Historial-Parcial") == "1"
@@ -144,7 +161,7 @@ def detalle_venta(request, venta_id):
 
 def parametros_historial(request):
     filtros = FiltrosHistorialVentas(
-        request.GET, es_admin=es_administrador(request.user)
+        request.GET, es_admin=es_administrador(request.user), cargar_opciones=False
     )
     return filtros.parametros().urlencode()
 

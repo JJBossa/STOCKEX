@@ -1,13 +1,9 @@
 # Vistas adicionales para las nuevas funcionalidades
-from django.shortcuts import render, redirect, get_object_or_404
+from django.shortcuts import render, get_object_or_404
 from django.contrib.auth.decorators import login_required
-from django.contrib import messages
-from django.db.models import Q, Sum, Count, Avg, F
 from django.http import HttpResponse, JsonResponse
 from django.core.paginator import Paginator
-from django.utils import timezone
 from django.views.decorators.http import require_POST
-from datetime import timedelta
 import csv
 import io
 import json
@@ -18,71 +14,12 @@ from reportlab.lib.pagesizes import letter, A4
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
-from .models import Producto, Categoria, HistorialCambio
+from .models import Producto, HistorialCambio
 from .forms import ProductoForm, CategoriaForm
 from .utils import es_administrador, registrar_cambio, logger
+from .views_administracion import acceso_estadisticas_heredado
 
-@login_required
-def dashboard(request):
-    """Dashboard con estadísticas para el admin"""
-    if not es_administrador(request.user):
-        messages.error(request, 'No tienes permisos para acceder al dashboard.')
-        return redirect('inicio')
-    
-    # Estadísticas generales
-    total_productos = Producto.objects.count()
-    productos_activos = Producto.objects.filter(activo=True).count()
-    productos_inactivos = total_productos - productos_activos
-    productos_stock_bajo = Producto.objects.filter(activo=True).filter(stock__lte=F('stock_minimo')).count()
-    productos_sin_imagen = Producto.objects.filter(imagen__isnull=True).count()
-    
-    # Valor del inventario
-    valor_inventario = Producto.objects.aggregate(
-        total=Sum(F('precio') * F('stock'))
-    )['total'] or 0
-    
-    # Productos por categoría
-    productos_por_categoria = Categoria.objects.annotate(
-        cantidad=Count('producto')
-    ).order_by('-cantidad')[:10]
-    
-    # Productos con stock bajo - Optimización: select_related
-    productos_bajo_stock = Producto.objects.filter(
-        activo=True,
-        stock__lte=F('stock_minimo')
-    ).select_related('categoria').order_by('stock')[:10]
-    
-    # Productos recientes - Optimización: select_related
-    productos_recientes = Producto.objects.select_related('categoria').order_by('-fecha_creacion')[:5]
-    
-    # Cambios recientes
-    cambios_recientes = HistorialCambio.objects.select_related('producto', 'usuario').order_by('-fecha')[:10]
-    
-    # Estadísticas de tiempo
-    hoy = timezone.now().date()
-    productos_hoy = Producto.objects.filter(fecha_creacion__date=hoy).count()
-    productos_semana = Producto.objects.filter(fecha_creacion__gte=hoy - timedelta(days=7)).count()
-    productos_mes = Producto.objects.filter(fecha_creacion__gte=hoy - timedelta(days=30)).count()
-    
-    context = {
-        'total_productos': total_productos,
-        'productos_activos': productos_activos,
-        'productos_inactivos': productos_inactivos,
-        'productos_stock_bajo': productos_stock_bajo,
-        'productos_sin_imagen': productos_sin_imagen,
-        'valor_inventario': valor_inventario,
-        'productos_por_categoria': productos_por_categoria,
-        'productos_bajo_stock': productos_bajo_stock,
-        'productos_recientes': productos_recientes,
-        'cambios_recientes': cambios_recientes,
-        'productos_hoy': productos_hoy,
-        'productos_semana': productos_semana,
-        'productos_mes': productos_mes,
-        'es_admin': True,
-    }
-    
-    return render(request, 'inventario/dashboard.html', context)
-
+dashboard = acceso_estadisticas_heredado
 
 @login_required
 @require_POST

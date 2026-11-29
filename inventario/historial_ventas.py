@@ -1,17 +1,21 @@
-from calendar import monthrange
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
 from django import forms
-from django.contrib.auth.models import User
-from django.db.models import BigIntegerField, Count, Exists, OuterRef, Q, Sum
+from django.db.models import BigIntegerField, Count, Q, Sum
 from django.db.models.functions import Cast
 from django.http import QueryDict
 from django.utils import timezone
 
-from .models import Venta
+from .filtros_ventas import (
+    fechas_periodo,
+    filtrar_operador,
+    opciones_metodos,
+    opciones_operadores,
+)
+from .models import PagoCliente, Venta
 
 SANTIAGO = ZoneInfo("America/Santiago")
 PERIODOS = (
@@ -22,6 +26,14 @@ PERIODOS = (
     ("todas", "Todas las fechas"),
     ("personalizado", "Rango personalizado"),
 )
+PERIODOS_ADMIN = (
+    *PERIODOS[:3],
+    ("semana_actual", "Esta semana"),
+    PERIODOS[3],
+    ("mes_anterior", "Mes anterior"),
+    *PERIODOS[4:],
+)
+ESTADOS = (("", "Todos"), ("vigente", "Vigente"), ("anulada", "Anulada"))
 
 
 def inicio_dia_chileno(dia):
@@ -31,18 +43,7 @@ def inicio_dia_chileno(dia):
 def limites_periodo(periodo, desde=None, hasta=None):
     """Devuelve límites UTC semiabiertos a partir de fechas civiles de Chile."""
     hoy = timezone.localdate(timezone=SANTIAGO)
-    if periodo == "hoy":
-        desde = hasta = hoy
-    elif periodo == "ayer":
-        desde = hasta = hoy - timedelta(days=1)
-    elif periodo == "semana":
-        desde, hasta = hoy - timedelta(days=6), hoy
-    elif periodo == "mes":
-        desde = hoy.replace(day=1)
-        hasta = hoy.replace(day=monthrange(hoy.year, hoy.month)[1])
-    elif periodo == "todas":
-        return None, None
-
+    desde, hasta = fechas_periodo(periodo, hoy, desde, hasta)
     return (
         inicio_dia_chileno(desde) if desde else None,
         inicio_dia_chileno(hasta + timedelta(days=1)) if hasta else None,
@@ -82,14 +83,14 @@ class FiltrosHistorialVentas(forms.Form):
         required=False,
     )
     estado = forms.ChoiceField(
-        choices=[("", "Todos"), ("vigente", "Vigente"), ("anulada", "Anulada")],
+        choices=ESTADOS,
         required=False,
     )
-    vendedor = forms.ModelChoiceField(
-        queryset=User.objects.none(), empty_label="Todos", required=False
-    )
+    vendedor = forms.ChoiceField(label="Operador", required=False)
 
-    def __init__(self, parametros, *, es_admin):
+    def __init__(
+        self, parametros, *, es_admin, permite_abonos=False, cargar_opciones=True
+    ):
         datos = parametros.copy()
         if "periodo" not in datos:
             datos["periodo"] = (
@@ -98,14 +99,14 @@ class FiltrosHistorialVentas(forms.Form):
                 else "hoy"
             )
         super().__init__(datos, label_suffix="")
-        if es_admin:
-            tiene_ventas = Venta.objects.filter(usuario_id=OuterRef("pk"))
-            self.fields["vendedor"].queryset = (
-                User.objects.filter(Exists(tiene_ventas))
-                .only("username")
-                .order_by("username")
+        if es_admin and cargar_opciones:
+            self.fields["periodo"].choices = PERIODOS_ADMIN
+            self.fields["vendedor"].choices = opciones_operadores(
+                Venta.objects.all(),
+                PagoCliente.objects.all() if permite_abonos else None,
             )
-        else:
+            self.fields["metodo_pago"].choices = opciones_metodos(Venta.objects.all())
+        elif not es_admin:
             del self.fields["vendedor"]
         for campo in self.fields.values():
             if isinstance(campo.widget, forms.Select):
@@ -160,13 +161,13 @@ class FiltrosHistorialVentas(forms.Form):
                 filtros["modalidad"] = modalidad
         if datos["estado"]:
             filtros["cancelada"] = datos["estado"] == "anulada"
-        if datos.get("vendedor"):
-            filtros["usuario"] = datos["vendedor"]
-        return ventas.filter(**filtros)
+        return filtrar_operador(ventas.filter(**filtros), datos.get("vendedor"))
 
     def parametros(self, *, incluir_pagina=True):
         parametros = QueryDict(mutable=True)
-        campos = [*self.fields, "page"] if incluir_pagina else self.fields
+        campos = [*self.fields, "desde_estadisticas"]
+        if incluir_pagina:
+            campos.append("page")
         for campo in campos:
             if self.data.get(campo):
                 parametros[campo] = self.data[campo]

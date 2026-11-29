@@ -6,6 +6,7 @@ register = template.Library()
 
 SECCIONES = {
     "inicio": ("Inicio", ("inicio",)),
+    "estadisticas": ("Estadísticas", ("estadisticas",)),
     "pos": ("Punto de venta", ("punto_venta",)),
     "ventas": ("Historial de ventas", ("listar_ventas", "detalle_venta")),
     "caja": ("Caja", ("caja_",)),
@@ -30,6 +31,8 @@ SECCIONES = {
             "detalle_cliente",
             "editar_cliente",
             "eliminar_cliente",
+            "posibles_duplicados",
+            "consolidar_cliente",
         ),
     ),
     "movimientos": (

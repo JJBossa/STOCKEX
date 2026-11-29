@@ -1,0 +1,10 @@
+{% load ventas_tags l10n %}
+<dl class="admin-barras">
+    {% for pago in pagos %}
+    <div>
+        <dt>{{ pago.etiqueta }}</dt>
+        <dd><strong>{{ pago.total|clp }}</strong><small>{{ pago.cantidad }} venta{{ pago.cantidad|pluralize }}</small></dd>
+        <meter aria-hidden="true" max="{{ escala|unlocalize }}" value="{{ pago.total|magnitud|unlocalize }}"></meter>
+    </div>
+    {% endfor %}
+</dl>
