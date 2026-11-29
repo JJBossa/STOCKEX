@@ -1,0 +1,55 @@
+(() => {
+    const form = document.querySelector('.stockex-login form');
+    const password = form.elements.password;
+    const toggle = form.querySelector('.stockex-login-toggle');
+    const icon = toggle.querySelector('.bi');
+    const capsWarning = form.querySelector('.stockex-login-caps');
+    const submit = form.querySelector('button[type="submit"]');
+
+    function setPasswordVisible(visible) {
+        const type = visible ? 'text' : 'password';
+        if (password.type === type) return;
+
+        const {selectionStart, selectionEnd, selectionDirection} = password;
+        password.type = type;
+        if (selectionStart !== null && selectionEnd !== null) {
+            password.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+        }
+        toggle.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+        toggle.setAttribute('aria-pressed', String(visible));
+        icon.classList.toggle('bi-eye', !visible);
+        icon.classList.toggle('bi-eye-slash', visible);
+    }
+
+    toggle.addEventListener('mousedown', event => {
+        if (event.button === 0 && document.activeElement === password) event.preventDefault();
+    });
+    toggle.addEventListener('click', () => setPasswordVisible(password.type === 'password'));
+    toggle.hidden = false;
+
+    function updateCapsWarning(event) {
+        // El atajo global de Escape limpia entradas de texto, incluida una clave visible.
+        if (event.key === 'Escape') event.stopPropagation();
+        const message = event.getModifierState('CapsLock') ? 'Bloq Mayús está activo.' : '';
+        if (capsWarning.textContent !== message) capsWarning.textContent = message;
+    }
+
+    password.addEventListener('keydown', updateCapsWarning);
+    password.addEventListener('keyup', updateCapsWarning);
+    password.addEventListener('blur', () => { capsWarning.textContent = ''; });
+
+    form.addEventListener('submit', event => {
+        if (submit.getAttribute('aria-disabled') === 'true') {
+            event.preventDefault();
+            return;
+        }
+        setPasswordVisible(false);
+        submit.setAttribute('aria-disabled', 'true');
+    });
+    window.addEventListener('pagehide', () => setPasswordVisible(false));
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) submit.removeAttribute('aria-disabled');
+    });
+
+    form.querySelector('[aria-invalid="true"], #stockex-login-error')?.focus();
+})();

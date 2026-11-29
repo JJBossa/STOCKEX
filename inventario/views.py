@@ -1,7 +1,6 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import AuthenticationForm
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
@@ -20,6 +19,7 @@ from django.core.cache import cache
 from datetime import timedelta
 from .models import Producto, Categoria, HistorialCambio, ProductoFavorito, MovimientoStock
 from .forms import ProductoForm, CategoriaForm
+from .forms import FormularioInicioSesion
 from .utils import es_administrador, normalizar_texto, registrar_cambio, logger, get_categorias_cached
 from .access import permiso_requerido
 from .preferencias_operativas import destino_al_entrar, destino_siguiente
@@ -33,7 +33,7 @@ def login_view(request):
     siguiente = request.POST.get("next", request.GET.get("next", ""))
     if request.user.is_authenticated:
         return redirect(destino_siguiente(request, request.user, siguiente) or "inicio")
-    formulario = AuthenticationForm(
+    formulario = FormularioInicioSesion(
         request, data=request.POST if request.method == "POST" else None
     )
     if request.method == "POST" and formulario.is_valid():

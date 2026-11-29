@@ -1,4 +1,5 @@
 from django import forms
+from django.contrib.auth.forms import AuthenticationForm
 from django.core.exceptions import ValidationError
 from typing import Optional
 from .models import Producto, Categoria
@@ -210,4 +211,32 @@ class CategoriaForm(forms.ModelForm):
                 'style': 'height: 50px;'
             }),
         }
+
+
+class FormularioInicioSesion(AuthenticationForm):
+    mensaje_credenciales = "El usuario o la contraseña son incorrectos."
+    error_messages = {
+        "invalid_login": mensaje_credenciales,
+        "inactive": mensaje_credenciales,
+    }
+
+    def __init__(self, request=None, **kwargs):
+        super().__init__(request, **kwargs)
+        usuario = self.fields["username"]
+        usuario.error_messages.update(
+            required="Ingresa tu nombre de usuario.",
+            max_length="El nombre de usuario admite hasta %(limit_value)s caracteres.",
+            null_characters_not_allowed="Ingresa un nombre de usuario válido.",
+        )
+        usuario.widget.attrs.pop("autofocus", None)
+        usuario.widget.attrs.update({"class": "form-control", "spellcheck": "false"})
+
+        contrasena = self.fields["password"]
+        contrasena.error_messages.update(
+            required="Ingresa tu contraseña.",
+            null_characters_not_allowed="Ingresa una contraseña válida.",
+        )
+        contrasena.widget.attrs.update(
+            {"class": "form-control", "autocapitalize": "none", "spellcheck": "false"}
+        )
 

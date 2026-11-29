@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Iniciar sesión · STOCKEX{% endblock %}
 
@@ -8,32 +9,41 @@
         <h1 id="stockex-login-title">Iniciar sesión</h1>
         <p class="text-body-secondary mb-4">Ingresa con tu cuenta de STOCKEX.</p>
 
-        {% if form.errors %}
-        <div class="alert alert-danger" id="stockex-login-error" role="alert">
-            <i class="bi bi-exclamation-circle" aria-hidden="true"></i> Usuario o contraseña incorrectos.
-        </div>
-        {% endif %}
-
-        <form method="post">
+        <form method="post" novalidate>
             {% csrf_token %}
             {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+            {% if form.non_field_errors %}
+            <div class="alert alert-danger" id="stockex-login-error" role="alert" tabindex="-1">
+                <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+                {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+            </div>
+            {% endif %}
+
             <div class="mb-3">
                 <label for="id_username" class="form-label">Usuario</label>
-                <input type="text" name="username" class="form-control" id="id_username"
-                       value="{{ form.username.value|default_if_none:'' }}" maxlength="{{ form.fields.username.max_length }}"
-                       autocomplete="username" autocapitalize="none" spellcheck="false" required
-                       {% if form.errors %}aria-describedby="stockex-login-error"{% endif %}>
+                {{ form.username }}
+                {{ form.username.errors }}
             </div>
 
             <div class="mb-4">
                 <label for="id_password" class="form-label">Contraseña</label>
-                <input type="password" name="password" class="form-control" id="id_password"
-                       autocomplete="current-password" required
-                       {% if form.errors %}aria-describedby="stockex-login-error"{% endif %}>
+                <div class="stockex-login-password">
+                    {{ form.password }}
+                    <button type="button" class="btn stockex-login-toggle" aria-label="Mostrar contraseña"
+                            aria-pressed="false" aria-controls="id_password" hidden>
+                        <i class="bi bi-eye" aria-hidden="true"></i>
+                    </button>
+                </div>
+                {{ form.password.errors }}
+                <div class="stockex-login-caps" role="status"></div>
             </div>
 
             <button type="submit" class="btn btn-primary w-100">Iniciar sesión</button>
         </form>
     </div>
 </section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/login.js' %}" defer></script>
 {% endblock %}
