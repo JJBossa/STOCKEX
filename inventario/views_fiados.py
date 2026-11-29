@@ -1,13 +1,13 @@
 from django.core.exceptions import PermissionDenied
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef
 from django.http import JsonResponse
 
 from . import caja, fiados
 from .access import ventas_visibles
-from .models import Cliente
+from .busqueda_clientes import clientes_pos
+from .models import Cliente, CuentaPorCobrar
 from .peticion_financiera import comprobar_cuenta
 from .registro_ventas import PERMISO_REGISTRAR_VENTA
-from .rut_clientes import coincidencia_rut, normalizar_rut
 from .views_caja import cursor_pagina, endpoint_caja, fecha_chile, resultado_json
 
 LIMITE_PAGINA = 50
@@ -65,17 +65,13 @@ def buscar_clientes(request):
         raise PermissionDenied
     comprobar_cuenta(request)
     consulta = caja.texto(request.GET.get("q", ""), "q", 0, 100)
-    if len(consulta) < 2:
-        return JsonResponse({"clientes": []})
-    coincidencias = Q(nombre__icontains=consulta) | Q(rut__icontains=consulta)
-    if rut := normalizar_rut(consulta):
-        coincidencias |= Q(coincidencia_rut(rut))
-    clientes = (
-        Cliente.objects.filter(coincidencias, activo=True)
-        .order_by("nombre", "pk")
-        .values("id", "nombre", "rut")[:20]
+    return JsonResponse(
+        {
+            "clientes": clientes_pos(
+                consulta, clasificar=request.GET.get("clasificar") == "1"
+            )
+        }
     )
-    return JsonResponse({"clientes": list(clientes)})
 
 
 @endpoint_caja(fiados.CONSULTAR_CUENTAS)
@@ -97,7 +93,9 @@ def saldo(request, cliente_id):
 def pendientes(request, cliente_id):
     cliente = cliente_existente(cliente_id)
     cuentas = fiados.cuentas_auditadas(
-        cliente.cuentas_por_cobrar.filter(fiados.PENDIENTES)
+        CuentaPorCobrar.objects.filter(
+            cliente.titularidad_financiera(), fiados.PENDIENTES
+        )
     ).annotate(
         venta_visible=Exists(
             ventas_visibles(request.user).filter(pk=OuterRef("venta_id"))

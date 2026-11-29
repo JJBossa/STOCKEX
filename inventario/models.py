@@ -1,5 +1,6 @@
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
+from django.core.exceptions import ValidationError
 from django.contrib.auth.models import User
 from django.db.models.signals import post_save
 from django.dispatch import receiver
@@ -14,6 +15,8 @@ from .constants import (
     STOCK_MINIMO_DEFAULT, IMAGEN_MAX_WIDTH, IMAGEN_MAX_HEIGHT,
     IMAGEN_QUALITY, NOMBRE_PRODUCTO_MAX_LENGTH
 )
+from .identidad_clientes import CAMPOS_IDENTIDAD, claves_identidad
+from .rut_clientes import normalizar_rut
 
 logger = logging.getLogger('inventario')
 
@@ -579,13 +582,31 @@ class NotificacionStock(models.Model):
         return f"Stock bajo: {self.producto.nombre} - {self.stock_actual} unidades"
 
 
+class ClientesQuerySet(models.QuerySet):
+    def bulk_create(self, objs, *args, **kwargs):
+        objs = list(objs)
+        for cliente in objs:
+            cliente.actualizar_identidad()
+        return super().bulk_create(objs, *args, **kwargs)
+
+    def bulk_update(self, objs, fields, *args, **kwargs):
+        objs = list(objs)
+        claves = [
+            clave for campo in fields for clave in CAMPOS_IDENTIDAD.get(campo, ())
+        ]
+        if claves:
+            for cliente in objs:
+                cliente.actualizar_identidad()
+        return super().bulk_update(objs, [*fields, *claves], *args, **kwargs)
+
+
 class Cliente(models.Model):
     """Modelo para gestionar clientes"""
     TIPO_CLIENTE_CHOICES = [
         ('natural', 'Persona Natural'),
         ('empresa', 'Empresa'),
     ]
-    
+
     nombre = models.CharField(max_length=200, verbose_name="Nombre o Razón Social")
     rut = models.CharField(max_length=20, unique=True, blank=True, null=True, verbose_name="RUT", help_text="RUT del cliente (opcional)")
     tipo_cliente = models.CharField(max_length=20, choices=TIPO_CLIENTE_CHOICES, default='natural', verbose_name="Tipo de Cliente")
@@ -604,9 +625,22 @@ class Cliente(models.Model):
     activo = models.BooleanField(default=True, verbose_name="Activo", help_text="Cliente activo en el sistema")
     fecha_registro = models.DateTimeField(auto_now_add=True, verbose_name="Fecha de Registro")
     notas = models.TextField(blank=True, null=True, verbose_name="Notas")
-    
+
     clave_alta = models.UUIDField(null=True, unique=True, editable=False)
     huella_alta = models.CharField(max_length=64, blank=True, editable=False)
+    nombre_busqueda = models.CharField(max_length=600, db_index=True, editable=False)
+    bloque_nombre = models.CharField(max_length=2, db_index=True, editable=False)
+    rut_busqueda = models.CharField(max_length=10, db_index=True, editable=False)
+    telefono_busqueda = models.CharField(max_length=50, db_index=True, editable=False)
+    principal = models.ForeignKey(
+        "self",
+        null=True,
+        editable=False,
+        on_delete=models.PROTECT,
+        related_name="fichas_vinculadas",
+    )
+
+    objects = ClientesQuerySet.as_manager()
 
     class Meta:
         verbose_name = "Cliente"
@@ -618,34 +652,116 @@ class Cliente(models.Model):
             models.Index(fields=['rut']),
             models.Index(fields=['activo']),
         ]
-    
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(principal__isnull=True)
+                | (models.Q(activo=False) & ~models.Q(pk=models.F("principal"))),
+                name="cliente_vinculado_inactivo_y_distinto",
+            ),
+        ]
+
+    def actualizar_identidad(self):
+        for campo, valor in claves_identidad(self).items():
+            setattr(self, campo, valor)
+
+    def clean(self):
+        super().clean()
+        if self.pk and (rut := normalizar_rut(self.rut)):
+            if self.fichas_vinculadas.exclude(rut_busqueda__in=("", rut)).exists():
+                raise ValidationError(
+                    {"rut": "El RUT difiere del registrado en una ficha vinculada."}
+                )
+
+    def save(self, *args, **kwargs):
+        campos = kwargs.get("update_fields")
+        if campos is None:
+            self.actualizar_identidad()
+        elif claves := {
+            clave for campo in campos for clave in CAMPOS_IDENTIDAD.get(campo, ())
+        }:
+            identidad = claves_identidad(self)
+            for clave in claves:
+                setattr(self, clave, identidad[clave])
+            kwargs["update_fields"] = set(campos) | claves
+        super().save(*args, **kwargs)
+
+    @property
+    def identificador(self):
+        return f"Cliente #{self.pk:04d}"
+
+    @classmethod
+    def ids_del_titular(cls, pk):
+        return (
+            cls.objects.filter(models.Q(pk=pk) | models.Q(principal_id=pk))
+            .order_by()
+            .values("pk")
+        )
+
+    def titularidad_financiera(self, campo="cliente"):
+        """El principal reúne sus operaciones y las de sus fichas vinculadas."""
+        if self.principal_id is not None:
+            return models.Q(**{f"{campo}_id": self.pk})
+        return models.Q(**{f"{campo}_id__in": self.ids_del_titular(self.pk)})
+
     def __str__(self):
         return f"{self.nombre} ({self.rut or 'Sin RUT'})"
-    
+
     @property
     def total_compras(self):
         """Calcula el total de compras del cliente"""
-        from django.db.models import Sum
-        total = Venta.objects.filter(
-            cliente=self,
-            cancelada=False
-        ).aggregate(Sum('total'))['total__sum'] or 0
+        total = (
+            Venta.objects.filter(
+                self.titularidad_financiera(), cancelada=False
+            ).aggregate(Sum("total"))["total__sum"]
+            or 0
+        )
         return total
-    
+
     @property
     def cantidad_ventas(self):
         """Cuenta la cantidad de ventas del cliente"""
-        return Venta.objects.filter(cliente=self, cancelada=False).count()
-    
+        return Venta.objects.filter(
+            self.titularidad_financiera(), cancelada=False
+        ).count()
+
     @property
     def saldo_pendiente(self):
         """Calcula el saldo pendiente de cuentas por cobrar."""
         return (
             CuentaPorCobrar.objects.filter(
-                cliente=self, estado__in=CuentaPorCobrar.ESTADOS_PENDIENTES
+                self.titularidad_financiera(),
+                estado__in=CuentaPorCobrar.ESTADOS_PENDIENTES,
             ).aggregate(saldo=Sum("monto_total") - Sum("monto_pagado"))["saldo"]
             or 0
         )
+
+
+class ConsolidacionCliente(models.Model):
+    """Constancia de una consolidación confirmada."""
+
+    principal = models.ForeignKey(
+        Cliente, on_delete=models.PROTECT, related_name="consolidaciones_recibidas"
+    )
+    duplicado = models.OneToOneField(
+        Cliente, on_delete=models.PROTECT, related_name="consolidacion"
+    )
+    usuario = models.ForeignKey(User, on_delete=models.PROTECT)
+    fecha = models.DateTimeField(auto_now_add=True)
+    motivo = models.CharField(max_length=500)
+    resultado = models.JSONField()
+
+    class Meta:
+        default_permissions = ()
+        permissions = (
+            ("consolidar_clientes", "Puede revisar y consolidar fichas de clientes"),
+        )
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(principal=models.F("duplicado"))
+                & ~models.Q(motivo=""),
+                name="consolidacion_cliente_distinto_y_motivo",
+            ),
+        ]
 
 
 def numero_cuenta_por_cobrar():

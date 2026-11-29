@@ -12,6 +12,7 @@ from .models import (
 )
 from .utils import normalizar_texto, logger, es_administrador
 from .access import ventas_visibles
+from .busqueda_clientes import clientes_encontrados, id_cliente, tipo_coincidencia
 import json
 
 def get_client_ip(request):
@@ -37,7 +38,7 @@ def busqueda_global(request):
         'total': 0
     }
     
-    if query and len(query) >= 2:
+    if len(query) >= 2 or id_cliente(query):
         # Buscar en todos los módulos
         if tipo == 'todos' or tipo == 'productos':
             productos = Producto.objects.filter(
@@ -61,53 +62,57 @@ def busqueda_global(request):
                 }
                 for p in productos
             ]
-        
-        if tipo in ('todos', 'clientes') and request.user.has_perm('inventario.view_cliente'):
-            clientes = Cliente.objects.filter(
-                activo=True
-            ).filter(
-                Q(nombre__icontains=query) |
-                Q(rut__icontains=query) |
-                Q(email__icontains=query) |
-                Q(telefono__icontains=query)
-            )[:10]
-            
-            resultados['clientes'] = [
+
+        if tipo in ("todos", "clientes") and request.user.has_perm(
+            "inventario.view_cliente"
+        ):
+            clientes = clientes_encontrados(
+                Cliente.objects.filter(activo=True), query[:100], email=True
+            ).order_by("prioridad", "nombre_busqueda", "pk")[:10]
+
+            resultados["clientes"] = [
                 {
-                    'id': c.id,
-                    'nombre': c.nombre,
-                    'rut': c.rut or '',
-                    'email': c.email or '',
-                    'telefono': c.telefono or '',
-                    'url': f'/clientes/{c.id}/',
-                    'tipo': 'cliente'
+                    "id": c.id,
+                    "nombre": c.nombre,
+                    "identificador": c.identificador,
+                    "coincidencia": tipo_coincidencia(c.prioridad),
+                    "rut": c.rut or "",
+                    "email": c.email or "",
+                    "telefono": c.telefono or "",
+                    "url": f"/clientes/{c.id}/",
+                    "tipo": "cliente",
                 }
                 for c in clientes
             ]
-        
-        if tipo in ('todos', 'ventas') and request.user.has_perm('inventario.view_venta'):
-            ventas = ventas_visibles(request.user).filter(
-                cancelada=False
-            ).filter(
-                Q(numero_venta__icontains=query) |
-                Q(cliente__nombre__icontains=query) |
-                Q(notas__icontains=query)
-            ).select_related('cliente', 'usuario')[:10]
-            
-            resultados['ventas'] = [
+
+        if tipo in ("todos", "ventas") and request.user.has_perm(
+            "inventario.view_venta"
+        ):
+            ventas = (
+                ventas_visibles(request.user)
+                .filter(cancelada=False)
+                .filter(
+                    Q(numero_venta__icontains=query)
+                    | Q(cliente__nombre__icontains=query)
+                    | Q(notas__icontains=query)
+                )
+                .select_related("cliente", "usuario")[:10]
+            )
+
+            resultados["ventas"] = [
                 {
-                    'id': v.id,
-                    'numero_venta': v.numero_venta,
-                    'cliente': v.cliente.nombre if v.cliente else 'Cliente General',
-                    'total': float(v.total),
-                    'fecha': v.fecha.strftime('%d/%m/%Y %H:%M'),
-                    'url': f'/ventas/{v.id}/',
-                    'tipo': 'venta'
+                    "id": v.id,
+                    "numero_venta": v.numero_venta,
+                    "cliente": v.cliente.nombre if v.cliente else "Cliente General",
+                    "total": float(v.total),
+                    "fecha": v.fecha.strftime("%d/%m/%Y %H:%M"),
+                    "url": f"/ventas/{v.id}/",
+                    "tipo": "venta",
                 }
                 for v in ventas
             ]
-        
-        if tipo in ('todos', 'cotizaciones') and es_administrador(request.user):
+
+        if tipo in ("todos", "cotizaciones") and es_administrador(request.user):
             cotizaciones = Cotizacion.objects.filter(
                 Q(numero_cotizacion__icontains=query) |
                 Q(cliente__nombre__icontains=query) |
@@ -176,7 +181,7 @@ def busqueda_global_api(request):
     query = request.GET.get('q', '').strip()
     tipo = request.GET.get('tipo', 'todos')
     
-    if len(query) < 2:
+    if len(query) < 2 and not id_cliente(query):
         return JsonResponse({'resultados': []})
     
     resultados = []
@@ -202,24 +207,29 @@ def busqueda_global_api(request):
                 })
         
         # Buscar clientes
-        if tipo in ('todos', 'clientes') and request.user.has_perm('inventario.view_cliente'):
-            clientes = Cliente.objects.filter(
-                activo=True
-            ).filter(
-                Q(nombre__icontains=query) |
-                Q(rut__icontains=query)
-            )[:5]
-            
+        if tipo in ("todos", "clientes") and request.user.has_perm(
+            "inventario.view_cliente"
+        ):
+            clientes = clientes_encontrados(
+                Cliente.objects.filter(activo=True), query[:100]
+            ).order_by("prioridad", "nombre_busqueda", "pk")[:5]
+
             for c in clientes:
-                resultados.append({
-                    'id': c.id,
-                    'texto': c.nombre,
-                    'subtitulo': f"RUT: {c.rut or 'N/A'}",
-                    'tipo': 'cliente',
-                    'url': f'/clientes/{c.id}/',
-                    'icono': 'bi-person'
-                })
-        
+                coincidencia = tipo_coincidencia(c.prioridad).capitalize()
+                subtitulo = f"{c.identificador} · {coincidencia}"
+                if c.rut:
+                    subtitulo += f" · RUT {c.rut}"
+                resultados.append(
+                    {
+                        "id": c.id,
+                        "texto": c.nombre,
+                        "subtitulo": subtitulo,
+                        "tipo": "cliente",
+                        "url": f"/clientes/{c.id}/",
+                        "icono": "bi-person",
+                    }
+                )
+
         # Buscar ventas
         if tipo in ('todos', 'ventas') and request.user.has_perm('inventario.view_venta'):
             ventas = ventas_visibles(request.user).filter(

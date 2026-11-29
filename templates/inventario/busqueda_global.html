@@ -149,6 +149,7 @@
                                 <span class="badge tipo-badge bg-success">{{ item.tipo|title }}</span>
                             </h6>
                             <p class="mb-1 text-muted small">
+                                {{ item.identificador }} · {{ item.coincidencia|capfirst }}<br>
                                 {% if item.rut %}<strong>RUT:</strong> {{ item.rut }} | {% endif %}
                                 {% if item.email %}<strong>Email:</strong> {{ item.email }} | {% endif %}
                                 {% if item.telefono %}<strong>Teléfono:</strong> {{ item.telefono }}{% endif %}

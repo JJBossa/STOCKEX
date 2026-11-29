@@ -4,7 +4,7 @@
 {% block content %}
 <section class="caja-vista">
     <header data-controles-accesibilidad class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-        <div><h1 class="h3 text-break">{{ cliente.nombre }}</h1><p class="mb-0">{{ cliente.activo|yesno:"Activo,Inactivo" }} · {% if cliente.rut %}RUT {{ cliente.rut }}{% else %}Sin RUT{% endif %}</p></div>
+        <div><h1 class="h3 text-break">{{ cliente.nombre }}</h1><p class="mb-0">{{ cliente.identificador }} · {% if cliente.principal_id %}Ficha vinculada{% else %}{{ cliente.activo|yesno:"Activo,Inactivo" }}{% endif %} · {% if cliente.rut %}RUT {{ cliente.rut }}{% else %}Sin RUT{% endif %}</p></div>
         <a class="btn btn-outline-secondary" href="{{ volver }}">Volver a Fiados</a>
     </header>
     {% if situacion is None or not limite_valido %}<p class="alert alert-warning">Hay datos financieros por conciliar.</p>{% endif %}

@@ -3,6 +3,8 @@ import {recortar, uuidV4} from "./solicitud-financiera.js";
 const clp = new Intl.NumberFormat("es-CL", {style: "currency", currency: "CLP"});
 const clienteValido = cliente => cliente && Number.isSafeInteger(cliente.id) && cliente.id > 0
     && typeof cliente.nombre === "string" && (cliente.rut === null || typeof cliente.rut === "string");
+const identificador = c => `Cliente #${String(c.id).padStart(4, "0")}`;
+const consultaValida = consulta => consulta.length >= 2 || /^[\p{L}\p{N}]$/u.test(consulta);
 const rechazosAlta = new Map([
     [400, new Set(["campos_invalidos", "cliente_invalido", "json_invalido", "uuid_invalido", "clave_invalida"])],
     [409, new Set(["rut_en_conflicto", "clave_en_conflicto", "clientes_coincidentes", "identidad_no_confirmada"])],
@@ -23,7 +25,10 @@ export function montarFiado(raiz, usuario, altaGuardada) {
     let resultados = [], opcionActiva = -1, confirmar, consultaMostrada, totalActual = 0;
 
     const headers = {"X-Stockex-Account": usuario};
-    const etiqueta = c => `${c.nombre}${c.rut ? " · RUT " + c.rut : ""} · #${c.id}`;
+    const etiqueta = c => `${c.nombre} · ${identificador(c)}${c.rut ? " · RUT " + c.rut : ""}`;
+    const etiquetaResultado = c => etiqueta(c)
+        + (c.telefono_final ? ` · Tel. •••• ${c.telefono_final}` : "")
+        + ({exacta: " · Exacta", parcial: " · Parcial", aproximada: " · Aproximada"}[c.coincidencia] ?? "");
 
     function actualizar(total) {
         totalActual = total ?? 0;
@@ -71,7 +76,7 @@ export function montarFiado(raiz, usuario, altaGuardada) {
         campo.removeAttribute("aria-invalid");
         campo.value = "";
         elemento("cliente-nombre").textContent = cliente ? etiqueta(cliente) : "";
-        aviso.textContent = cliente ? "" : "Ingresa al menos dos caracteres.";
+        aviso.textContent = cliente ? "" : "Escribe para buscar un cliente.";
         saldo = null;
         buscandoSaldo = Boolean(cliente && consultar && panel.dataset.saldo);
         actualizar(totalActual);
@@ -105,6 +110,7 @@ export function montarFiado(raiz, usuario, altaGuardada) {
             try {
                 const url = new URL(panel.dataset.clientes, location.href);
                 url.searchParams.set("q", consulta);
+                url.searchParams.set("clasificar", "1");
                 const respuesta = await fetch(url, {
                     credentials: "same-origin", redirect: "error", headers,
                     signal: AbortSignal.any([peticion.signal, AbortSignal.timeout(12_000)]),
@@ -125,8 +131,8 @@ export function montarFiado(raiz, usuario, altaGuardada) {
         cancelarBusqueda();
         const consulta = recortar(campo.value);
         campo.removeAttribute("aria-invalid");
-        if (consulta.length < 2) {
-            aviso.textContent = "Ingresa al menos dos caracteres.";
+        if (!consultaValida(consulta)) {
+            aviso.textContent = "Escribe para buscar un cliente.";
             return;
         }
         aviso.textContent = "Buscando clientes…";
@@ -139,7 +145,7 @@ export function montarFiado(raiz, usuario, altaGuardada) {
                 opcion.setAttribute("role", "option");
                 opcion.setAttribute("aria-selected", "false");
                 opcion.className = "list-group-item list-group-item-action text-break";
-                opcion.textContent = etiqueta(resultado);
+                opcion.textContent = etiquetaResultado(resultado);
                 opcion.addEventListener("click", () => elegir(resultado));
                 lista.append(opcion);
             });
@@ -186,7 +192,7 @@ export function montarFiado(raiz, usuario, altaGuardada) {
 
     const alta = elemento("cliente-alta");
     if (alta) montarAlta(alta, elemento, headers, elegir, altaGuardada, {
-        etiqueta, cancelarBusqueda, buscarClientes,
+        etiqueta: etiquetaResultado, cancelarBusqueda, buscarClientes,
         consulta: () => recortar(campo.value),
         coincidencias: nombre => consultaMostrada === nombre ? resultados : null,
     });
@@ -234,6 +240,7 @@ function montarAlta(dialogo, elemento, headers, seleccionar, guardado, busqueda)
     const error = elemento("cliente-alta-error");
     const lista = elemento("cliente-alta-coincidencias");
     const nombre = formulario.elements.nombre;
+    const camposBusqueda = new Set([nombre, formulario.elements.rut, formulario.elements.telefono]);
     const operativa = "altaOperativa" in formulario.dataset;
     const etiquetaInicial = botonAlta.textContent;
     let pendiente = guardado.pendiente;
@@ -265,13 +272,13 @@ function montarAlta(dialogo, elemento, headers, seleccionar, guardado, busqueda)
         }
     }
 
-    function sugerir(nombreInicial, conocidas = null) {
+    function sugerir(consulta, conocidas = null) {
         busqueda.cancelarBusqueda();
         mostrarCoincidencias(conocidas ?? []);
-        buscando = !conocidas && nombreInicial.length >= 2 && nombreInicial.length <= 100;
+        buscando = !conocidas && consultaValida(consulta) && consulta.length <= 100;
         actualizar();
         if (!buscando) return;
-        busqueda.buscarClientes(nombreInicial, clientes => {
+        busqueda.buscarClientes(consulta, clientes => {
             mostrarCoincidencias(clientes);
             buscando = false;
             actualizar();
@@ -306,7 +313,7 @@ function montarAlta(dialogo, elemento, headers, seleccionar, guardado, busqueda)
             error.textContent = "";
             actualizar();
         }
-        if (operativa && target === nombre) sugerir(recortar(nombre.value));
+        if (operativa && camposBusqueda.has(target)) sugerir(recortar(target.value) || recortar(nombre.value));
     });
     actualizar();
     botonAlta.disabled = false;
@@ -352,12 +359,14 @@ function montarAlta(dialogo, elemento, headers, seleccionar, guardado, busqueda)
             const datos = await respuesta.json();
             if ([200, 201].includes(respuesta.status) && clienteValido(datos)
                 && typeof datos.activo === "boolean" && datos.repetida === (respuesta.status === 200)) {
-                guardado.guardar(null, datos.activo ? datos : null);
+                const elegido = datos.activo ? datos
+                    : clienteValido(datos.cliente_principal) ? datos.cliente_principal : null;
+                guardado.guardar(null, elegido);
                 pendiente = revisadas = null;
                 formulario.reset();
-                if (datos.activo) {
+                if (elegido) {
                     dialogo.close();
-                    seleccionar(datos);
+                    seleccionar(elegido);
                 } else {
                     error.textContent = "El cliente del alta está inactivo. Busca otro cliente activo.";
                 }

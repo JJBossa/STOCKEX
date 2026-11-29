@@ -1,0 +1,9 @@
+<dl class="row small mb-0">
+    <dt class="col-6">Estado</dt><dd class="col-6">{% if ficha.principal_id %}Vinculada{% elif ficha.activo %}Activa{% else %}Inactiva{% endif %}</dd>
+    <dt class="col-6">Ventas vigentes</dt><dd class="col-6">{{ ficha.resumen_ventas }}</dd>
+    {% if ficha.resumen_anuladas %}<dt class="col-6">Ventas anuladas</dt><dd class="col-6">{{ ficha.resumen_anuladas }}</dd>{% endif %}
+    {% if mostrar_compras %}<dt class="col-6">Total de compras</dt><dd class="col-6 stockex-numero">${{ ficha.resumen_compras|floatformat:"0g" }}</dd>{% endif %}
+    <dt class="col-6">Cuentas por cobrar</dt><dd class="col-6">{{ ficha.resumen_cuentas }}</dd>
+    <dt class="col-6">Abonos</dt><dd class="col-6">{{ ficha.resumen_abonos }}</dd>
+    <dt class="col-6">Saldo pendiente</dt><dd class="col-6 stockex-numero">{% if ficha.resumen_inconsistente %}Por conciliar{% else %}${{ ficha.resumen_saldo|floatformat:"0g" }}{% endif %}</dd>
+</dl>

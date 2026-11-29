@@ -308,6 +308,16 @@ class ClienteAdmin(CambiosSoloAdministrador, admin.ModelAdmin):
             request, obj
         )
 
+    def has_change_permission(self, request, obj=None):
+        return (
+            obj is None or obj.principal_id is None
+        ) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return (
+            obj is None or obj.principal_id is None
+        ) and super().has_delete_permission(request, obj)
+
     @bloquear_cambios_cliente
     def changeform_view(self, request, *args, **kwargs):
         return super().changeform_view(request, *args, **kwargs)

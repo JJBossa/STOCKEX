@@ -1,168 +1,85 @@
 {% extends 'base.html' %}
-
 {% block title %}{{ cliente.nombre }} - STOCKEX{% endblock %}
-
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-    <h2><i class="bi bi-person-badge"></i> {{ cliente.nombre }}</h2>
-    <div class="d-flex gap-2">
-        <a href="{% url 'inicio' %}" class="btn btn-secondary">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
-        </a>
-        {% if es_admin %}
-        <a href="{% url 'editar_cliente' cliente.id %}" class="btn btn-outline-primary">
-            <i class="bi bi-pencil"></i> Editar
-        </a>
+    <div><p class="text-body-secondary mb-1">{{ cliente.identificador }}</p><h1 class="text-break mb-0">{{ cliente.nombre }}</h1></div>
+    <div class="d-flex flex-wrap gap-2">
+        {% if perms.inventario.change_cliente and not cliente.principal_id %}
+        <a href="{% url 'editar_cliente' cliente.pk %}" class="btn btn-outline-primary">Editar ficha</a>
         {% endif %}
-        <a href="{% url 'listar_clientes' %}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left"></i> Volver
-        </a>
+        <a href="{% url 'listar_clientes' %}" class="btn btn-outline-secondary">Volver a clientes</a>
     </div>
 </div>
-
-<div class="row">
-    <div class="col-md-4">
-        <div class="card mb-4">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="bi bi-info-circle"></i> Información</h5>
-            </div>
-            <div class="card-body">
-                <p><strong>RUT:</strong> {{ cliente.rut|default:"No especificado" }}</p>
-                <p><strong>Tipo:</strong> {{ cliente.get_tipo_cliente_display }}</p>
-                <p><strong>Email:</strong> {{ cliente.email|default:"No especificado" }}</p>
-                <p><strong>Teléfono:</strong> {{ cliente.telefono|default:"No especificado" }}</p>
-                {% if cliente.direccion %}
-                <p><strong>Dirección:</strong> {{ cliente.direccion }}</p>
-                {% endif %}
-                {% if cliente.contacto %}
-                <p><strong>Contacto:</strong> {{ cliente.contacto }}</p>
-                {% endif %}
-                <p><strong>Límite Crédito:</strong> ${{ cliente.limite_credito|floatformat:0 }}</p>
-                <p><strong>Estado:</strong> 
-                    {% if cliente.activo %}
-                    <span class="badge bg-success">Activo</span>
-                    {% else %}
-                    <span class="badge bg-secondary">Inactivo</span>
-                    {% endif %}
-                </p>
-            </div>
-        </div>
-        
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="bi bi-graph-up"></i> Estadísticas</h5>
-            </div>
-            <div class="card-body">
-                <p><strong>Total Compras:</strong> ${{ total_ventas|floatformat:0 }}</p>
-                <p><strong>Cantidad Ventas:</strong> {{ cantidad_ventas }}</p>
-                {% if saldo_pendiente > 0 %}
-                <p class="text-danger"><strong>Saldo Pendiente:</strong> ${{ saldo_pendiente|floatformat:0 }}</p>
-                {% else %}
-                <p><strong>Saldo Pendiente:</strong> $0</p>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-    
-    <div class="col-md-8">
-        <ul class="nav nav-tabs mb-3">
-            <li class="nav-item">
-                <a class="nav-link active" data-bs-toggle="tab" href="#ventas">Ventas</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link" data-bs-toggle="tab" href="#cuentas">Cuentas por Cobrar</a>
-            </li>
-        </ul>
-        
-        <div class="tab-content">
-            <div class="tab-pane fade show active" id="ventas">
-                <div class="card">
-                    <div class="card-body">
-                        {% if ventas %}
-                        <div class="table-responsive">
-                            <table class="table table-hover">
-                                <thead>
-                                    <tr>
-                                        <th>Número</th>
-                                        <th>Fecha</th>
-                                        <th>Total</th>
-                                        <th>Método</th>
-                                        <th></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for venta in ventas %}
-                                    <tr>
-                                        <td>{{ venta.numero_venta }}</td>
-                                        <td>{{ venta.fecha|date:"d/m/Y H:i" }}</td>
-                                        <td>${{ venta.total|floatformat:0 }}</td>
-                                        <td>{{ venta.get_metodo_pago_display }}</td>
-                                        <td>
-                                            <a href="{% url 'detalle_venta' venta.id %}" class="btn btn-sm btn-outline-primary">
-                                                <i class="bi bi-eye"></i>
-                                            </a>
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                        {% else %}
-                        <p class="text-muted">No hay ventas registradas.</p>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-            
-            <div class="tab-pane fade" id="cuentas">
-                <div class="card">
-                    <div class="card-body">
-                        {% if cuentas_por_cobrar %}
-                        <div class="table-responsive">
-                            <table class="table table-hover">
-                                <thead>
-                                    <tr>
-                                        <th>Documento</th>
-                                        <th>Monto</th>
-                                        <th>Pagado</th>
-                                        <th>Saldo</th>
-                                        <th>Vencimiento</th>
-                                        <th>Estado</th>
-                                        <th></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for cuenta in cuentas_por_cobrar %}
-                                    <tr>
-                                        <td>{{ cuenta.numero_documento }}</td>
-                                        <td>${{ cuenta.monto_total|floatformat:0 }}</td>
-                                        <td>${{ cuenta.monto_pagado|floatformat:0 }}</td>
-                                        <td>${{ cuenta.saldo_pendiente|floatformat:0 }}</td>
-                                        <td>{{ cuenta.fecha_vencimiento|date:"d/m/Y" }}</td>
-                                        <td>
-                                            {% if cuenta.esta_vencida %}
-                                            <span class="badge bg-danger">Vencida</span>
-                                            {% else %}
-                                            <span class="badge bg-{{ cuenta.estado|yesno:'success,warning,success,secondary' }}">{{ cuenta.get_estado_display }}</span>
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            <a href="{% url 'detalle_cuenta_cobrar' cuenta.id %}" class="btn btn-sm btn-outline-primary">
-                                                <i class="bi bi-eye"></i>
-                                            </a>
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                        {% else %}
-                        <p class="text-muted">No hay cuentas por cobrar.</p>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-        </div>
+{% if cliente.principal_id %}
+<div class="alert alert-info">
+    Ficha de solo lectura vinculada a <a href="{% url 'detalle_cliente' cliente.principal_id %}" class="alert-link">{{ cliente.principal.nombre }} · {{ cliente.principal.identificador }}</a>.
+    {% if perms.inventario.consolidar_clientes %}{{ cliente.consolidacion.fecha|date:"d/m/Y H:i" }} · {{ cliente.consolidacion.usuario.get_username }}{% if cliente.consolidacion.motivo %} · {{ cliente.consolidacion.motivo }}{% endif %}{% endif %}
+</div>
+{% endif %}
+<div class="row g-3">
+    <aside class="col-lg-4">
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h5">Datos registrados</h2>
+            <dl class="text-break mb-0">
+                <dt>RUT</dt><dd>{{ cliente.rut|default:"—" }}</dd>
+                <dt>Teléfono</dt><dd>{{ cliente.telefono|default:"—" }}</dd>
+                <dt>Correo</dt><dd>{{ cliente.email|default:"—" }}</dd>
+                <dt>Dirección</dt><dd>{{ cliente.direccion|default:"—" }}</dd>
+                <dt>Observaciones</dt><dd>{{ cliente.notas|default:"—"|linebreaksbr }}</dd>
+                <dt>Tipo de cliente</dt><dd>{{ cliente.get_tipo_cliente_display }}</dd>
+                {% if cliente.contacto %}<dt>Contacto</dt><dd>{{ cliente.contacto }}</dd>{% endif %}
+                {% if cliente.fecha_registro %}<dt>Registro</dt><dd>{{ cliente.fecha_registro|date:"d/m/Y H:i" }}</dd>{% endif %}
+                <dt>Límite de crédito</dt><dd>{% if cliente.limite_credito %}${{ cliente.limite_credito|floatformat:"0g" }}{% else %}Ilimitado{% endif %}</dd>
+            </dl>
+            {% include 'inventario/clientes/resumen.html' with ficha=cliente mostrar_compras=True %}
+        </div></div>
+        {% if vinculadas %}
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h5">Fichas vinculadas</h2>
+            <ul class="mb-0">{% for ficha in vinculadas %}<li><a href="{% url 'detalle_cliente' ficha.pk %}">{{ ficha.nombre }} · {{ ficha.identificador }}</a></li>{% endfor %}</ul>
+            {% if mas_vinculadas %}<a href="{{ mas_vinculadas }}">Más fichas vinculadas</a>{% endif %}
+        </div></div>
+        {% endif %}
+    </aside>
+    <div class="col-lg-8">
+        <section class="card mb-3" id="ventas"><div class="card-body">
+            <h2 class="h5">Ventas</h2>
+            {% if ventas %}
+            <div class="table-responsive"><table class="table table-sm align-middle">
+                <thead><tr><th scope="col">Venta</th><th scope="col">Fecha</th><th scope="col">Total</th><th scope="col">Pago</th><th scope="col">Estado</th><th scope="col">Ficha de origen</th></tr></thead>
+                <tbody>{% for venta in ventas %}<tr>
+                    <td class="text-break"><a href="{% url 'detalle_venta' venta.pk %}">{{ venta.numero_venta }}</a></td><td>{{ venta.fecha|date:"d/m/Y H:i" }}</td><td class="stockex-numero">${{ venta.total|floatformat:"0g" }}</td><td>{{ venta.get_metodo_pago_display }}</td><td>{{ venta.cancelada|yesno:"Anulada,Vigente" }}</td><td>{{ venta.cliente.identificador }}</td>
+                </tr>{% endfor %}</tbody>
+            </table></div>
+            {% else %}<p class="text-body-secondary mb-0">No hay ventas disponibles.</p>{% endif %}
+            {% if mas_ventas %}<a href="{{ mas_ventas }}#ventas">Más ventas</a>{% endif %}
+        </div></section>
+        {% if mostrar_historial %}
+        <section class="card mb-3" id="cuentas"><div class="card-body">
+            <h2 class="h5">Cuentas por cobrar</h2>
+            {% if cuentas_por_cobrar %}
+            <div class="table-responsive"><table class="table table-sm align-middle">
+                <thead><tr><th scope="col">Documento</th><th scope="col">Monto</th><th scope="col">Abonado</th><th scope="col">Saldo</th><th scope="col">Estado</th><th scope="col">Ficha de origen</th></tr></thead>
+                <tbody>{% for cuenta in cuentas_por_cobrar %}<tr>
+                    <td class="text-break"><a href="{% url 'fiados_cuenta_html' cuenta.pk %}">{{ cuenta.numero_documento }}</a></td><td class="stockex-numero">${{ cuenta.monto_total|floatformat:"0g" }}</td><td class="stockex-numero">${{ cuenta.monto_pagado|floatformat:"0g" }}</td><td class="stockex-numero">{% if cuenta.inconsistente %}Por conciliar{% else %}${{ cuenta.saldo_pendiente|floatformat:"0g" }}{% endif %}</td><td>{{ cuenta.get_estado_display }}</td><td>{{ cuenta.cliente.identificador }}</td>
+                </tr>{% endfor %}</tbody>
+            </table></div>
+            {% else %}<p class="text-body-secondary mb-0">No hay cuentas registradas.</p>{% endif %}
+            {% if mas_cuentas %}<a href="{{ mas_cuentas }}#cuentas">Más cuentas</a>{% endif %}
+        </div></section>
+        <section class="card" id="abonos"><div class="card-body">
+            <h2 class="h5">Abonos</h2>
+            {% if abonos %}
+            <div class="table-responsive"><table class="table table-sm align-middle">
+                <thead><tr><th scope="col">Fecha</th><th scope="col">Cuenta</th><th scope="col">Monto</th><th scope="col">Pago</th><th scope="col">Registrado por</th></tr></thead>
+                <tbody>{% for abono in abonos %}<tr>
+                    <td>{{ abono.fecha_pago|date:"d/m/Y" }}</td><td class="text-break"><a href="{% url 'fiados_cuenta_html' abono.cuenta_por_cobrar_id %}">{{ abono.cuenta_por_cobrar.numero_documento }}</a></td><td class="stockex-numero">${{ abono.monto|floatformat:"0g" }}</td><td>{{ abono.get_metodo_pago_display }}</td><td>{{ abono.usuario.get_username|default:"—" }}</td>
+                </tr>{% endfor %}</tbody>
+            </table></div>
+            {% else %}<p class="text-body-secondary mb-0">No hay abonos registrados.</p>{% endif %}
+            {% if mas_abonos %}<a href="{{ mas_abonos }}#abonos">Más abonos</a>{% endif %}
+        </div></section>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

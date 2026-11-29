@@ -317,7 +317,7 @@ def test_migracion_aditiva_repetible_y_permiso_antes_de_post_migrate():
     anterior = [("inventario", "0025_preferencias_operativas")]
     actual = [("inventario", "0026_autonomia_vendedor")]
     try:
-        MigrationExecutor(connection).migrate(anterior)
+        esquema_anterior = MigrationExecutor(connection).migrate(anterior)
         vendedor, _ = Group.objects.get_or_create(name="Vendedor")
         administrador, _ = Group.objects.get_or_create(name="Administrador")
         otro = Permission.objects.get(codename="view_user")
@@ -325,9 +325,9 @@ def test_migracion_aditiva_repetible_y_permiso_antes_de_post_migrate():
         administrador.permissions.add(otro)
         usuario = User.objects.create_user("migracion-sintetica")
         vendedor.user_set.add(usuario)
-        existente = Cliente.objects.create(
-            nombre="Ficha previa sintética", limite_credito=300
-        )
+        existente = esquema_anterior.apps.get_model(
+            "inventario", "Cliente"
+        ).objects.create(nombre="Ficha previa sintética", limite_credito=300)
         Permission.objects.filter(codename="crear_cliente_pos").delete()
         vendedor.permissions.remove(*Permission.objects.filter(codename="abrir_caja"))
         assert not vendedor.permissions.filter(codename="abrir_caja").exists()
@@ -350,4 +350,5 @@ def test_migracion_aditiva_repetible_y_permiso_antes_de_post_migrate():
         MigrationExecutor(connection).migrate(anterior)
         assert set(vendedor.permissions.values_list("codename", flat=True)) == permisos
     finally:
-        MigrationExecutor(connection).migrate(actual)
+        ejecutor = MigrationExecutor(connection)
+        ejecutor.migrate(ejecutor.loader.graph.leaf_nodes())
