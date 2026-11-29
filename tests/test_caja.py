@@ -34,7 +34,22 @@ def cajero(admin_user, client):
     return client
 
 
+def con_sesion(usuario, datos):
+    if not isinstance(datos, dict) or "sesion_caja_id" in datos:
+        return datos
+    identificador = getattr(usuario, "pk", usuario)
+    sesion = (
+        SesionCaja.objects.filter(propietario_id=identificador)
+        .order_by("-pk")
+        .values_list("pk", flat=True)
+        .first()
+    )
+    return {**datos, "sesion_caja_id": sesion or 1}
+
+
 def post(client, ruta, datos, *args, clave=None, **headers):
+    if ruta in {"registrar_venta_pos", "fiados_abonar"}:
+        datos = con_sesion(client.session.get("_auth_user_id"), datos)
     return client.post(
         reverse(ruta, args=args),
         datos,
@@ -53,7 +68,10 @@ def rapida(usuario, **campos):
     return registro_ventas.registrar_venta(
         usuario,
         str(uuid4()),
-        {"modalidad": "rapida", "metodo_pago": "efectivo", "monto": 900, **campos},
+        con_sesion(
+            usuario,
+            {"modalidad": "rapida", "metodo_pago": "efectivo", "monto": 900, **campos},
+        ),
     ).venta
 
 
@@ -96,6 +114,13 @@ def test_apertura_idempotente_y_restriccion_persistente(cajero, admin_user):
     )
     segunda = post(cajero, "caja_abrir", datos)
     assert segunda.status_code == 409 and segunda.json()["error"] == "caja_abierta"
+    with pytest.raises(IntegrityError), transaction.atomic():
+        SesionCaja.objects.create(
+            abierta_por=admin_user,
+            propietario=admin_user,
+            efectivo_inicial=1,
+            clave_apertura=uuid4(),
+        )
     with pytest.raises(IntegrityError), transaction.atomic():
         SesionCaja.objects.create(
             abierta_por=admin_user, efectivo_inicial=1, clave_apertura=uuid4()
@@ -164,18 +189,16 @@ def test_asociacion_de_dos_vendedores_totales_e_inventario(
     )
     historica = Venta.objects.create(total=6000, cancelada=True)
     call_command("crear_grupos_permisos", stdout=StringIO())
-    vendedores = [
-        django_user_model.objects.create_user(nombre) for nombre in ("a", "b")
-    ]
-    for vendedor in vendedores:
+    a, b = [django_user_model.objects.create_user(nombre) for nombre in ("a", "b")]
+    for vendedor in (a, b):
         vendedor.groups.add(Group.objects.get(name="Vendedor"))
-
-    sesion = abrir(admin_user, inicial=500)
-    efectivo = rapida(vendedores[0], monto_recibido=1000)
+    sa, sb = abrir(a, inicial=500), abrir(b)
+    efectivo = rapida(a, monto_recibido=1000)
     detallada = registro_ventas.registrar_venta(
-        vendedores[1],
+        b,
         str(uuid4()),
         {
+            "sesion_caja_id": sb.pk,
             "modalidad": "detallada",
             "metodo_pago": "tarjeta",
             "items": [
@@ -183,88 +206,68 @@ def test_asociacion_de_dos_vendedores_totales_e_inventario(
             ],
         },
     ).venta
-    transferencia = rapida(vendedores[0], monto=800, metodo_pago="transferencia")
-    anulada = rapida(vendedores[1], monto=700)
+    transferencia = rapida(a, monto=800, metodo_pago="transferencia")
+    anulada = rapida(b, monto=700)
     anulacion_ventas.anular_venta(admin_user, anulada.pk, "Venta duplicada")
-    movimiento(admin_user, sesion, importe=250)
-    movimiento(admin_user, sesion, tipo="retiro", importe=200)
+    movimiento(a, sa, importe=250)
+    movimiento(a, sa, tipo="retiro", importe=200)
 
     assert (efectivo.total, efectivo.monto_recibido, efectivo.cambio) == (
         900,
         1000,
         100,
     )
-    assert set(sesion.ventas.values_list("pk", "usuario_id")) == {
-        (efectivo.pk, vendedores[0].pk),
-        (detallada.pk, vendedores[1].pk),
-        (transferencia.pk, vendedores[0].pk),
-        (anulada.pk, vendedores[1].pk),
+    assert set(sa.ventas.values_list("pk", "usuario_id")) == {
+        (efectivo.pk, a.pk),
+        (transferencia.pk, a.pk),
+    }
+    assert set(sb.ventas.values_list("pk", "usuario_id")) == {
+        (detallada.pk, b.pk),
+        (anulada.pk, b.pk),
     }
     assert set(
         Venta.objects.filter(sesion_caja__isnull=True).values_list("pk", flat=True)
-    ) == {previa.pk, historica.pk}
+    ) == {
+        previa.pk,
+        historica.pk,
+    }
     previa.refresh_from_db()
     assert previa.sesion_caja_id is None
-    invalida = Client()
-    invalida.force_login(vendedores[0])
-    respuesta_venta = post(
-        invalida,
+    assert cajero.get(reverse("caja_activa")).json()["sesion"] is None
+    cajero.force_login(a)
+    ajena = post(
+        cajero,
         "registrar_venta_pos",
         {
             "modalidad": "rapida",
             "metodo_pago": "efectivo",
             "monto": 5,
-            "sesion_caja_id": sesion.pk,
+            "sesion_caja_id": sb.pk,
         },
     )
-    assert respuesta_venta.status_code == 400
-    assert (
-        anulada.sesion_caja_id
-        == efectivo.sesion_caja_id
-        == detallada.sesion_caja_id
-        == sesion.pk
-    )
-    assert sesion.ventas.count() == 4
-    assert (
-        invalida.get(reverse("detalle_venta", args=[detallada.pk])).status_code == 404
-    )
+    assert ajena.status_code == 409 and ajena.json()["error"] == "sesion_cambiada"
+    assert cajero.get(reverse("detalle_venta", args=[detallada.pk])).status_code == 404
     resumen = cajero.get(reverse("caja_activa")).json()["resumen"]
-    assert resumen == {
-        "efectivo_inicial": 500,
-        "cantidad_vigente": 3,
-        "total_vigente": 11700,
-        "por_metodo": {
-            "efectivo": {"cantidad": 1, "importe": 900},
-            "tarjeta": {"cantidad": 1, "importe": 10000},
-            "transferencia": {"cantidad": 1, "importe": 800},
-            "credito": {"cantidad": 0, "importe": 0},
-            "mixto": {"cantidad": 0, "importe": 0},
-        },
-        "cantidad_anulada": 1,
-        "monto_anulado": 700,
-        "fiados": {"cantidad": 0, "importe": 0},
-        "ventas_directas": {"cantidad": 3, "importe": 11700},
-        "abonos": {
-            "cantidad": 0,
-            "importe": 0,
-            "por_metodo": {
-                metodo: {"cantidad": 0, "importe": 0}
-                for metodo in ("efectivo", "tarjeta", "transferencia")
-            },
-        },
-        "recibido_por_metodo": {
-            "efectivo": {"ventas_directas": 900, "abonos": 0, "total": 900},
-            "tarjeta": {"ventas_directas": 10000, "abonos": 0, "total": 10000},
-            "transferencia": {"ventas_directas": 800, "abonos": 0, "total": 800},
-        },
-        "ingresos": 250,
-        "retiros": 200,
-        "cantidad_ingresos": 1,
-        "cantidad_retiros": 1,
-        "efectivo_esperado": 1450,
-    }
-    producto.refresh_from_db()
-    assert producto.stock == 50
+    assert (
+        resumen["cantidad_vigente"],
+        resumen["total_vigente"],
+        resumen["efectivo_esperado"],
+    ) == (2, 1700, 1450)
+    assert (resumen["ingresos"], resumen["retiros"], resumen["cantidad_anulada"]) == (
+        250,
+        200,
+        0,
+    )
+    assert resumen["por_metodo"]["efectivo"] == {"cantidad": 1, "importe": 900}
+    assert resumen["por_metodo"]["transferencia"] == {"cantidad": 1, "importe": 800}
+    otro = caja.consultar_caja(b)[1]
+    assert (
+        otro["cantidad_vigente"],
+        otro["total_vigente"],
+        otro["efectivo_esperado"],
+    ) == (1, 10000, 0)
+    assert (otro["cantidad_anulada"], otro["monto_anulado"]) == (1, 700)
+    assert otro["por_metodo"]["tarjeta"] == {"cantidad": 1, "importe": 10000}
     assert not MovimientoStock.objects.exists()
 
 
@@ -394,7 +397,12 @@ def test_cierre_historico_venta_idempotente_y_anulacion_bloqueada(
 ):
     sesion = abrir(admin_user)
     clave = str(uuid4())
-    datos = {"modalidad": "rapida", "metodo_pago": "efectivo", "monto": 90}
+    datos = {
+        "modalidad": "rapida",
+        "metodo_pago": "efectivo",
+        "monto": 90,
+        "sesion_caja_id": sesion.pk,
+    }
     venta = registro_ventas.registrar_venta(admin_user, clave, datos).venta
     anulada = rapida(admin_user)
     anulacion = anulacion_ventas.anular_venta(
@@ -684,6 +692,9 @@ def test_migracion_0021_avance_reversion_y_reaplicacion(admin_user):
         caja.cerrar_caja(
             admin_user, sesion.pk, str(uuid4()), datos_cierre(sesion, 1000)
         )
+        SesionCaja.objects.filter(pk=sesion.pk).update(
+            propietario=None
+        )  # Caja histórica de la prueba.
         MigrationExecutor(connection).migrate(anterior)
         assert Venta0020.objects.values().get(pk=historica.pk) == venta_guardada
         assert Venta0020.objects.get(pk=nueva.pk).total == 900

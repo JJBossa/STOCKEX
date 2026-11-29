@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 
-from .bloqueo_caja import bloquear_caja, invalidar_resumen, sesion_activa
-from .caja import texto
+from .bloqueo_caja import bloquear_caja, invalidar_resumen
+from .caja import exigir_sesion_esperada, texto
 from .fiados import REGISTRAR_FIADO, crear_deuda, fecha_opcional, validar_cliente_fiado
 from .models import ItemVenta, Producto, RegistroVenta, Venta
 from .peticion_financiera import uuid_v4
@@ -95,7 +95,8 @@ def normalizar_venta(datos):
     fiada = metodo_pago == "credito"
     adicionales = {"cliente_id", "fecha_vencimiento", "notas"} if fiada else set()
     if datos.keys() - (
-        {"modalidad", "metodo_pago", "monto_recibido", campo} | adicionales
+        {"modalidad", "metodo_pago", "monto_recibido", "sesion_caja_id", campo}
+        | adicionales
     ):
         raise ErrorRegistroVenta(
             "campos_invalidos", "La solicitud contiene campos no admitidos."
@@ -125,6 +126,10 @@ def normalizar_venta(datos):
         "monto_recibido": recibido,
         campo: detalle,
     }
+    if "sesion_caja_id" in datos:
+        normalizados["sesion_caja_id"] = entero_positivo(
+            datos["sesion_caja_id"], "sesion_caja_id", MAX_ID_PRODUCTO
+        )
     if fiada:
         normalizados.update(
             cliente_id=entero_positivo(
@@ -234,13 +239,7 @@ def registrar_venta(usuario, clave, datos):
                 usuario=usuario, clave=clave, huella=huella
             )
             reserva_creada = True
-            sesion_id = sesion_activa().values_list("pk", flat=True).first()
-            if sesion_id is None:
-                raise ErrorRegistroVenta(
-                    "caja_no_abierta",
-                    "Abre la caja antes de registrar una venta nueva.",
-                    estado=409,
-                )
+            sesion_id = exigir_sesion_esperada(usuario, datos.get("sesion_caja_id"))
             items = (
                 preparar_items(datos["items"])
                 if modalidad == Venta.Modalidad.DETALLADA

@@ -18,7 +18,7 @@ from django.db.models import (
 from django.db.models.functions import Cast, Coalesce
 from django.utils import timezone
 
-from .bloqueo_caja import invalidar_resumen, sesion_activa
+from .bloqueo_caja import invalidar_resumen
 from .caja import (
     MAX_ID,
     MAX_IMPORTE,
@@ -27,6 +27,7 @@ from .caja import (
     comprobar_permiso,
     conflicto_clave,
     entero,
+    exigir_sesion_esperada,
     identificador,
     texto,
     transaccion_caja,
@@ -191,7 +192,14 @@ def registrar_abono(usuario, cuenta_id, clave, datos):
     comprobar_permiso(usuario, REGISTRAR_ABONO)
     entero(cuenta_id, "cuenta_id", 1, MAX_ID)
     clave = identificador(clave, "Idempotency-Key")
-    validar_campos(datos, "importe", "metodo_pago", "referencia", "observaciones")
+    validar_campos(
+        datos, "importe", "metodo_pago", "referencia", "observaciones", "sesion_caja_id"
+    )
+    esperada = (
+        entero(datos["sesion_caja_id"], "sesion_caja_id", 1, MAX_ID)
+        if "sesion_caja_id" in datos
+        else None
+    )
     importe = entero(datos.get("importe"), "importe", 1, MAX_IMPORTE)
     metodo = datos.get("metodo_pago")
     if metodo not in PagoCliente.METODOS_ABONO:
@@ -201,7 +209,11 @@ def registrar_abono(usuario, cuenta_id, clave, datos):
     referencia = texto(datos.get("referencia", ""), "referencia", 0, 200)
     notas = texto(datos.get("observaciones", ""), "observaciones", 0, 500)
     with transaccion_caja():
-        anterior = PagoCliente.objects.filter(usuario=usuario, clave=clave).first()
+        anterior = (
+            PagoCliente.objects.filter(usuario=usuario, clave=clave)
+            .select_related("sesion_caja")
+            .first()
+        )
         if anterior is not None:
             if (
                 anterior.cuenta_por_cobrar_id,
@@ -209,10 +221,16 @@ def registrar_abono(usuario, cuenta_id, clave, datos):
                 anterior.metodo_pago,
                 anterior.referencia,
                 anterior.notas,
-            ) != (cuenta_id, importe, metodo, referencia, notas):
+                (
+                    anterior.sesion_caja_id
+                    if anterior.sesion_caja.propietario_id
+                    else None
+                ),
+            ) != (cuenta_id, importe, metodo, referencia, notas, esperada):
                 raise conflicto_clave()
             return ResultadoCaja(anterior, repetida=True)
 
+        sesion_id = exigir_sesion_esperada(usuario, esperada)
         cuenta = obtener_cuenta(cuenta_id)
         if cuenta.inconsistente:
             raise error_conciliacion()
@@ -224,14 +242,6 @@ def registrar_abono(usuario, cuenta_id, clave, datos):
             raise ErrorCaja(
                 "abono_supera_saldo",
                 "El importe supera el saldo pendiente.",
-                estado=409,
-            )
-
-        sesion_id = sesion_activa().values_list("pk", flat=True).first()
-        if sesion_id is None:
-            raise ErrorCaja(
-                "caja_no_abierta",
-                "Abre la caja antes de registrar un abono.",
                 estado=409,
             )
 

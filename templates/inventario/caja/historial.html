@@ -24,7 +24,7 @@
     <div class="table-responsive" tabindex="0" role="region" aria-label="Cierres registrados">
         <table class="table table-sm align-middle">
             <thead><tr>
-                <th scope="col">Sesión</th><th scope="col">Apertura</th><th scope="col">Cierre</th>
+                <th scope="col">Sesión</th><th scope="col">Propietario</th><th scope="col">Apertura</th><th scope="col">Cierre</th>
                 <th scope="col" class="text-end">Total vendido</th><th scope="col" class="text-end">Ventas</th>
                 <th scope="col" class="text-end">Efectivo esperado</th><th scope="col" class="text-end">Efectivo contado</th>
                 <th scope="col" class="text-end">Diferencia</th><th scope="col">Clasificación</th>
@@ -34,6 +34,7 @@
                 {% for sesion in cierres %}
                 <tr>
                     <th scope="row"><a href="{% url 'caja_historial_detalle' sesion.pk %}">#{{ sesion.pk }}<span class="visually-hidden"> · ver cierre</span></a></th>
+                    <td>{% if sesion.propietario_id %}{{ sesion.propietario.get_username }}{% else %}Compartida histórica{% endif %}</td>
                     <td><time class="text-nowrap" datetime="{{ sesion.abierta_en|date:'c' }}">{{ sesion.abierta_en|date:"d/m/Y H:i" }}</time><br>{{ sesion.abierta_por.get_username }}</td>
                     <td><time class="text-nowrap" datetime="{{ sesion.cerrada_en|date:'c' }}">{{ sesion.cerrada_en|date:"d/m/Y H:i" }}</time><br>{{ sesion.cerrada_por.get_username }}</td>
                     <td class="text-end">{{ sesion.resumen_cierre.total_vigente|clp }}</td>
@@ -43,7 +44,7 @@
                     <td class="text-end">{{ sesion.resumen_cierre.diferencia|clp }}</td>
                     <td>{% with clasificacion=sesion.resumen_cierre.clasificacion %}{% if clasificacion == "cuadrada" %}Caja cuadrada{% else %}{{ clasificacion|capfirst }}{% endif %}{% endwith %}</td>
                 </tr>
-                {% empty %}<tr><td colspan="9">No hay cierres para esta consulta.</td></tr>
+                {% empty %}<tr><td colspan="10">No hay cierres para esta consulta.</td></tr>
                 {% endfor %}
                 {% endtimezone %}
             </tbody>

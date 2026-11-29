@@ -1774,6 +1774,9 @@ class BloqueoCaja(models.Model):
 
 
 class SesionCaja(models.Model):
+    propietario = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, related_name="cajas_propias"
+    )
     abierta_en = models.DateTimeField(auto_now_add=True)
     abierta_por = models.ForeignKey(
         User, on_delete=models.PROTECT, related_name="cajas_abiertas"
@@ -1800,12 +1803,18 @@ class SesionCaja(models.Model):
             ("registrar_movimiento_caja", "Puede registrar ingresos y retiros de caja"),
             ("cerrar_caja", "Puede cerrar caja"),
             ("consultar_cierres_caja", "Puede consultar cierres históricos de caja"),
+            ("supervisar_cajas", "Puede consultar cajas de otros usuarios"),
         )
         constraints = (
             models.UniqueConstraint(
-                models.Value(1),
+                fields=["propietario"],
                 condition=models.Q(cerrada_en__isnull=True),
-                name="caja_una_sesion_abierta",
+                name="caja_abierta_por_propietario",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(cerrada_en__isnull=False)
+                | models.Q(propietario__isnull=False),
+                name="caja_abierta_requiere_propietario",
             ),
             models.UniqueConstraint(
                 fields=["abierta_por", "clave_apertura"],

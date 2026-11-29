@@ -99,7 +99,7 @@ def metricas_resumen(resumen):
 def gestion(request):
     consulta = request.user.has_perm(caja.CONSULTAR_CAJA)
     sesion, resumen = caja.consultar_caja(request.user) if consulta else (None, None)
-    abierta = sesion is not None if consulta else sesion_activa().exists()
+    abierta = sesion is not None if consulta else sesion_activa(request.user).exists()
     estado = {"abierta": abierta, "cuenta": str(request.user.pk)}
     if sesion is not None:
         estado.update(
@@ -193,7 +193,32 @@ def detalle(request, sesion_id):
     return render(request, "inventario/caja/detalle.html", contexto)
 
 
-@consulta_html(caja.CONSULTAR_CAJA, caja.CONSULTAR_CIERRES)
+@consulta_html(caja.SUPERVISAR_CAJAS)
+def supervision(request):
+    sesiones, siguiente = caja.supervisar_abiertas(request.user, cursor_pagina(request))
+    return render(
+        request,
+        "inventario/caja/supervision.html",
+        {"sesiones": sesiones, "siguiente": enlace_siguiente(request, siguiente)},
+    )
+
+
+@consulta_html(caja.SUPERVISAR_CAJAS)
+def supervision_detalle(request, sesion_id):
+    sesion, resumen = caja.supervisar_sesion(request.user, sesion_id)
+    return render(
+        request,
+        "inventario/caja/supervision_detalle.html",
+        {
+            "sesion": sesion,
+            "resumen": resumen,
+            "pagos": pagos_resumen(resumen),
+            "recibido": recibido_resumen(resumen),
+        },
+    )
+
+
+@consulta_html(caja.CONSULTAR_CAJA, caja.CONSULTAR_CIERRES, caja.SUPERVISAR_CAJAS)
 def movimientos(request, sesion_id):
     sesion, registros, siguiente = caja.listar_movimientos(
         request.user, sesion_id, cursor_pagina(request)

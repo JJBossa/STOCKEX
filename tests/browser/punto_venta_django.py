@@ -35,11 +35,14 @@ def preparar_datos(*, con_caja=True):
             usuario.user_permissions.add(Permission.objects.get(codename="view_venta"))
 
     if con_caja:
-        abrir_caja(
-            User.objects.get(username="pos-administrador"),
-            str(uuid4()),
-            {"efectivo_inicial": 0},
-        )
+        for usuario in User.objects.filter(
+            username__in=[
+                "pos-administrador",
+                "pos-vendedor-a",
+                "pos-vendedor-b",
+            ]
+        ):
+            abrir_caja(usuario, str(uuid4()), {"efectivo_inicial": 0})
 
     bebidas = Categoria.objects.create(nombre="Bebidas frías")
     Producto.objects.bulk_create(

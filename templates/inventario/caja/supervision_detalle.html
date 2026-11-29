@@ -1,0 +1,21 @@
+{% extends "inventario/caja/base.html" %}
+{% load tz %}
+{% block title %}Supervisión de caja - STOCKEX{% endblock %}
+{% block content %}
+<section class="caja-vista">
+    <header class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+        <h1>Caja #{{ sesion.pk }}</h1>
+        <a class="btn btn-outline-secondary" href="{% url 'caja_supervision' %}">Supervisión de cajas</a>
+    </header>
+    {% timezone "America/Santiago" %}
+    <p><strong>{% if sesion.propietario_id %}{{ sesion.propietario.get_username }}{% else %}Caja compartida histórica{% endif %}</strong>
+        · {% if sesion.cerrada_en %}Caja cerrada{% else %}Caja abierta{% endif %}
+        · <time datetime="{{ sesion.abierta_en|date:'c' }}">{{ sesion.abierta_en|date:"d/m/Y H:i" }}</time>
+    </p>
+    {% endtimezone %}
+    {% include "inventario/caja/resumen.html" %}
+    {% if not sesion.cerrada_en or perms.inventario.consultar_cierres_caja %}
+    <a class="btn btn-outline-secondary" href="{% url 'caja_listado_movimientos' sesion.pk %}">Ver movimientos</a>
+    {% endif %}
+</section>
+{% endblock %}

@@ -8,11 +8,12 @@ const montoValido = monto => Number.isSafeInteger(monto) && monto > 0 && monto <
 const rechazosDefinitivos = new Map([
     [400, new Set(["json_invalido", "campos_invalidos", "entero_invalido", "texto_invalido", "metodo_pago_invalido", "uuid_invalido"])],
     [404, new Set(["cuenta_no_encontrada"])],
-    [409, new Set(["cuenta_no_pagable", "cuenta_inconsistente", "abono_supera_saldo", "caja_no_abierta"])],
+    [409, new Set(["cuenta_no_pagable", "cuenta_inconsistente", "abono_supera_saldo", "caja_no_abierta", "sesion_requerida", "sesion_cambiada"])],
 ]);
 
 function cuerpoValido(datos) {
     return datos && montoValido(datos.importe) && metodos.has(datos.metodo_pago)
+        && (!("sesion_caja_id" in datos) || idValido(datos.sesion_caja_id))
         && typeof datos.referencia === "string" && typeof datos.observaciones === "string";
 }
 
@@ -22,6 +23,7 @@ function reciboValido(respuesta, status, intento) {
         && String(respuesta.cuenta_id) === intento.cuenta
         && respuesta.importe === datos.importe && respuesta.metodo_pago === datos.metodo_pago
         && String(respuesta.usuario_id) === intento.usuario && idValido(respuesta.sesion_caja_id)
+        && (datos.sesion_caja_id === undefined || respuesta.sesion_caja_id === datos.sesion_caja_id)
         && typeof respuesta.fecha_registro === "string" && Number.isFinite(Date.parse(respuesta.fecha_registro))
         && /^\d{4}-\d{2}-\d{2}$/.test(respuesta.fecha_pago)
         && respuesta.referencia === datos.referencia && respuesta.observaciones === datos.observaciones
@@ -55,9 +57,9 @@ function montarAbonos(raiz) {
     }
 
     function mostrarEstado() {
-        const {caja, pagable} = buscador().dataset;
+        const {sesionCaja, pagable} = buscador().dataset;
         campos.disabled = enviando || Boolean(pendiente) || desconocido || desactualizado
-            || caja !== "true" || pagable !== "true";
+            || !idValido(Number(sesionCaja)) || pagable !== "true";
         const coincide = pendiente?.cuenta === cuenta;
         porId("reintentar").hidden = !coincide || Boolean(pendiente?.conflicto);
         porId("reintentar").disabled = enviando;
@@ -213,13 +215,14 @@ function montarAbonos(raiz) {
             return;
         }
         const metodo = formulario.elements.metodo_pago.value;
+        const sesionId = Number(buscador().dataset.sesionCaja);
         borrador = {
-            importe: monto, metodo_pago: metodo,
+            sesion_caja_id: sesionId, importe: monto, metodo_pago: metodo,
             referencia: recortar(formulario.elements.referencia.value),
             observaciones: recortar(formulario.elements.observaciones.value),
         };
         porId("revision").textContent =
-            `Saldo anterior ${clp.format(saldo)} · Abono ${clp.format(monto)} por ${metodos.get(metodo)} · Saldo proyectado ${clp.format(saldo - monto)}.`;
+            `Mi caja #${sesionId} · Saldo anterior ${clp.format(saldo)} · Abono ${clp.format(monto)} por ${metodos.get(metodo)} · Saldo proyectado ${clp.format(saldo - monto)}.`;
         dialogo.showModal();
     });
     porId("volver").addEventListener("click", () => dialogo.close());

@@ -18,7 +18,7 @@ from django.views.decorators.http import require_GET
 
 from . import caja, fiados
 from .access import permiso_requerido, ventas_visibles
-from .bloqueo_caja import sesion_activa
+from .bloqueo_caja import id_sesion_activa
 from .historial_ventas import SANTIAGO
 from .models import Cliente, CuentaPorCobrar, PagoCliente
 from .peticion_financiera import comprobar_cuenta
@@ -227,6 +227,7 @@ def cuenta(request, cuenta_id):
         "abonos_antes_de",
     )
     puede_abonar = request.user.has_perm(fiados.REGISTRAR_ABONO)
+    sesion_id = id_sesion_activa(request.user) if puede_abonar else None
     venta = None
     if registro.venta_id:
         venta = (
@@ -253,7 +254,8 @@ def cuenta(request, cuenta_id):
             "mas_pagos": mas_pagos,
             "lista": lista,
             "puede_abonar": puede_abonar,
-            "caja_abierta": puede_abonar and sesion_activa().exists(),
+            "caja_abierta": sesion_id is not None,
+            "sesion_caja_id": sesion_id,
             "cuenta_pagable": datos["saldo"] is not None and datos["saldo"] > 0,
         },
     )

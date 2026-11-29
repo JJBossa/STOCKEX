@@ -6,11 +6,11 @@ from django.db.migrations.executor import MigrationExecutor
 from django.urls import reverse
 from django.utils import timezone
 
-from inventario import caja, fiados
+from inventario import fiados
 from inventario.models import CuentaPorCobrar, PagoCliente, SesionCaja
 
 from .test_caja import abrir
-from .test_fiados import fiar, pagar
+from .test_fiados import cerrar, fiar, pagar
 
 
 @pytest.mark.django_db(transaction=True)
@@ -109,7 +109,7 @@ def test_0022_conserva_historia_y_protege_reversion(admin_user, client):
             and fiados.obtener_cuenta(otra.pk).inconsistente
         )
         assert PagoCliente.objects.get(pk=pago.pk).sesion_caja_id is None
-        assert caja.consultar_cierre(admin_user, cerrada.pk).resumen_cierre == esperado
+        assert SesionAnterior.objects.get(pk=cerrada.pk).resumen_cierre == esperado
         MigrationExecutor(connection).migrate(anterior)
         assert originales == [
             modelo.objects.values().get(pk=pk) for modelo, pk in zip(modelos, pks)
@@ -128,9 +128,11 @@ def test_0022_conserva_historia_y_protege_reversion(admin_user, client):
         nueva_cliente = Cliente.objects.create(nombre="Nueva")
         _, deuda = fiar(admin_user, nueva_cliente)
         confirmado = pagar(admin_user, deuda, 25).registro
+        cerrar(admin_user, abierto, 25)
+        SesionCaja.objects.filter(pk=abierto.pk).update(propietario=None)
         with pytest.raises(RuntimeError, match="Conserva 0022"):
             MigrationExecutor(connection).migrate(anterior)
         assert PagoCliente.objects.get(pk=confirmado.pk).sesion_caja_id == abierto.pk
-        assert SesionCaja.objects.get(pk=cerrada.pk).resumen_cierre == esperado
+        assert SesionAnterior.objects.get(pk=cerrada.pk).resumen_cierre == esperado
     finally:
         MigrationExecutor(connection).migrate(esquema_final)

@@ -34,6 +34,7 @@ def test_pos_cerrado_permite_ir_a_caja_y_revierte_escrituras(
     registro = reverse("registrar_venta_pos")
     pos = reverse("punto_venta")
     solicitud = {
+        "sesion_caja_id": 1,
         "modalidad": "detallada",
         "metodo_pago": "efectivo",
         "items": [{"producto_id": producto.pk, "precio_visto": 10000, "cantidad": 1}],
@@ -48,7 +49,7 @@ def test_pos_cerrado_permite_ir_a_caja_y_revierte_escrituras(
             headers={"Idempotency-Key": clave, **headers},
         )
 
-    assert client.get(estado).json() == {"abierta": False}
+    assert client.get(estado).json() == {"abierta": False, "sesion_caja_id": None}
     assert "no-store" in client.get(estado)["Cache-Control"]
     assert client.get(pos).context["caja_abierta"] is False
     assert ">Abrir caja</a>" in client.get(pos).content.decode()
@@ -61,8 +62,11 @@ def test_pos_cerrado_permite_ir_a_caja_y_revierte_escrituras(
         modelo.objects.exists()
         for modelo in (Venta, ItemVenta, RegistroVenta, MovimientoStock)
     )
-    sesion = abrir(admin_user)
-    assert client.get(estado).json() == {"abierta": True}
+    abrir(admin_user)
+    assert client.get(estado).json() == {"abierta": False, "sesion_caja_id": None}
+    sesion = abrir(normal_user)
+    solicitud["sesion_caja_id"] = sesion.pk
+    assert client.get(estado).json() == {"abierta": True, "sesion_caja_id": sesion.pk}
     assert enviar(**{"X-Stockex-Account": str(admin_user.pk)}).status_code == 403
     assert not RegistroVenta.objects.exists()
     respuesta = enviar()
@@ -70,11 +74,11 @@ def test_pos_cerrado_permite_ir_a_caja_y_revierte_escrituras(
     venta = Venta.objects.get(pk=respuesta.json()["id"])
     assert venta.sesion_caja_id == sesion.pk
     sesion.refresh_from_db()
-    caja.cerrar_caja(admin_user, sesion.pk, str(uuid4()), datos_cierre(sesion, 10000))
-    assert client.get(estado).json() == {"abierta": False}
+    caja.cerrar_caja(normal_user, sesion.pk, str(uuid4()), datos_cierre(sesion, 10000))
+    assert client.get(estado).json() == {"abierta": False, "sesion_caja_id": None}
     repetida = enviar()
     assert repetida.status_code == 200 and repetida.json()["id"] == venta.pk
-    nueva = abrir(admin_user)
+    nueva = abrir(normal_user)
     assert enviar().status_code == 200
     assert not nueva.ventas.exists()
     assert (
@@ -123,6 +127,15 @@ def test_vistas_de_caja_permisos_cuenta_y_escritura(admin_user, normal_user):
         "caja_cerrar",
         datos_cierre(sesion, 94201),
         sesion.pk,
+        **{"X-CSRFToken": token, "X-Stockex-Account": str(normal_user.pk)},
+    )
+    assert respuesta.status_code == 404
+    propia = abrir(normal_user, inicial=94201)
+    respuesta = post(
+        cliente,
+        "caja_cerrar",
+        datos_cierre(propia, 94201),
+        propia.pk,
         **{"X-CSRFToken": token, "X-Stockex-Account": str(normal_user.pk)},
     )
     assert respuesta.status_code == 201
@@ -209,17 +222,17 @@ def test_lecturas_paginadas_con_snapshot_y_escapado(
 
     normal_user.user_permissions.add(Permission.objects.get(codename="consultar_caja"))
     client.force_login(normal_user)
-    assert client.get(ruta_mov).status_code == 403
+    assert client.get(ruta_mov).status_code == 404
     activa = abrir(admin_user)
     assert (
         client.get(reverse("caja_listado_movimientos", args=[activa.pk])).status_code
-        == 200
+        == 404
     )
     normal_user.user_permissions.set(
         [Permission.objects.get(codename="consultar_cierres_caja")]
     )
-    assert client.get(ruta_mov).status_code == 200
+    assert client.get(ruta_mov).status_code == 404
     assert (
         client.get(reverse("caja_listado_movimientos", args=[activa.pk])).status_code
-        == 403
+        == 404
     )

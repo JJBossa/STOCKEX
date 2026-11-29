@@ -23,8 +23,12 @@ def bloquear_caja():
         fila.select_for_update().get()
 
 
-def sesion_activa():
-    return SesionCaja.objects.filter(cerrada_en__isnull=True)
+def sesion_activa(usuario):
+    return SesionCaja.objects.filter(propietario=usuario, cerrada_en__isnull=True)
+
+
+def id_sesion_activa(usuario):
+    return sesion_activa(usuario).values_list("pk", flat=True).first()
 
 
 def invalidar_resumen(sesion_id):

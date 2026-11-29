@@ -91,6 +91,9 @@ def test_inicio_operativo_aisla_ventas_y_respeta_dia_chileno(
     ]
 
     abrir_caja(admin_user, str(uuid4()), {"efectivo_inicial": 0})
+    assert "Caja cerrada" in client.get(reverse("inicio")).content.decode()
+    otorgar(vendedor, "abrir_caja")
+    abrir_caja(vendedor, str(uuid4()), {"efectivo_inicial": 0})
     assert "Caja abierta" in client.get(reverse("inicio")).content.decode()
 
 

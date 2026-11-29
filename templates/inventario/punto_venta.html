@@ -10,7 +10,7 @@
 {% block content %}
 <section class="pos" data-punto-venta data-usuario="{{ request.user.pk }}"
          data-registro="{% url 'registrar_venta_pos' %}"
-         data-estado-caja="{% url 'pos_estado_caja' %}" data-caja-abierta="{{ caja_abierta|yesno:'true,false' }}"
+         data-estado-caja="{% url 'pos_estado_caja' %}" data-sesion-caja="{{ sesion_caja_id|default_if_none:'' }}"
          data-modulo-buscador="{% static 'js/buscador-productos.js' %}">
     <header class="pos-cabecera">
         <h1>Punto de venta</h1>
@@ -27,6 +27,7 @@
 
     <noscript><p class="alert alert-warning">Habilita JavaScript para registrar ventas.</p></noscript>
     <section class="pos-estado-caja" data-caja-estado="{{ caja_abierta|yesno:'abierta,cerrada' }}" aria-label="Estado de caja">
+        <span>Mi caja</span>
         <strong id="pos-estado-caja" role="status">{% if caja_abierta %}Caja abierta{% else %}Caja cerrada{% endif %}</strong>
         <span id="pos-caja-cerrada" {% if caja_abierta %}hidden{% endif %}>
             Abre la caja para registrar ventas.

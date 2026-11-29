@@ -4,6 +4,8 @@
         <div class="card-body">
             <h2 id="caja-titulo-conciliacion" class="h5">Conciliación confirmada</h2>
             <dl class="row mb-0">
+                <dt class="col-sm-4">Propietario</dt>
+                <dd class="col-sm-8">{% if sesion.propietario_id %}{{ sesion.propietario.get_username }}{% else %}Caja compartida histórica{% endif %}</dd>
                 <dt class="col-sm-4">Clasificación</dt><dd class="col-sm-8">{{ clasificacion }}</dd>
                 <dt class="col-sm-4">Efectivo contado</dt><dd class="col-sm-8">{{ sesion.efectivo_contado|clp }}</dd>
                 <dt class="col-sm-4">Diferencia</dt><dd class="col-sm-8">{{ resumen.diferencia|clp }}</dd>

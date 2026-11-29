@@ -26,6 +26,7 @@
 
     {% if caja_abierta is not None %}
     <section class="operaciones-caja {% if not caja_abierta %}operaciones-caja-cerrada{% endif %}" aria-label="Estado de caja">
+        <span>Mi caja</span>
         {% if caja_abierta %}
             <strong><i class="bi bi-check-circle" aria-hidden="true"></i> Caja abierta</strong>
             {% if perms.inventario.consultar_caja %}<a href="{% url 'caja_gestion' %}">Gestionar caja</a>{% endif %}

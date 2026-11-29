@@ -37,8 +37,8 @@ def test_dos_abonos_bloquean_saldo_e_idempotencia(admin_user, turno, reintento):
     clave = str(uuid4())
     otra = clave if reintento else str(uuid4())
     ganador, segundo = competir(
-        lambda: pagar(admin_user, cuenta, 600, clave=clave),
-        lambda: pagar(admin_user, cuenta, 600, clave=otra),
+        lambda: pagar(admin_user, cuenta, 600, clave=clave, sesion_id=sesion.pk),
+        lambda: pagar(admin_user, cuenta, 600, clave=otra, sesion_id=sesion.pk),
     )
     if reintento:
         assert segundo.repetida and segundo.registro.pk == ganador.registro.pk
@@ -52,8 +52,8 @@ def test_dos_abonos_bloquean_saldo_e_idempotencia(admin_user, turno, reintento):
 def test_dos_fiados_respetan_limite(admin_user, turno):
     sesion, cliente = turno
     primero, segundo = competir(
-        lambda: fiar(admin_user, cliente, 600),
-        lambda: fiar(admin_user, cliente, 600),
+        lambda: fiar(admin_user, cliente, 600, sesion_id=sesion.pk),
+        lambda: fiar(admin_user, cliente, 600, sesion_id=sesion.pk),
     )
     assert segundo == "limite_credito_excedido"
     venta, deuda = primero
@@ -68,14 +68,14 @@ def test_dos_fiados_respetan_limite(admin_user, turno):
 
 @pytest.mark.parametrize("anula_primero", [True, False])
 def test_anulacion_frente_a_abono(admin_user, turno, anula_primero):
-    _, cliente = turno
+    sesion, cliente = turno
     venta, deuda = fiar(admin_user, cliente)
 
     def anular():
         return anulacion_ventas.anular_venta(admin_user, venta.pk, "Duplicada")
 
     def abonar():
-        return pagar(admin_user, deuda, 100)
+        return pagar(admin_user, deuda, 100, sesion_id=sesion.pk)
 
     if anula_primero:
         _, segundo = competir(anular, abonar)
@@ -104,7 +104,9 @@ def test_cierre_frente_a_fiado_y_abono(admin_user, turno, operacion, cierra_prim
 
     def escribir():
         return (
-            pagar(admin_user, deuda, 100) if deuda else fiar(admin_user, cliente, 100)
+            pagar(admin_user, deuda, 100, sesion_id=sesion.pk)
+            if deuda
+            else fiar(admin_user, cliente, 100, sesion_id=sesion.pk)
         )
 
     if cierra_primero:
@@ -161,7 +163,7 @@ def test_limite_legacy_y_fiado_comparten_bloqueo(admin_user, turno, limite_prime
         return respuesta.status_code
 
     def vender():
-        return fiar(admin_user, cliente, 600)
+        return fiar(admin_user, cliente, 600, sesion_id=sesion.pk)
 
     if limite_primero:
         estado, rechazo = competir(cambiar, vender)
