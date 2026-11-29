@@ -50,6 +50,7 @@ def mensaje_cierre(envio):
         "cierre": fecha_santiago(sesion.cerrada_en).strftime("%d/%m/%Y %H:%M %z"),
         "responsable_apertura": envio.responsable_apertura,
         "responsable_cierre": envio.responsable_cierre,
+        "propietario": envio.responsable_apertura if sesion.propietario_id else None,
         "observaciones": sesion.observaciones_cierre,
         "clasificacion": CLASIFICACIONES[resumen["clasificacion"]],
         "vendido": clp(resumen["total_vigente"]),

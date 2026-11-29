@@ -1,6 +1,7 @@
 {% autoescape off %}STOCKEX · {{ comercio }}
 Cierre de caja #{{ id_sesion }} · {{ clasificacion }}
-Apertura: {{ apertura }} · {{ responsable_apertura }}
+{% if propietario %}Propietario: {{ propietario }}
+{% endif %}Apertura: {{ apertura }} · {{ responsable_apertura }}
 Cierre: {{ cierre }} · {{ responsable_cierre }}
 Zona horaria: America/Santiago · Importes en CLP
 

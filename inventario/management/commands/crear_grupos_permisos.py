@@ -53,6 +53,7 @@ ADMINISTRADOR["inventario"].add("anular_venta")
 ADMINISTRADOR["inventario"].update(
     {
         "consultar_cierres_caja",
+        "supervisar_cajas",
         "consultar_correo_cierre",
         "recuperar_correo_cierre",
     }

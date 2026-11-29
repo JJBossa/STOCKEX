@@ -1,7 +1,7 @@
 {% load ventas_tags %}
 <div id="fiados-datos-cuenta" data-cuenta="{{ registro.pk }}" data-usuario="{{ request.user.pk }}"
      data-saldo="{% if cuenta.saldo is not None %}{{ cuenta.saldo|stringformat:'d' }}{% endif %}"
-     data-caja="{{ caja_abierta|yesno:'true,false' }}" data-pagable="{{ cuenta_pagable|yesno:'true,false' }}">
+     data-sesion-caja="{{ sesion_caja_id|default_if_none:'' }}" data-pagable="{{ cuenta_pagable|yesno:'true,false' }}">
     <dl class="row g-2 mb-2">
         <div class="col-sm-4"><dt>Monto original</dt><dd>{{ cuenta.monto_total|clp }}</dd></div>
         <div class="col-sm-4"><dt>Total abonado registrado</dt><dd>{{ cuenta.monto_pagado|clp }}</dd></div>
@@ -14,8 +14,10 @@
     {% if registro.notas %}<p class="text-break">Observaciones {{ registro.notas }}</p>{% endif %}
     {% if cuenta.conciliacion_requerida %}<p class="alert alert-warning">Revisa las diferencias antes de registrar un abono.</p>{% endif %}
     {% if puede_abonar and not caja_abierta %}
-    <p class="alert alert-warning">Caja cerrada. Solicita una apertura para registrar un abono nuevo.
-        {% if perms.inventario.abrir_caja %}<a href="{% url 'caja_gestion' %}">Ir a Caja</a>{% endif %}
+    <p class="alert alert-warning">Caja cerrada. El abono se recibe en tu propia caja.
+        {% if perms.inventario.abrir_caja %}<a href="{% url 'caja_gestion' %}">Abrir caja</a>{% endif %}
     </p>
+    {% elif puede_abonar %}
+    <p class="text-body-secondary">Mi caja · Sesión #{{ sesion_caja_id }}</p>
     {% endif %}
 </div>

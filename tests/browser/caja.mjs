@@ -147,6 +147,10 @@ async function csrf(page) {
 }
 
 async function escribir(page, ruta, data) {
+    if (ruta === "/pos/registrar-venta/" || ruta.endsWith("/abonar/")) {
+        const respuesta = await page.request.get(origen + "/pos/estado-caja/");
+        data = {...data, sesion_caja_id: (await respuesta.json()).sesion_caja_id};
+    }
     return page.request.post(origen + ruta, {
         data, headers: {"X-CSRFToken": await csrf(page), "Idempotency-Key": crypto.randomUUID()},
     });
@@ -233,7 +237,7 @@ try {
         await btn(gestion, "Reintentar").waitFor();
         assert.equal(apertura.length, 1);
         assert.equal((await entrar(gestion, "pos-administrador-b", "/caja/")).status(), 200);
-        await esperarEstado(gestion, true);
+        await esperarEstado(gestion, false);
         assert.equal(await btn(gestion, "Reintentar").count(), 0);
         assert.deepEqual(await pendiente("apertura"), intento);
         await entrar(gestion, admin, "/caja/");
@@ -288,6 +292,7 @@ try {
         await esperarEstado(gestion, true);
     });
 
+    await entrar(pos, admin, "/pos/");
     const posAntesDeCerrar = await pos.context().newPage();
     await prueba("POS refresca con un GET mínimo, sin consultas de caja durante la edición", async () => {
         const consultas = [];
@@ -296,7 +301,9 @@ try {
         });
         const consulta = pos.waitForResponse(r => r.url().endsWith("/pos/estado-caja/"));
         await pos.locator("#pos-actualizar-caja").click();
-        assert.deepEqual(await (await consulta).json(), {abierta: true});
+        const estadoPOS = await (await consulta).json();
+        assert.equal(estadoPOS.abierta, true);
+        assert(Number.isSafeInteger(estadoPOS.sesion_caja_id));
         const detallada = pos.locator('label[for="pos-modo-detallada"]');
         await detallada.click();
         await pos.getByText(/^Catálogo listo ·/).waitFor();
@@ -909,6 +916,98 @@ try {
         await pos.goto(origen + "/pos/");
         await texto(campo("estado-caja"), "Caja cerrada");
         assert.equal(await campo("registrar").isDisabled(), true);
+    });
+
+    await prueba("dos cajas, supervisión y rechazo de borradores preparados en una sesión anterior", async () => {
+        const contextoA = await contexto();
+        const contextoB = await contexto();
+        const cajaA = await contextoA.newPage();
+        const cajaB = await contextoB.newPage();
+        await entrar(cajaA, vendedor, "/caja/");
+        await entrar(cajaB, "pos-vendedor-b", "/caja/");
+        async function abrir(page, importe) {
+            await esperarEstado(page, false);
+            await el(page, "inicial").fill(String(importe));
+            await btn(page, "Abrir caja").click();
+            await esperarEstado(page, true);
+            return (await page.request.get(origen + "/pos/estado-caja/").then(r => r.json())).sesion_caja_id;
+        }
+        const [sa, sb] = await Promise.all([abrir(cajaA, 1100), abrir(cajaB, 2200)]);
+        assert.notEqual(sa, sb);
+        const posA = await contextoA.newPage();
+        const posB = await contextoB.newPage();
+        await Promise.all([posA.goto(origen + "/pos/"), posB.goto(origen + "/pos/")]);
+        await posA.locator("#pos-monto").fill("725");
+        await posB.locator("#pos-monto").fill("575");
+        const respuestaB = await postUI(posB, /\/pos\/registrar-venta\/$/, () => posB.locator("#pos-registrar").click());
+        assert.equal((await respuestaB.json()).sesion_caja_id, sb);
+
+        const supervisor = await (await contexto()).newPage();
+        await entrar(supervisor, admin, "/caja/supervision/");
+        await texto(supervisor.locator("main"), vendedor);
+        await texto(supervisor.locator("main"), "pos-vendedor-b");
+        const detalle = await supervisor.request.get(origen + `/caja/supervision/${sb}/`);
+        assert.equal(detalle.status(), 200);
+        assert.match(await detalle.text(), /\$2\.775/);
+        await supervisor.reload();
+        async function comprobarPantalla(page, nombre) {
+            for (const oscuro of [false, true]) {
+                if ((await page.locator("body").evaluate(b => b.classList.contains("dark-mode"))) !== oscuro) {
+                    await page.locator("#dark-mode-toggle").click();
+                }
+                for (const width of [390, 1366]) {
+                    await page.setViewportSize({width, height: 900});
+                    await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth + 1);
+                    const directorio = process.env.STK09B1C_CAPTURAS;
+                    if (directorio && ((oscuro && width === 390) || (!oscuro && width === 1366))) {
+                        await page.screenshot({path: join(directorio, `${nombre}-${width}.png`), animations: "disabled"});
+                    }
+                }
+            }
+        }
+        await comprobarPantalla(supervisor, "supervision");
+        await comprobarPantalla(cajaB, "mi-caja");
+        assert.equal((await cajaA.request.get(origen + `/caja/${sb}/movimientos/listado/`)).status(), 404);
+        assert.equal((await cajaB.request.get(origen + `/caja/supervision/${sa}/`)).status(), 403);
+
+        const {clientes: [titular]} = await cajaB.request.get(origen + "/fiados/clientes/?q=sintético").then(r => r.json());
+        const deuda = await escribir(cajaB, "/pos/registrar-venta/", {
+            modalidad: "rapida", monto: 500, metodo_pago: "credito", cliente_id: titular.id,
+        });
+        assert.equal(deuda.status(), 201);
+        const {cuenta_id: cuentaDeuda} = await deuda.json();
+        const abonoA = await contextoA.newPage();
+        await abonoA.goto(origen + `/fiados/gestion/cuentas/${cuentaDeuda}/`);
+        await abonoA.locator("#abono-importe").fill("100");
+        await btn(abonoA, "Revisar abono").click();
+        await texto(abonoA.getByRole("dialog"), new RegExp(`Mi caja #${sa}`));
+
+        await revisar(cajaA, 1100);
+        await btn(cajaA, "Confirmar cierre").click();
+        await texto(el(cajaA, "confirmado"), /Cierre de caja #/);
+        const siguiente = await abrir(cajaA, 3300);
+        assert.notEqual(siguiente, sa);
+        const envio = await postUI(posA, /\/pos\/registrar-venta\/$/, () => posA.locator("#pos-registrar").click());
+        assert.equal((await envio.json()).error, "sesion_cambiada");
+        assert.equal(await posA.locator("#pos-monto").inputValue(), "725");
+        await comprobarPantalla(posA, "pos-sesion-obsoleta");
+        const intentos = observar(posA, /\/pos\/registrar-venta\/$/);
+        await btn(posA, `Revisar para mi caja #${siguiente}`).click();
+        assert.equal(intentos.length, 0);
+        const nueva = await postUI(posA, /\/pos\/registrar-venta\/$/, () => btn(posA, "Registrar venta").click());
+        assert.equal((await nueva.json()).sesion_caja_id, siguiente);
+
+        const abonoViejo = await postUI(abonoA, /\/abonar\/$/, () => btn(abonoA, "Confirmar abono").click());
+        assert.equal((await abonoViejo.json()).error, "sesion_cambiada");
+        assert.equal(await abonoA.locator("#abono-importe").inputValue(), "100");
+        await btn(abonoA, "Revisar abono").click();
+        await texto(abonoA.getByRole("dialog"), new RegExp(`Mi caja #${siguiente}`));
+        const abonoNuevo = await postUI(abonoA, /\/abonar\/$/, () => btn(abonoA, "Confirmar abono").click());
+        assert.equal((await abonoNuevo.json()).sesion_caja_id, siguiente);
+        assert.equal((await cajaB.request.get(origen + "/caja/activa/").then(r => r.json())).resumen.efectivo_esperado, 2775);
+        assert.equal((await cajaA.request.get(origen + "/caja/activa/").then(r => r.json())).resumen.efectivo_esperado, 4125);
+        await contextoA.close();
+        await contextoB.close();
     });
 
     assert.deepEqual(errores, []);

@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from inventario.caja import abrir_caja
+from inventario.caja import cerrar_caja
 from inventario.models import (
     BloqueoCaja,
     Cliente,
@@ -23,8 +23,11 @@ from inventario.models import (
     MovimientoStock,
     Producto,
     RegistroVenta,
+    SesionCaja,
     Venta,
 )
+
+from .test_caja import abrir, con_sesion, datos_cierre
 
 pytestmark = pytest.mark.django_db
 
@@ -34,6 +37,7 @@ def vendedor(django_user_model):
     call_command("crear_grupos_permisos", stdout=StringIO())
     usuario = django_user_model.objects.create_user("vendedor-pos")
     usuario.groups.add(Group.objects.get(name="Vendedor"))
+    abrir(usuario)
     return usuario
 
 
@@ -69,7 +73,7 @@ def enviar(client, datos, *, clave=None, **headers):
     headers.setdefault("Idempotency-Key", str(uuid4()) if clave is None else clave)
     return client.post(
         reverse("registrar_venta_pos"),
-        datos,
+        con_sesion(client.session.get("_auth_user_id"), datos),
         content_type="application/json",
         headers=headers,
     )
@@ -92,6 +96,7 @@ def test_venta_rapida_sin_cliente_productos_ni_movimientos(pos, vendedor):
         "metodo_pago": "efectivo",
         "monto_recibido": 900,
         "cambio": 0,
+        "sesion_caja_id": venta.sesion_caja_id,
         "items": [],
         "repetida": False,
     }
@@ -568,11 +573,14 @@ def test_migracion_avance_y_reversion_con_ventas(client, admin_user, producto):
         }
         assert ItemVenta.objects.values().get(venta_id=historica.pk) == item_guardado
         MigrationExecutor(connection).migrate(esquema_inicial)
-        abrir_caja(admin_user, str(uuid4()), {"efectivo_inicial": 0})
+        sesion = abrir(admin_user)
         client.force_login(admin_user)
         respuesta = enviar(client, detallada(linea(producto)))
         assert respuesta.status_code == 201
         nueva_id = respuesta.json()["id"]
+        sesion.refresh_from_db()
+        cerrar_caja(admin_user, sesion.pk, str(uuid4()), datos_cierre(sesion))
+        SesionCaja.objects.filter(pk=sesion.pk).update(propietario=None)
 
         MigrationExecutor(connection).migrate(anterior)
         assert VentaAnterior.objects.values().get(pk=historica.pk) == venta_guardada

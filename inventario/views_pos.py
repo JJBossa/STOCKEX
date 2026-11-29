@@ -15,7 +15,7 @@ from .anulacion_ventas import (
     impedimento_anulacion,
     tiene_permiso_anulacion,
 )
-from .bloqueo_caja import sesion_activa
+from .bloqueo_caja import id_sesion_activa
 from .historial_ventas import FiltrosHistorialVentas, resumir_ventas
 from .models import Producto
 from .peticion_financiera import comprobar_cuenta
@@ -32,10 +32,11 @@ from .access import (
 @permiso_requerido(PERMISO_REGISTRAR_VENTA)
 @require_safe
 def punto_venta(request):
+    sesion_id = id_sesion_activa(request.user)
     return render(
         request,
         "inventario/punto_venta.html",
-        {"caja_abierta": sesion_activa().exists()},
+        {"caja_abierta": sesion_id is not None, "sesion_caja_id": sesion_id},
     )
 
 
@@ -44,7 +45,8 @@ def punto_venta(request):
 @require_GET
 def estado_caja_pos(request):
     comprobar_cuenta(request)
-    return JsonResponse({"abierta": sesion_activa().exists()})
+    sesion_id = id_sesion_activa(request.user)
+    return JsonResponse({"abierta": sesion_id is not None, "sesion_caja_id": sesion_id})
 
 @permiso_requerido('inventario.view_venta')
 def buscar_producto_pos(request):

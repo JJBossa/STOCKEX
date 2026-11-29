@@ -429,7 +429,9 @@ def test_permisos_csrf_y_conciliacion_manual(envio, admin_user, normal_user):
     detalle = reverse("caja_historial_detalle", args=[envio.sesion_id])
     url = reverse("caja_correo_recuperar", args=[envio.sesion_id, envio.pk])
     normal_user.user_permissions.add(
-        Permission.objects.get(codename="consultar_cierres_caja")
+        *Permission.objects.filter(
+            codename__in=["consultar_cierres_caja", "supervisar_cajas"]
+        )
     )
     cliente.force_login(normal_user)
     respuesta = cliente.get(detalle)
@@ -546,6 +548,7 @@ def test_migracion_incremental_preserva_historia_y_protege_reversion(
 ):
     cierre = cerrar(admin_user, caja_abierta)
     instantanea = cierre.resumen_cierre
+    SesionCaja.objects.filter(pk=cierre.pk).update(propietario=None)
     anterior = [("inventario", "0023_clave_alta_cliente")]
     actual = MigrationExecutor(connection).loader.graph.leaf_nodes()
     try:
@@ -560,6 +563,7 @@ def test_migracion_incremental_preserva_historia_y_protege_reversion(
         assert permisos.filter(codename__endswith="correo_cierre").count() == 2
         request.getfixturevalue("config")
         nuevo = cerrar(admin_user, abrir(admin_user))
+        SesionCaja.objects.filter(pk=nuevo.pk).update(propietario=None)
         with pytest.raises(RuntimeError, match="Conserva 0024"):
             MigrationExecutor(connection).migrate(anterior)
         assert nuevo.envios_cierre.count() == 1

@@ -17,6 +17,8 @@ DESTINOS_NEXT = {
     **PANTALLAS,
     "consultar_producto": ("inventario.view_producto",),
     "caja_gestion": ("inventario.consultar_caja", "inventario.abrir_caja"),
+    "caja_supervision": ("inventario.supervisar_cajas",),
+    "caja_supervision_detalle": ("inventario.supervisar_cajas",),
     "caja_historial": ("inventario.consultar_cierres_caja",),
     "caja_historial_detalle": ("inventario.consultar_cierres_caja",),
     "fiados_panel": ("inventario.consultar_cuentas_por_cobrar",),

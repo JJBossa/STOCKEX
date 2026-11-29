@@ -6,6 +6,8 @@ from django.contrib.auth.models import Group, Permission
 from django.core.management import call_command
 from django.urls import reverse
 
+from .test_caja import abrir
+
 pytestmark = pytest.mark.django_db
 
 
@@ -15,6 +17,7 @@ def test_pos_disponible_para_roles_de_venta(
 ):
     call_command("crear_grupos_permisos", stdout=StringIO())
     normal_user.groups.add(Group.objects.get(name=rol))
+    sesion = abrir(normal_user)
     client.force_login(normal_user)
     respuesta = client.get(reverse("punto_venta"))
     assert respuesta.status_code == 200
@@ -25,7 +28,12 @@ def test_pos_disponible_para_roles_de_venta(
     assert client.post(reverse("punto_venta")).status_code == 405
     venta = client.post(
         reverse("registrar_venta_pos"),
-        {"modalidad": "rapida", "monto": 1, "metodo_pago": "efectivo"},
+        {
+            "modalidad": "rapida",
+            "monto": 1,
+            "metodo_pago": "efectivo",
+            "sesion_caja_id": sesion.pk,
+        },
         content_type="application/json",
         headers={"Idempotency-Key": str(uuid4())},
     )

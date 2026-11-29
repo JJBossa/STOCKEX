@@ -88,6 +88,7 @@ def apertura_json(sesion):
         "id": sesion.pk,
         "abierta_en": fecha_chile(sesion.abierta_en),
         "abierta_por_id": sesion.abierta_por_id,
+        "propietario_id": sesion.propietario_id,
         "efectivo_inicial": sesion.efectivo_inicial,
         "observaciones_apertura": sesion.observaciones_apertura,
     }
@@ -109,6 +110,7 @@ def fila_cierre(sesion):
         "abierta_en": fecha_chile(sesion.abierta_en),
         "abierta_por_id": sesion.abierta_por_id,
         "abierta_por": sesion.abierta_por.get_username(),
+        "propietario_id": sesion.propietario_id,
         "cerrada_por": sesion.cerrada_por.get_username(),
         **{
             campo: resumen[campo]

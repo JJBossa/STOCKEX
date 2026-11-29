@@ -106,27 +106,27 @@ def test_aperturas_simultaneas(admin_user):
 
 
 @pytest.mark.parametrize("abre_primero", [True, False])
-def test_apertura_y_venta_simultaneas(admin_user, abre_primero):
+def test_venta_ambigua_no_se_asigna_a_la_apertura(admin_user, abre_primero):
+    datos = {"modalidad": "rapida", "metodo_pago": "efectivo", "monto": 900}
+
     def apertura():
         return abrir(admin_user)
 
     def venta():
-        return rapida(admin_user)
+        if not abre_primero:
+            # PostgreSQL libera los bloqueos adquiridos dentro de un savepoint revertido.
+            bloquear_caja()
+        with pytest.raises(caja.ErrorCaja) as error:
+            registro_ventas.registrar_venta(admin_user, str(uuid4()), datos)
+        return error.value.datos["error"]
 
     if abre_primero:
-        sesion, registrada = competir(apertura, venta)
-        assert registrada.sesion_caja_id == sesion.pk
+        sesion, rechazo = competir(apertura, venta)
     else:
-
-        def venta_sin_caja():
-            bloquear_caja()
-            with pytest.raises(registro_ventas.ErrorRegistroVenta) as error:
-                venta()
-            return error.value.datos["error"]
-
-        rechazo, sesion = competir(venta_sin_caja, apertura)
-        assert rechazo == "caja_no_abierta"
-        assert not Venta.objects.exists() and not RegistroVenta.objects.exists()
+        rechazo, sesion = competir(venta, apertura)
+    assert rechazo == "sesion_requerida"
+    assert not Venta.objects.exists() and not RegistroVenta.objects.exists()
+    assert rapida(admin_user, sesion_caja_id=sesion.pk).sesion_caja_id == sesion.pk
 
 
 @pytest.mark.parametrize("misma_clave", [True, False])
@@ -174,7 +174,7 @@ def test_cierre_simultaneo_con_operacion(admin_user, operacion, cierra_primero):
 
     def escribir():
         if operacion == "venta":
-            return rapida(admin_user)
+            return rapida(admin_user, sesion_caja_id=sesion.pk)
         if operacion == "movimiento":
             return movimiento(admin_user, sesion)
         return anulacion_ventas.anular_venta(admin_user, previa.pk, "Duplicada")

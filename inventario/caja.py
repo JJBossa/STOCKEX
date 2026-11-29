@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from .bloqueo_caja import (
     bloquear_caja,
+    id_sesion_activa,
     invalidar_resumen,
     sesion_activa,
     sqlite_ocupado,
@@ -25,6 +26,7 @@ ABRIR_CAJA = "inventario.abrir_caja"
 REGISTRAR_MOVIMIENTO = "inventario.registrar_movimiento_caja"
 CERRAR_CAJA = "inventario.cerrar_caja"
 CONSULTAR_CIERRES = "inventario.consultar_cierres_caja"
+SUPERVISAR_CAJAS = "inventario.supervisar_cajas"
 
 MAX_IMPORTE = 999_999_999_999
 MAX_CONTADO = 2**53 - 1
@@ -106,21 +108,23 @@ def transaccion_caja():
         raise
 
 
-def obtener_sesion(sesion_id, *, cerrada=False, con_apertura=False):
+def sesion_no_encontrada():
+    return ErrorCaja(
+        "sesion_no_encontrada", "No se encontró la sesión de caja.", estado=404
+    )
+
+
+def obtener_sesion(sesion_id, *, cerrada=False):
     entero(sesion_id, "sesion_id", 1, MAX_ID)
     sesiones = SesionCaja.objects.all()
     if cerrada:
         sesiones = sesiones.filter(cerrada_en__isnull=False).select_related(
-            "abierta_por", "cerrada_por"
+            "abierta_por", "cerrada_por", "propietario"
         )
-    elif con_apertura:
-        sesiones = sesiones.select_related("abierta_por")
     try:
         return sesiones.get(pk=sesion_id)
     except SesionCaja.DoesNotExist as error:
-        raise ErrorCaja(
-            "sesion_no_encontrada", "No se encontró la sesión de caja.", estado=404
-        ) from error
+        raise sesion_no_encontrada() from error
 
 
 def conflicto_clave():
@@ -134,6 +138,23 @@ def exigir_abierta(sesion):
         raise ErrorCaja(
             "caja_cerrada", "La sesión de caja ya está cerrada.", estado=409
         )
+
+
+def exigir_sesion_esperada(usuario, esperada):
+    """Verifica la caja bajo el bloqueo financiero, después de recuperar un intento."""
+    actual = id_sesion_activa(usuario)
+    if esperada is None:
+        codigo = "sesion_requerida"
+        mensaje = "Actualiza la caja y confirma nuevamente la operación."
+    elif actual is None:
+        codigo = "caja_no_abierta"
+        mensaje = "Abre tu caja y confirma nuevamente la operación."
+    elif actual != esperada:
+        codigo = "sesion_cambiada"
+        mensaje = "Tu caja cambió. Revisa los datos y confirma nuevamente."
+    else:
+        return actual
+    raise ErrorCaja(codigo, mensaje, estado=409, sesion_caja_id=actual)
 
 
 def abrir_caja(usuario, clave, datos):
@@ -154,11 +175,12 @@ def abrir_caja(usuario, clave, datos):
                 raise conflicto_clave()
             return ResultadoCaja(anterior, repetida=True)
 
-        if sesion_activa().exists():
-            raise ErrorCaja("caja_abierta", "Ya existe una caja abierta.", estado=409)
+        if sesion_activa(usuario).exists():
+            raise ErrorCaja("caja_abierta", "Ya tienes una caja abierta.", estado=409)
         return ResultadoCaja(
             SesionCaja.objects.create(
                 abierta_por=usuario,
+                propietario=usuario,
                 efectivo_inicial=inicial,
                 observaciones_apertura=observaciones,
                 clave_apertura=clave,
@@ -177,7 +199,12 @@ def registrar_movimiento(usuario, sesion_id, clave, datos):
     motivo = texto(datos.get("motivo"), "motivo", 1, 250)
     with transaccion_caja():
         sesion = obtener_sesion(sesion_id)
-        anterior = sesion.movimientos.filter(clave=clave).first()
+        if sesion.propietario_id not in (None, usuario.pk):
+            raise sesion_no_encontrada()
+        movimientos = sesion.movimientos
+        if sesion.propietario_id is None:
+            movimientos = movimientos.filter(usuario=usuario)
+        anterior = movimientos.filter(clave=clave).first()
         if anterior is not None:
             if (
                 anterior.usuario_id,
@@ -193,6 +220,8 @@ def registrar_movimiento(usuario, sesion_id, clave, datos):
                 raise conflicto_clave()
             return ResultadoCaja(anterior, repetida=True)
 
+        if sesion.propietario_id != usuario.pk:
+            raise sesion_no_encontrada()
         exigir_abierta(sesion)
         movimiento = sesion.movimientos.create(
             tipo=tipo, importe=importe, motivo=motivo, usuario=usuario, clave=clave
@@ -267,8 +296,28 @@ def resumir_caja(sesion):
 def consultar_caja(usuario):
     comprobar_permiso(usuario, CONSULTAR_CAJA)
     with transaccion_caja():
-        sesion = sesion_activa().select_related("abierta_por").first()
+        sesion = sesion_activa(usuario).select_related("abierta_por").first()
         return (sesion, resumir_caja(sesion)) if sesion is not None else (None, None)
+
+
+def supervisar_abiertas(usuario, antes_de=None):
+    comprobar_permiso(usuario, SUPERVISAR_CAJAS)
+    sesiones = SesionCaja.objects.filter(cerrada_en__isnull=True).select_related(
+        "propietario"
+    )
+    return pagina_por_id(sesiones, antes_de, LIMITE_CIERRES)
+
+
+def supervisar_sesion(usuario, sesion_id):
+    comprobar_permiso(usuario, SUPERVISAR_CAJAS)
+    with transaccion_caja():
+        sesion = obtener_sesion(sesion_id)
+        if sesion.cerrada_en is not None:
+            comprobar_permiso(usuario, CONSULTAR_CIERRES)
+        resumen = (
+            resumir_caja(sesion) if sesion.cerrada_en is None else sesion.resumen_cierre
+        )
+    return sesion, resumen
 
 
 def cerrar_caja(usuario, sesion_id, clave, datos):
@@ -280,7 +329,13 @@ def cerrar_caja(usuario, sesion_id, clave, datos):
     huella = identificador(datos.get("huella"), "huella")
     habilitado = settings.CORREO_CIERRE.habilitado
     with transaccion_caja():
-        sesion = obtener_sesion(sesion_id, con_apertura=habilitado)
+        sesion = obtener_sesion(sesion_id)
+        propia = sesion.propietario_id == usuario.pk
+        historica = (
+            sesion.propietario_id is None and sesion.cerrada_por_id == usuario.pk
+        )
+        if not propia and not (historica and sesion.clave_cierre == clave):
+            raise sesion_no_encontrada()
         if sesion.cerrada_en is not None and sesion.clave_cierre == clave:
             if (
                 sesion.cerrada_por_id,
@@ -355,8 +410,10 @@ def pagina_por_id(registros, antes_de, limite):
 def listar_cierres(usuario, antes_de=None, *, desde=None, hasta=None, clasificacion=""):
     comprobar_permiso(usuario, CONSULTAR_CIERRES)
     sesiones = SesionCaja.objects.filter(cerrada_en__isnull=False).select_related(
-        "abierta_por", "cerrada_por"
+        "abierta_por", "cerrada_por", "propietario"
     )
+    if not usuario.has_perm(SUPERVISAR_CAJAS):
+        sesiones = sesiones.filter(propietario=usuario)
     if desde:
         sesiones = sesiones.filter(cerrada_en__gte=inicio_dia_chileno(desde))
     if hasta and hasta < date.max:
@@ -370,13 +427,22 @@ def listar_cierres(usuario, antes_de=None, *, desde=None, hasta=None, clasificac
 
 def consultar_cierre(usuario, sesion_id):
     comprobar_permiso(usuario, CONSULTAR_CIERRES)
-    return obtener_sesion(sesion_id, cerrada=True)
+    sesion = obtener_sesion(sesion_id, cerrada=True)
+    comprobar_visibilidad(usuario, sesion)
+    return sesion
+
+
+def comprobar_visibilidad(usuario, sesion):
+    if sesion.propietario_id != usuario.pk and not usuario.has_perm(SUPERVISAR_CAJAS):
+        raise sesion_no_encontrada()
 
 
 def listar_movimientos(usuario, sesion_id, antes_de=None):
     sesion = obtener_sesion(sesion_id)
+    comprobar_visibilidad(usuario, sesion)
     permiso = CONSULTAR_CAJA if sesion.cerrada_en is None else CONSULTAR_CIERRES
-    comprobar_permiso(usuario, permiso)
+    if not (sesion.cerrada_en is None and usuario.has_perm(SUPERVISAR_CAJAS)):
+        comprobar_permiso(usuario, permiso)
     movimientos, siguiente = pagina_por_id(
         sesion.movimientos.select_related("usuario"), antes_de, LIMITE_MOVIMIENTOS
     )

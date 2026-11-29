@@ -52,12 +52,12 @@ def registrar_venta_pos(request):
             "metodo_pago": venta.metodo_pago,
             "monto_recibido": int(venta.monto_recibido),
             "cambio": int(venta.cambio),
+            "sesion_caja_id": venta.sesion_caja_id,
             **(
                 {
                     "cliente_id": venta.cliente_id,
                     "cuenta_id": resultado.cuenta_id,
                     "es_credito": True,
-                    "sesion_caja_id": venta.sesion_caja_id,
                 }
                 if resultado.cuenta_id
                 else {}

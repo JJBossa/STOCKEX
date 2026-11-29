@@ -79,6 +79,12 @@ urlpatterns = [
         name="fiados_abonar",
     ),
     path("caja/", views_gestion_caja.gestion, name="caja_gestion"),
+    path("caja/supervision/", views_gestion_caja.supervision, name="caja_supervision"),
+    path(
+        "caja/supervision/<int:sesion_id>/",
+        views_gestion_caja.supervision_detalle,
+        name="caja_supervision_detalle",
+    ),
     path("caja/historial/", views_gestion_caja.historial, name="caja_historial"),
     path(
         "caja/historial/<int:sesion_id>/",

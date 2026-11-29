@@ -23,7 +23,7 @@ from inventario.models import (
     Venta,
 )
 
-from .test_caja import abrir, datos_cierre, post
+from .test_caja import abrir, con_sesion, datos_cierre, post
 
 pytestmark = pytest.mark.django_db
 
@@ -43,19 +43,33 @@ def solicitud(cliente, monto=1000, **campos):
     }
 
 
-def fiar(usuario, cliente, monto=1000):
+def fiar(usuario, cliente, monto=1000, *, sesion_id=None):
     resultado = registro_ventas.registrar_venta(
-        usuario, str(uuid4()), solicitud(cliente, monto)
+        usuario,
+        str(uuid4()),
+        con_sesion(
+            usuario,
+            solicitud(
+                cliente, monto, **({"sesion_caja_id": sesion_id} if sesion_id else {})
+            ),
+        ),
     )
     return resultado.venta, CuentaPorCobrar.objects.get(pk=resultado.cuenta_id)
 
 
-def pagar(usuario, cuenta, importe, metodo="efectivo", *, clave=None):
+def pagar(usuario, cuenta, importe, metodo="efectivo", *, clave=None, sesion_id=None):
     return fiados.registrar_abono(
         usuario,
         cuenta.pk,
         clave or str(uuid4()),
-        {"importe": importe, "metodo_pago": metodo},
+        con_sesion(
+            usuario,
+            {
+                "importe": importe,
+                "metodo_pago": metodo,
+                **({"sesion_caja_id": sesion_id} if sesion_id else {}),
+            },
+        ),
     )
 
 
@@ -100,7 +114,9 @@ def test_venta_fiada_rapida_abono_total_e_idempotencia(
     )
 
     clave_abono = str(uuid4())
+    venta_datos["sesion_caja_id"] = caja_abierta.pk
     datos = {
+        "sesion_caja_id": caja_abierta.pk,
         "importe": 350,
         "metodo_pago": "efectivo",
         "referencia": "  E-10 ",
@@ -340,7 +356,12 @@ def test_anulacion_fiado_y_caja_con_abonos(client, admin_user, deudor, caja_abie
     registro_ventas.registrar_venta(
         admin_user,
         str(uuid4()),
-        {"modalidad": "rapida", "metodo_pago": "efectivo", "monto": 80},
+        {
+            "modalidad": "rapida",
+            "metodo_pago": "efectivo",
+            "monto": 80,
+            "sesion_caja_id": siguiente.pk,
+        },
     )
     previa, _ = caja.consultar_caja(admin_user)
     for importe, metodo in (
@@ -506,7 +527,10 @@ def test_permisos_paginacion_y_csrf(
         ).status_code
         == 423
     )
-    normal_user.user_permissions.add(Permission.objects.get(codename="registrar_abono"))
+    normal_user.user_permissions.add(
+        *Permission.objects.filter(codename__in=["registrar_abono", "abrir_caja"])
+    )
+    abrir(normal_user)
     cliente.force_login(normal_user)
     assert (
         post(

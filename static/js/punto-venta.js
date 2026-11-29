@@ -39,8 +39,11 @@ function subtotalLinea(linea, precio = linea.precio) {
     return enteroPositivo(subtotal, MAX_SUBTOTAL) ? subtotal : null;
 }
 
+const sesionValida = id => enteroPositivo(id, Number.MAX_SAFE_INTEGER);
+
 function datosRecuperables(datos) {
-    if (!datos || !metodos.has(datos.metodo_pago)) return false;
+    if (!datos || !metodos.has(datos.metodo_pago)
+        || ("sesion_caja_id" in datos && !sesionValida(datos.sesion_caja_id))) return false;
     if (datos.metodo_pago === "credito") {
         if (!enteroPositivo(datos.cliente_id, Number.MAX_SAFE_INTEGER)
             || (datos.fecha_vencimiento !== null && (typeof datos.fecha_vencimiento !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(datos.fecha_vencimiento)))
@@ -59,7 +62,8 @@ function confirmacionValida(venta, status, usuario, solicitud) {
         && venta.metodo_pago === solicitud.metodo_pago && venta.repetida === (status === 200)
         && typeof venta.numero_venta === "string" && venta.numero_venta.length > 0
         && typeof venta.fecha === "string" && Number.isFinite(Date.parse(venta.fecha))
-        && enteroPositivo(venta.total, MAX_MONTO);
+        && enteroPositivo(venta.total, MAX_MONTO)
+        && (solicitud.sesion_caja_id === undefined || solicitud.sesion_caja_id === venta.sesion_caja_id);
     if (!coincide) return false;
     if (solicitud.metodo_pago === "credito") {
         const total = solicitud.monto ?? solicitud.items.reduce((suma, item) => suma + item.precio_visto * item.cantidad, 0);
@@ -94,9 +98,11 @@ function montarPuntoVenta(raiz) {
     let altaGuardada = null;
     let pendiente = null, claveEdicion = null, preciosNuevos = null;
     let enviando = false, revisarClave = false;
-    let cajaAbierta = raiz.dataset.cajaAbierta === "true";
+    let sesionActual = Number(raiz.dataset.sesionCaja) || null;
+    let sesionBorrador = sesionActual;
+    const cambioDeCaja = () => sesionBorrador !== sesionActual;
     let estadoDisponible = true;
-    const cajaPermiteVender = () => estadoDisponible && cajaAbierta;
+    const cajaPermiteVender = () => estadoDisponible && sesionActual !== null;
 
     const modalidad = () => formulario.elements.modalidad.value;
     const metodo = () => formulario.elements.metodo.value;
@@ -148,20 +154,27 @@ function montarPuntoVenta(raiz) {
         bloqueBusqueda.inert = bloqueado();
         registrar.disabled = enviando || revisarClave || Boolean(preciosNuevos)
             || (!pendiente && (altaPendiente() || !cajaPermiteVender()));
-        registrar.textContent = enviando ? "Registrando…" : pendiente ? "Reintentar registro" : "Registrar venta";
+        registrar.textContent = enviando ? "Registrando…" : pendiente ? "Reintentar registro"
+            : cajaPermiteVender() && cambioDeCaja() ? `Revisar para mi caja #${sesionActual}` : "Registrar venta";
         elemento("atajo").hidden = enviando || bloqueado() || altaPendiente() || !cajaPermiteVender();
         formulario.setAttribute("aria-busy", String(enviando));
         const estadoCaja = elemento("estado-caja");
         estadoCaja.textContent = !estadoDisponible ? "Estado de caja no disponible"
-            : cajaAbierta ? "Caja abierta" : "Caja cerrada";
+            : sesionActual ? "Caja abierta" : "Caja cerrada";
         estadoCaja.parentElement.dataset.cajaEstado = !estadoDisponible ? "no-disponible"
-            : cajaAbierta ? "abierta" : "cerrada";
-        elemento("caja-cerrada").hidden = cajaAbierta || !estadoDisponible;
+            : sesionActual ? "abierta" : "cerrada";
+        elemento("caja-cerrada").hidden = Boolean(sesionActual) || !estadoDisponible;
         const gestionarCaja = elemento("gestionar-caja");
         if (gestionarCaja) gestionarCaja.hidden = !cajaPermiteVender();
         const alta = elemento("alta-cliente");
         if (alta) alta.hidden = !altaPendiente() && !cajaPermiteVender();
         for (const control of formulario.elements.metodo) control.disabled = altaPendiente();
+    }
+
+    function leerSesion(datos) {
+        const id = datos.sesion_caja_id;
+        if (id !== null && !sesionValida(id)) throw new Error("Sesión desconocida");
+        return id;
     }
 
     const actualizarCaja = elemento("actualizar-caja");
@@ -175,8 +188,13 @@ function montarPuntoVenta(raiz) {
             });
             if (!respuesta.ok) throw new Error("Consulta rechazada");
             const datos = await respuesta.json();
-            if (typeof datos.abierta !== "boolean") throw new Error("Estado desconocido");
-            cajaAbierta = datos.abierta;
+            const id = leerSesion(datos);
+            if (datos.abierta !== Boolean(id)) throw new Error("Estado desconocido");
+            const anterior = sesionActual;
+            sesionActual = id;
+            if (!pendiente && sesionBorrador === anterior && !monto.value && !lineas.size && !altaGuardada) {
+                sesionBorrador = id;
+            }
             estadoDisponible = true;
             avisar();
             mostrarEstado();
@@ -314,7 +332,7 @@ function montarPuntoVenta(raiz) {
     }
 
     function armarDatos() {
-        const datos = {modalidad: modalidad(), metodo_pago: metodo()};
+        const datos = {modalidad: modalidad(), metodo_pago: metodo(), sesion_caja_id: sesionBorrador};
         const total = totalVisual();
         if (datos.modalidad === "rapida") {
             if (total === null) return invalidar("Ingresa un monto entero positivo en CLP.", monto);
@@ -383,6 +401,7 @@ function montarPuntoVenta(raiz) {
             if ((intento.usuario !== undefined && intento.usuario !== usuario)
                 || !UUID_V4.test(intento.clave) || !datosRecuperables(datos)) throw new Error("Intento inválido");
             pendiente = {clave: intento.clave, cuerpo: intento.cuerpo};
+            sesionBorrador = datos.sesion_caja_id ?? null;
             elemento(`modo-${datos.modalidad}`).checked = true;
             const controlMetodo = elemento(datos.metodo_pago);
             if (controlMetodo) controlMetodo.checked = true;
@@ -400,7 +419,7 @@ function montarPuntoVenta(raiz) {
 
     function guardarAlta(operacion, cliente) {
         const borrador = {
-            modalidad: modalidad(), metodo: metodo(), monto: monto.value, recibido: recibido.value,
+            sesion_caja_id: sesionBorrador, modalidad: modalidad(), metodo: metodo(), monto: monto.value, recibido: recibido.value,
             lineas: [...lineas.values()].map(({id, cantidad, precio}) => ({id, cantidad, precio})),
             ...fiado.borrador(),
         };
@@ -427,6 +446,7 @@ function montarPuntoVenta(raiz) {
             if (registro?.usuario !== usuario) return;
             const {borrador, operacion, cliente} = registro;
             if (!borrador || !["rapida", "detallada"].includes(borrador.modalidad)
+                || (borrador.sesion_caja_id != null && !sesionValida(borrador.sesion_caja_id))
                 || !metodos.has(borrador.metodo) || !Array.isArray(borrador.lineas)
                 || borrador.lineas.length > MAX_LINEAS || !borrador.lineas.every(linea => linea
                     && enteroPositivo(linea.id, Number.MAX_SAFE_INTEGER) && enteroPositivo(linea.precio, MAX_SUBTOTAL)
@@ -449,6 +469,7 @@ function montarPuntoVenta(raiz) {
             return;
         }
         const {borrador, cliente} = altaGuardada;
+        sesionBorrador = borrador.sesion_caja_id ?? null;
         const metodoGuardado = elemento(borrador.metodo);
         elemento(`modo-${borrador.modalidad}`).checked = true;
         metodoGuardado.checked = true;
@@ -465,6 +486,7 @@ function montarPuntoVenta(raiz) {
     function limpiarVenta() {
         if (altaGuardada) sessionStorage.removeItem(almacenamientoAlta);
         altaGuardada = null;
+        sesionBorrador = sesionActual;
         claveEdicion = null;
         restauracionFiado = null;
         fiado?.limpiar();
@@ -525,12 +547,14 @@ function montarPuntoVenta(raiz) {
         }
 
         const conservarClave = pendiente.clave;
-        if (status === 409 && datos.error === "caja_no_abierta") {
+        if (status === 409 && ["caja_no_abierta", "sesion_requerida", "sesion_cambiada"].includes(datos.error)) {
+            sesionActual = leerSesion(datos);
             retirarPendiente();
-            claveEdicion = conservarClave;
-            cajaAbierta = false;
+            claveEdicion = null;
             estadoDisponible = true;
-            avisar("La caja está cerrada. La venta no se registró y sus datos se conservan.");
+            avisar(sesionActual
+                ? "Tu caja cambió. La venta no se registró. Revisa el borrador para la nueva sesión."
+                : "La caja está cerrada. La venta no se registró y sus datos se conservan.");
             return error;
         }
         if (status === 409 && datos.error === "precio_cambiado"
@@ -631,6 +655,13 @@ function montarPuntoVenta(raiz) {
         if (enviando || revisarClave || preciosNuevos || (!cajaPermiteVender() && !pendiente)) return;
         if (pendiente) return enviarVenta();
         if (altaPendiente()) return;
+        if (cambioDeCaja()) {
+            sesionBorrador = sesionActual;
+            conservarBorrador();
+            mostrarEstado();
+            avisar(`Borrador revisado para tu caja #${sesionActual}. Confirma nuevamente para registrar la venta.`, registrar);
+            return;
+        }
         avisar();
         const datos = armarDatos();
         if (!datos) return;
