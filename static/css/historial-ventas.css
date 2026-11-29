@@ -23,7 +23,8 @@
     border-radius: var(--stockex-radio);
     min-width: 0;
 }
-.hist-periodos { margin-bottom: .55rem; }
+.hist-periodos { margin-bottom: var(--stockex-espacio-2); }
+.hist-filtros { padding: var(--stockex-espacio-3); }
 .hist-periodos legend { font-size: .79rem; font-weight: 700; color: var(--stockex-texto-secundario); margin-bottom: .25rem; }
 .hist-periodo { display: inline-block; position: relative; margin: 0 .2rem .25rem 0; cursor: pointer; }
 .hist-periodo input { opacity: 0; position: absolute; width: 1px; height: 1px; }
@@ -42,7 +43,7 @@
 .hist-campos :is(input, select) { min-width: 0; }
 .hist-fechas { grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 12rem)); margin-bottom: .6rem; }
 form:not(:has(input[value="personalizado"]:checked)) > .hist-fechas { display: none; }
-.hist-acciones { margin-top: .65rem; }
+.hist-acciones { margin-top: var(--stockex-espacio-2); }
 .hist-error { padding: .5rem .75rem; border-radius: .45rem; color: var(--stockex-error); background: var(--stockex-error-fondo); }
 .hist-indicadores, .hist-pagos, .hist-datos-venta {
     display: grid;

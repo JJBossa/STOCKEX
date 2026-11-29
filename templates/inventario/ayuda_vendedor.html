@@ -1,0 +1,30 @@
+<div id="ayuda-flotante">
+    <button type="button" id="btn-ayuda-flotante" class="btn btn-primary stockex-ayuda"
+            data-bs-toggle="modal" data-bs-target="#modalAyuda" aria-label="Ayuda">
+        <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
+</div>
+<div class="modal" id="modalAyuda" tabindex="-1" aria-labelledby="ayuda-vendedor-titulo" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title" id="ayuda-vendedor-titulo">Ayuda para vender</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p><strong>Venta rápida.</strong> Escribe el monto y elige el método de pago. Para un pago en efectivo exacto, deja vacío el importe recibido.</p>
+                <p><strong>Venta detallada.</strong> Escribe el nombre o escanea el código con el buscador enfocado. Usa las flechas y Enter para seleccionar el producto.</p>
+                <p class="mb-0"><strong>Mis ventas.</strong> Consulta ventas vigentes y anuladas. Si una operación queda pendiente, reintenta desde la misma cuenta y pestaña.</p>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        function mostrarAyuda() {
+            if (location.hash === '#ayuda-flotante') document.getElementById('btn-ayuda-flotante').click();
+        }
+        mostrarAyuda();
+        window.addEventListener('hashchange', mostrarAyuda);
+    });
+</script>

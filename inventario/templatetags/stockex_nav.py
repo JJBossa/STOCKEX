@@ -1,5 +1,7 @@
 from django import template
 
+from ..preferencias_operativas import CLAVE_BIENVENIDA
+
 register = template.Library()
 
 SECCIONES = {
@@ -11,6 +13,8 @@ SECCIONES = {
     "productos": (
         "Productos",
         (
+            "productos",
+            "consultar_producto",
             "agregar_producto",
             "editar_producto",
             "eliminar_producto",
@@ -67,9 +71,26 @@ SECCIONES = {
 
 
 @register.simple_tag
-def seccion_stockex(resolver_match):
+def seccion_stockex(resolver_match, es_administrador=False):
     ruta = getattr(resolver_match, "url_name", "") or ""
     for clave, (titulo, nombres) in SECCIONES.items():
         if any(nombre in ruta for nombre in nombres):
+            if clave == "ventas" and not es_administrador:
+                titulo = "Mis ventas"
             return {"clave": clave, "titulo": titulo, "ruta": ruta}
     return {"clave": "", "titulo": "STOCKEX", "ruta": ruta}
+
+
+@register.simple_tag
+def bienvenida_stockex(request):
+    if getattr(request, "method", None) != "GET" or not request.user.is_authenticated:
+        return None
+    bienvenida = request.session.get(CLAVE_BIENVENIDA)
+    if (
+        bienvenida
+        and bienvenida["usuario"] == request.user.pk
+        and bienvenida["ruta"] == request.path
+    ):
+        request.session.pop(CLAVE_BIENVENIDA)
+        return bienvenida
+    return None

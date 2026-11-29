@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% load static ventas_tags %}
+
+{% block title %}Productos · STOCKEX{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/operaciones.css' %}">{% endblock %}
+
+{% block content %}
+<section class="operaciones" {% if not catalogo_nativo %}data-catalogo-tabla data-catalogo="{% url 'catalogo_productos' %}" data-detalle="{% url 'consultar_producto' 0 %}"{% endif %}>
+    <header class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <h1 class="mb-0">Productos</h1>
+        {% if es_administrador_nav %}
+        <div class="d-flex flex-wrap gap-2">
+            {% if perms.inventario.add_producto %}
+            <a href="{% url 'agregar_producto' %}" class="btn btn-outline-primary">Agregar producto</a>
+            {% endif %}
+            {% if perms.inventario.add_producto and perms.inventario.change_producto and perms.inventario.add_categoria %}
+            <a href="{% url 'importar_productos_excel' %}" class="btn btn-outline-secondary">Importar Excel</a>
+            {% endif %}
+            <a href="{% url 'inicio' %}#productos" class="btn btn-outline-secondary">Gestión de inventario</a>
+        </div>
+        {% endif %}
+    </header>
+    {% if not catalogo_nativo %}
+    <div class="card mb-3" data-buscador-manual>
+        <div class="card-body productos-filtros">
+            <div>
+                <label class="form-label" for="productos-consulta">Buscar productos</label>
+                <input id="productos-consulta" class="form-control" type="search" autocomplete="off"
+                       maxlength="200" placeholder="Nombre, SKU o código de barras" aria-describedby="productos-estado" disabled>
+            </div>
+            <div>
+                <label class="form-label" for="productos-categoria">Categoría</label>
+                <select id="productos-categoria" class="form-select" disabled><option value="">Todas</option></select>
+            </div>
+        </div>
+    </div>
+    <p id="productos-estado" class="text-body-secondary" role="status">Cargando catálogo…</p>
+    <button type="button" id="productos-reintentar" class="btn btn-outline-secondary mb-3" hidden>Reintentar</button>
+    <noscript><style>#productos-estado, .productos-filtros {display:none}</style>
+        <p><a href="{% url 'productos' %}?vista=lista">Ver el catálogo sin JavaScript</a></p>
+    </noscript>
+    {% endif %}
+    <div class="card table-responsive" role="region" aria-label="Precios de productos" tabindex="0" {% if not catalogo_nativo %}hidden{% endif %} id="productos-tabla">
+        <table class="table table-sm productos-tabla mb-0">
+            <thead><tr>
+                <th scope="col">Nombre</th><th scope="col">SKU</th>
+                <th scope="col">Categoría</th><th scope="col" class="text-end">Precio de venta</th>
+            </tr></thead>
+            <tbody id="productos-filas">
+                {% for producto in pagina %}
+                <tr>
+                    <th scope="row"><a href="{% url 'consultar_producto' producto.pk %}">{{ producto.nombre }}</a></th>
+                    <td>{{ producto.sku|default:'—' }}</td>
+                    <td>{{ producto.categoria.nombre|default:'—' }}</td>
+                    <td class="productos-precio">{{ producto.precio|clp }}</td>
+                </tr>
+                {% empty %}{% if catalogo_nativo %}<tr><td colspan="4">No hay productos activos.</td></tr>{% endif %}{% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if catalogo_nativo %}
+        {% if pagina.has_other_pages %}
+        <nav class="operaciones-accesos mt-3" aria-label="Páginas de productos">
+            {% if pagina.has_previous %}<a href="?vista=lista&amp;page={{ pagina.previous_page_number }}">Anterior</a>{% endif %}
+            <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+            {% if pagina.has_next %}<a href="?vista=lista&amp;page={{ pagina.next_page_number }}">Siguiente</a>{% endif %}
+        </nav>
+        {% endif %}
+    {% else %}
+    <nav class="operaciones-accesos mt-3" id="productos-paginacion" aria-label="Páginas de productos" hidden>
+        <button id="productos-anterior" type="button" class="btn btn-sm btn-outline-secondary">Anterior</button>
+        <span id="productos-pagina"></span>
+        <button id="productos-siguiente" type="button" class="btn btn-sm btn-outline-secondary">Siguiente</button>
+    </nav>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block extra_js %}
+{% if not catalogo_nativo %}<script type="module" src="{% static 'js/productos.js' %}"></script>{% endif %}
+{% endblock %}

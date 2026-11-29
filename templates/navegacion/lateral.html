@@ -17,7 +17,14 @@
                 {% include "navegacion/enlace.html" with clave="pos" ruta="punto_venta" icono="cart3" etiqueta="Punto de venta" %}
             {% endif %}
             {% if perms.inventario.view_venta %}
-                {% include "navegacion/enlace.html" with clave="ventas" ruta="listar_ventas" icono="clock-history" etiqueta="Historial de ventas" %}
+                {% if es_administrador_nav %}
+                    {% include "navegacion/enlace.html" with clave="ventas" ruta="listar_ventas" icono="clock-history" etiqueta="Historial de ventas" %}
+                {% else %}
+                    {% include "navegacion/enlace.html" with clave="ventas" ruta="listar_ventas" icono="clock-history" etiqueta="Mis ventas" %}
+                {% endif %}
+            {% endif %}
+            {% if not es_administrador_nav and perms.inventario.view_producto %}
+                {% include "navegacion/enlace.html" with clave="productos" ruta="productos" icono="boxes" etiqueta="Productos" %}
             {% endif %}
             {% if perms.inventario.consultar_caja or perms.inventario.abrir_caja %}
                 {% include "navegacion/enlace.html" with clave="caja" ruta="caja_gestion" icono="cash-stack" etiqueta="Caja" %}
@@ -27,8 +34,8 @@
             {% if perms.inventario.consultar_cuentas_por_cobrar %}
                 {% include "navegacion/enlace.html" with clave="fiados" ruta="fiados_panel" icono="wallet2" etiqueta="Fiados" %}
             {% endif %}
-            {% if perms.inventario.view_producto %}
-                {% include "navegacion/enlace.html" with clave="productos" ruta="inicio" fragmento="#productos" icono="boxes" etiqueta="Productos" %}
+            {% if es_administrador_nav and perms.inventario.view_producto %}
+                {% include "navegacion/enlace.html" with clave="productos" ruta="productos" icono="boxes" etiqueta="Productos" %}
             {% endif %}
             {% if es_administrador_nav and perms.inventario.view_cliente %}
                 {% include "navegacion/enlace.html" with clave="clientes" ruta="listar_clientes" icono="person-vcard" etiqueta="Clientes" %}

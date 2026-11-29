@@ -7,6 +7,8 @@
     <meta name="csrf-token" content="{{ csrf_token }}">
     <title>{% block title %}STOCKEX{% endblock %}</title>
     {% include "navegacion/preferencias.html" %}
+    {% bienvenida_stockex request as bienvenida %}
+    {% if bienvenida %}<link rel="stylesheet" href="{% static 'css/bienvenida.css' %}">{% endif %}
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet"
           integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css"
@@ -17,8 +19,24 @@
     {% block extra_css %}{% endblock %}
 </head>
 <body class="light-mode">
+    {% if bienvenida %}
+        <div id="stockex-bienvenida" class="stockex-bienvenida stockex-bienvenida-entrada" role="status" hidden>
+            {% include "navegacion/bienvenida.html" with mensaje=bienvenida.mensaje only %}
+        </div>
+        <script>
+            (() => {
+                const bienvenida = document.getElementById('stockex-bienvenida');
+                if (document.readyState !== 'loading') return;
+                const finalizar = () => { bienvenida.hidden = true; };
+                document.addEventListener('DOMContentLoaded', finalizar, {once: true});
+                window.addEventListener('pagehide', finalizar, {once: true});
+                document.addEventListener('focusin', finalizar, {once: true});
+                bienvenida.hidden = false;
+            })();
+        </script>
+    {% endif %}
     <a class="skip-link visually-hidden-focusable" href="#main-content">Saltar al contenido</a>
-    {% seccion_stockex request.resolver_match as seccion %}
+    {% seccion_stockex request.resolver_match es_administrador_nav as seccion %}
     <div class="stockex-shell{% if user.is_authenticated %} stockex-authenticated{% endif %}">
         {% if user.is_authenticated %}{% include "navegacion/lateral.html" %}{% endif %}
         <div class="stockex-workspace">

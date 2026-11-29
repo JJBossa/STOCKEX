@@ -26,17 +26,18 @@
     </header>
 
     <noscript><p class="alert alert-warning">Habilita JavaScript para registrar ventas.</p></noscript>
-    <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+    <section class="pos-estado-caja" data-caja-estado="{{ caja_abierta|yesno:'abierta,cerrada' }}" aria-label="Estado de caja">
         <strong id="pos-estado-caja" role="status">{% if caja_abierta %}Caja abierta{% else %}Caja cerrada{% endif %}</strong>
         <span id="pos-caja-cerrada" {% if caja_abierta %}hidden{% endif %}>
+            Para registrar una venta nueva, primero debe abrirse la caja.
             {% if perms.inventario.abrir_caja %}
-            <a href="{% url 'caja_gestion' %}">Ir a apertura</a> para registrar una venta nueva.
+            <a href="{% url 'caja_gestion' %}">Ir a apertura</a>.
             {% else %}
-            Solicita al responsable que abra la caja para registrar una venta nueva.
+            Solicita la apertura al responsable.
             {% endif %}
         </span>
         <button class="btn btn-sm btn-outline-secondary" type="button" id="pos-actualizar-caja" hidden>Consultar estado de caja</button>
-    </div>
+    </section>
     <p class="pos-aviso" id="pos-error" role="alert" tabindex="-1"></p>
     <p class="pos-aviso pos-aviso-info" id="pos-estado" role="status"></p>
     <p id="pos-sesion" hidden><a href="{% url 'punto_venta' %}">Volver a abrir el punto de venta</a></p>
@@ -87,11 +88,14 @@
                     <div data-buscador-manual>
                         {% include 'inventario/buscador_productos.html' %}
                     </div>
-                    <p class="pos-ayuda" id="pos-vacio">Agrega un producto para comenzar.</p>
-                    <div class="pos-linea pos-linea-cabecera" id="pos-columnas" aria-hidden="true" hidden>
-                        <span>Producto</span><span>Unitario</span><span>Cantidad</span><span>Subtotal</span>
+                    <div class="pos-carrito">
+                        <h2>Productos de la venta</h2>
+                        <p class="pos-ayuda" id="pos-vacio">Agrega un producto para comenzar.</p>
+                        <div class="pos-linea pos-linea-cabecera" id="pos-columnas" aria-hidden="true" hidden>
+                            <span>Producto</span><span>Unitario</span><span>Cantidad</span><span>Subtotal</span>
+                        </div>
+                        <ul class="pos-lineas" id="pos-lineas" aria-label="Productos en la venta"></ul>
                     </div>
-                    <ul class="pos-lineas" id="pos-lineas" aria-label="Productos en la venta"></ul>
                 </div>
             </fieldset>
 
@@ -238,7 +242,7 @@
             </div>
             <div class="modal-body">
                 <p><strong>Venta rápida.</strong> Ingresa el monto. En efectivo, deja el monto recibido vacío para pago exacto.</p>
-                <p><strong>Venta detallada.</strong> Busca por nombre, SKU o categoría. Enfoca el buscador antes de escanear. Usa las flechas y Enter para agregar productos.</p>
+                <p><strong>Venta detallada.</strong> Busca por nombre o SKU. Enfoca el buscador antes de escanear. Usa las flechas y Enter para agregar productos.</p>
                 <p class="mb-0">Usa Ctrl+Enter para registrar desde el formulario, fuera del buscador. Si hay una venta pendiente, reintenta desde la misma pestaña y cuenta.</p>
             </div>
         </div>

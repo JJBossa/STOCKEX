@@ -83,7 +83,7 @@ function initAutocompletado() {
     const searchInputs = document.querySelectorAll('input[type="text"][placeholder*="Buscar"], input[type="search"]');
     
     searchInputs.forEach(input => {
-        if (input.closest('[data-buscador-manual]')) return;
+        if (input.closest('[data-buscador-manual], [data-buscador-productos]')) return;
         let timeoutId = null;
         let autocompleteContainer = null;
         

@@ -93,6 +93,8 @@ function montarPuntoVenta(raiz) {
     let pendiente = null, claveEdicion = null, preciosNuevos = null;
     let enviando = false, revisarClave = false;
     let cajaAbierta = raiz.dataset.cajaAbierta === "true";
+    let estadoDisponible = true;
+    const cajaPermiteVender = () => estadoDisponible && cajaAbierta;
 
     const modalidad = () => formulario.elements.modalidad.value;
     const metodo = () => formulario.elements.metodo.value;
@@ -140,12 +142,16 @@ function montarPuntoVenta(raiz) {
     function mostrarEstado() {
         edicion.disabled = pago.disabled = bloqueado();
         bloqueBusqueda.inert = bloqueado();
-        registrar.disabled = enviando || revisarClave || Boolean(preciosNuevos) || (!cajaAbierta && !pendiente);
+        registrar.disabled = enviando || revisarClave || Boolean(preciosNuevos) || (!cajaPermiteVender() && !pendiente);
         registrar.textContent = enviando ? "Registrando…" : pendiente ? "Reintentar registro" : "Registrar venta";
-        elemento("atajo").hidden = enviando || bloqueado() || !cajaAbierta;
+        elemento("atajo").hidden = enviando || bloqueado() || !cajaPermiteVender();
         formulario.setAttribute("aria-busy", String(enviando));
-        elemento("estado-caja").textContent = cajaAbierta ? "Caja abierta" : "Caja cerrada";
-        elemento("caja-cerrada").hidden = cajaAbierta;
+        const estadoCaja = elemento("estado-caja");
+        estadoCaja.textContent = !estadoDisponible ? "Estado de caja no disponible"
+            : cajaAbierta ? "Caja abierta" : "Caja cerrada";
+        estadoCaja.parentElement.dataset.cajaEstado = !estadoDisponible ? "no-disponible"
+            : cajaAbierta ? "abierta" : "cerrada";
+        elemento("caja-cerrada").hidden = cajaAbierta || !estadoDisponible;
     }
 
     const actualizarCaja = elemento("actualizar-caja");
@@ -161,9 +167,12 @@ function montarPuntoVenta(raiz) {
             const datos = await respuesta.json();
             if (typeof datos.abierta !== "boolean") throw new Error("Estado desconocido");
             cajaAbierta = datos.abierta;
+            estadoDisponible = true;
             avisar();
             mostrarEstado();
         } catch {
+            estadoDisponible = false;
+            mostrarEstado();
             avisar("No se pudo consultar el estado de caja. Comprueba tu conexión o vuelve a abrir el POS.", error);
         } finally {
             actualizarCaja.disabled = false;
@@ -439,6 +448,7 @@ function montarPuntoVenta(raiz) {
             retirarPendiente();
             claveEdicion = conservarClave;
             cajaAbierta = false;
+            estadoDisponible = true;
             avisar("La caja está cerrada. La venta no se registró y sus datos se conservan.");
             return error;
         }
@@ -476,7 +486,7 @@ function montarPuntoVenta(raiz) {
     }
 
     async function enviarVenta(datos) {
-        if (enviando || revisarClave || preciosNuevos || (!cajaAbierta && !pendiente)) return;
+        if (enviando || revisarClave || preciosNuevos || (!cajaPermiteVender() && !pendiente)) return;
         estado.textContent = "";
         elemento("sesion").hidden = true;
         avisar();
@@ -537,7 +547,7 @@ function montarPuntoVenta(raiz) {
 
     formulario.addEventListener("submit", evento => {
         evento.preventDefault();
-        if (enviando || revisarClave || preciosNuevos || (!cajaAbierta && !pendiente)) return;
+        if (enviando || revisarClave || preciosNuevos || (!cajaPermiteVender() && !pendiente)) return;
         if (pendiente) return enviarVenta();
         avisar();
         const datos = armarDatos();

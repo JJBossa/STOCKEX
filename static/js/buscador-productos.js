@@ -1,6 +1,6 @@
 const LIMITE = 12;
 const INTERVALO = 60_000;
-const PRECIO = new Intl.NumberFormat("es-CL", {style: "currency", currency: "CLP"});
+export const PRECIO = new Intl.NumberFormat("es-CL", {style: "currency", currency: "CLP"});
 
 function normalizar(texto) {
     return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
@@ -20,7 +20,7 @@ export function indexarProductos(productos) {
     });
 }
 
-export function buscarProductos(indice, consulta) {
+export function buscarProductos(indice, consulta, limite = LIMITE) {
     const texto = normalizar(consulta);
     if (!texto) return [];
     const palabras = texto.split(" ");
@@ -33,9 +33,23 @@ export function buscarProductos(indice, consulta) {
         else if (campos.some(campo => campo.startsWith(texto))) rango = 2;
         else if (palabras.every(palabra => campos.some(campo => campo.includes(palabra)))) rango = 3;
         else continue;
-        if (grupos[rango].length < LIMITE) grupos[rango].push(producto);
+        if (grupos[rango].length < limite) grupos[rango].push(producto);
     }
-    return grupos.flat().slice(0, LIMITE);
+    return grupos.flat().slice(0, limite);
+}
+
+export async function obtenerCatalogo(url, {etag, signal} = {}) {
+    const respuesta = await fetch(url, {
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "error",
+        headers: etag ? {"If-None-Match": etag} : {},
+        signal,
+    });
+    if (respuesta.status === 304 && etag) return null;
+    if (!respuesta.ok) throw new Error("Catálogo no disponible");
+    const datos = await respuesta.json();
+    return {indice: indexarProductos(datos.productos), etag: respuesta.headers.get("ETag")};
 }
 
 export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = false} = {}) {
@@ -44,6 +58,7 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
     const estado = raiz.querySelector("[data-estado]");
     const reintentar = raiz.querySelector("[data-reintentar]");
     const seleccion = enlaceDetalle ? raiz.querySelector("[data-seleccion]") : null;
+    const rutaDetalle = raiz.closest("[data-detalle-consulta]")?.dataset.detalleConsulta || raiz.dataset.detalle;
     let indice = null, etag = null, pendiente = null, ultimoIntento = 0;
     let resultados = [], activo = -1, abierto = false;
 
@@ -96,7 +111,8 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
         }));
         lista.hidden = !abierto || resultados.length === 0;
         entrada.setAttribute("aria-expanded", String(!lista.hidden));
-        estado.textContent = !entrada.value.trim() ? `Catálogo listo · ${indice.length} productos`
+        estado.textContent = !indice.length ? "No hay productos activos."
+            : !entrada.value.trim() ? `Catálogo listo · ${indice.length} productos`
             : resultados.length === 1 ? "1 resultado visible"
                 : resultados.length ? `${resultados.length} resultados visibles` : "Sin resultados";
     }
@@ -108,8 +124,8 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
             resultados = [];
             lista.replaceChildren();
         }
-        if (seleccion && raiz.dataset.detalle) {
-            seleccion.href = raiz.dataset.detalle.replace(/0\/$/, `${producto.id}/`);
+        if (seleccion && rutaDetalle) {
+            seleccion.href = rutaDetalle.replace(/0\/$/, `${producto.id}/`);
             seleccion.textContent = `Ver ${producto.nombre}`;
             seleccion.hidden = false;
         }
@@ -138,19 +154,9 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
         raiz.setAttribute("aria-busy", "true");
         if (!indice) estado.textContent = "Cargando catálogo…";
         try {
-            const respuesta = await fetch(raiz.dataset.catalogo, {
-                cache: "no-store",
-                credentials: "same-origin",
-                redirect: "error",
-                headers: etag ? {"If-None-Match": etag} : {},
-                signal: control.signal,
-            });
-            if (respuesta.status === 304 && indice) return;
-            if (!respuesta.ok) throw new Error("Catálogo no disponible");
-            const datos = await respuesta.json();
-            if (control.signal.aborted) return;
-            indice = indexarProductos(datos.productos);
-            etag = respuesta.headers.get("ETag");
+            const catalogo = await obtenerCatalogo(raiz.dataset.catalogo, {etag, signal: control.signal});
+            if (control.signal.aborted || !catalogo) return;
+            ({indice, etag} = catalogo);
             if (seleccion) seleccion.hidden = true;
             renderizar();
             raiz.dispatchEvent(new Event("catalogo-actualizado"));
@@ -216,7 +222,7 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
         entrada.value = "";
         limpiarCatalogo();
     });
-    window.setInterval(revalidar, INTERVALO);
+    if (!raiz.closest("[data-revalidar-al-volver]")) window.setInterval(revalidar, INTERVALO);
     actualizar();
     return {actualizar, productoPorId: id => indice?.find(({producto}) => producto.id === id)?.producto};
 }

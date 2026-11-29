@@ -1973,3 +1973,23 @@ class SolicitudCorreoCierre(models.Model):
 
     class Meta:
         default_permissions = ()
+
+
+class PreferenciasOperativas(models.Model):
+    class Pantalla(models.TextChoices):
+        INICIO = "inicio", "Inicio"
+        PUNTO_VENTA = "punto_venta", "Punto de venta"
+        PRODUCTOS = "productos", "Productos"
+        VENTAS = "listar_ventas", "Mis ventas"
+
+    usuario = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="preferencias_operativas"
+    )
+    pantalla_inicial = models.CharField(
+        max_length=20, choices=Pantalla.choices, default=Pantalla.INICIO
+    )
+    loader_habilitado = models.BooleanField(default=False)
+    mensaje_bienvenida = models.CharField(max_length=140, blank=True)
+
+    class Meta:
+        default_permissions = ()
