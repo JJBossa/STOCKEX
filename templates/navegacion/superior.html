@@ -32,6 +32,9 @@
                 <li><hr class="dropdown-divider"></li>
                 <li><h2 class="dropdown-header">Configuración</h2></li>
                 {% if es_administrador_nav %}
+                {% if perms.inventario.eliminar_ventas_definitivamente and perms.inventario.view_venta or perms.inventario.limpiar_sesiones_prueba and perms.inventario.view_venta and perms.inventario.consultar_cierres_caja and perms.inventario.consultar_cuentas_por_cobrar and perms.inventario.consultar_correo_cierre %}
+                <li><a class="dropdown-item" href="{% url 'mantenimiento_financiero' %}"><i class="bi bi-tools" aria-hidden="true"></i> Mantenimiento financiero</a></li>
+                {% endif %}
                 <li><a class="dropdown-item" href="{% url 'gestionar_backups' %}"><i class="bi bi-database" aria-hidden="true"></i> Copias de seguridad</a></li>
                 {% endif %}
                 <li>

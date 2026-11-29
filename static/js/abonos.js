@@ -6,6 +6,7 @@ const idValido = id => Number.isSafeInteger(id) && id > 0;
 const uuidValido = clave => typeof clave === "string" && /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(clave);
 const montoValido = monto => Number.isSafeInteger(monto) && monto > 0 && monto <= 999_999_999_999;
 const rechazosDefinitivos = new Map([
+    [410, new Set(["operacion_retirada"])],
     [400, new Set(["json_invalido", "campos_invalidos", "entero_invalido", "texto_invalido", "metodo_pago_invalido", "uuid_invalido"])],
     [404, new Set(["cuenta_no_encontrada"])],
     [409, new Set(["cuenta_no_pagable", "cuenta_inconsistente", "abono_supera_saldo", "caja_no_abierta", "sesion_requerida", "sesion_cambiada"])],

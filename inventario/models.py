@@ -2120,3 +2120,38 @@ class PreferenciasOperativas(models.Model):
 
     class Meta:
         default_permissions = ()
+
+
+class EliminacionFinanciera(models.Model):
+    """Comprobante independiente de los registros financieros retirados."""
+
+    class Tipo(models.TextChoices):
+        VENTAS = "ventas", "Ventas"
+        CAJAS = "cajas", "Sesiones de caja"
+
+    id = models.UUIDField(primary_key=True, editable=False)
+    usuario = models.ForeignKey(User, on_delete=models.PROTECT)
+    fecha = models.DateTimeField(auto_now_add=True, db_index=True)
+    tipo = models.CharField(max_length=10, choices=Tipo.choices)
+    motivo = models.CharField(max_length=500)
+    referencias = models.JSONField()
+    cantidad = models.PositiveIntegerField()
+    importe_original = models.DecimalField(max_digits=17, decimal_places=0)
+    resultado = models.CharField(max_length=16, default="eliminada", editable=False)
+
+    class Meta:
+        ordering = ("-fecha", "-pk")
+        default_permissions = ()
+        permissions = (
+            ("eliminar_ventas_definitivamente", "Puede eliminar ventas de prueba"),
+            ("limpiar_sesiones_prueba", "Puede limpiar sesiones de caja de prueba"),
+        )
+
+
+class OperacionFinancieraRetirada(models.Model):
+    """Huella de una clave ya consumida, incluso tras borrar su operación."""
+
+    huella = models.CharField(max_length=64, primary_key=True, editable=False)
+
+    class Meta:
+        default_permissions = ()

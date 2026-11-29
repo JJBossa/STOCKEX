@@ -9,6 +9,7 @@ const clasificaciones = {cuadrada: "Caja cuadrada", faltante: "Faltante", sobran
 const clasificar = diferencia => diferencia === 0n ? "cuadrada" : diferencia < 0n ? "faltante" : "sobrante";
 const operaciones = {apertura: "Apertura", ingreso: "Ingreso", retiro: "Retiro", cierre: "Cierre"};
 const rechazos = new Map([
+    [410, new Set(["operacion_retirada"])],
     [400, new Set(["json_invalido", "campos_invalidos", "entero_invalido", "texto_invalido",
         "uuid_invalido", "tipo_invalido", "observaciones_requeridas"])],
     [404, new Set(["sesion_no_encontrada"])],
@@ -392,7 +393,7 @@ function montarCaja(raiz) {
                     await refrescar("El cierre fue rechazado porque cambió el resumen. Pulsa Actualizar para revisar y confirmar nuevamente.");
                 } else {
                     avisar(datos.mensaje || "El servidor rechazó la operación.");
-                    if (["caja_abierta", "caja_cerrada"].includes(datos.error)) {
+                    if (["caja_abierta", "caja_cerrada", "operacion_retirada"].includes(datos.error)) {
                         requiereActualizar = true;
                         await refrescar("El estado de caja cambió. Pulsa Actualizar para consultarlo.");
                     }

@@ -471,3 +471,9 @@ if CELERY_TASK_ALWAYS_EAGER:
 CORREO_CIERRE = correo_cierre_desde_entorno(os.environ)
 if os.environ.get("CIERRE_CORREO_PROXY_HTTPS") == "true":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+
+LIMPIEZA_DATOS_PRUEBA_HABILITADA = (
+    os.environ.get("LIMPIEZA_DATOS_PRUEBA_HABILITADA", "false").strip().lower()
+    == "true"
+)

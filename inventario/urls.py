@@ -7,6 +7,7 @@ from . import views_administracion
 from . import views_caja
 from . import views_correo_cierre
 from . import views_gestion_caja
+from . import views_limpieza
 from . import views_fiados
 from . import views_panel_fiados
 from . import views_extra
@@ -38,6 +39,24 @@ from . import views_idioma
 from . import views_reportes_programados
 
 urlpatterns = [
+    path(
+        "mantenimiento/", views_limpieza.mantenimiento, name="mantenimiento_financiero"
+    ),
+    path(
+        "mantenimiento/<str:tipo>/revisar/",
+        views_limpieza.previa,
+        name="limpieza_previa",
+    ),
+    path(
+        "mantenimiento/<str:tipo>/confirmar/",
+        views_limpieza.confirmar,
+        name="limpieza_confirmar",
+    ),
+    path(
+        "mantenimiento/recibo/<uuid:solicitud>/",
+        views_limpieza.recibo,
+        name="limpieza_recibo",
+    ),
     path("estadisticas/", views_administracion.estadisticas, name="estadisticas"),
     path("api/catalogo-productos/", catalogo_productos, name="catalogo_productos"),
     path("productos/", productos, name="productos"),

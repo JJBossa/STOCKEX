@@ -447,6 +447,8 @@ def test_migracion_caja_compartida_y_recuperacion_anterior(
         MigrationExecutor(connection).migrate(anterior)
         assert sesion_model.objects.get(pk=compartida.pk).resumen_cierre == instantanea
         MigrationExecutor(connection).migrate(nueva)
+        # La apertura invoca el servicio actual con el esquema completo instalado.
+        call_command("migrate", "inventario", verbosity=0)
         activa = abrir(admin_user)
         with pytest.raises(RuntimeError, match="eliminaría su propiedad"):
             MigrationExecutor(connection).migrate(anterior)
