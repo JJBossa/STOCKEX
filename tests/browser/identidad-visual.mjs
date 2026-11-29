@@ -52,14 +52,14 @@ try {
     await page.locator("#id_username").fill("pos-administrador");
     await page.locator("#id_password").fill("contraseña incorrecta");
     await page.getByRole("button", {name: "Iniciar sesión", exact: true}).click();
-    await page.getByRole("alert").getByText("Usuario o contraseña incorrectos.").waitFor();
+    await page.getByRole("alert").getByText("El usuario o la contraseña son incorrectos.").waitFor();
     assert.equal(await page.locator("#id_username").inputValue(), "pos-administrador");
     await entrar(page, "pos-administrador");
     const links = await nav(page).getByRole("link").allTextContents();
-    assert.deepEqual(links.slice(0, 7).map(texto => texto.trim()), [
-        "Inicio", "Punto de venta", "Historial de ventas", "Caja", "Fiados", "Productos", "Clientes",
+    assert.deepEqual(links.map(texto => texto.trim()), [
+        "Inicio", "Estadísticas", "Punto de venta", "Historial de ventas", "Caja", "Fiados y abonos",
+        "Productos", "Categorías", "Clientes", "Usuarios",
     ]);
-    for (const nombre of ["Usuarios", "Categorías", "Reportes"]) await link(page, nombre).waitFor();
     await link(page, "Punto de venta").click();
     assert.equal(await link(page, "Punto de venta").getAttribute("aria-current"), "page");
     assert.equal(await page.locator("#stockex-section-title").textContent(), "Punto de venta");
@@ -136,7 +136,7 @@ try {
     await restoredPage.locator("#modalAyuda").waitFor({state: "hidden"});
 
     if (process.env.STOCKEX_EXCEL_SINTETICO) {
-        await restoredPage.goto(origin + "/");
+        await restoredPage.goto(origin + "/productos/");
         await main(restoredPage).getByRole("link", {name: "Importar Excel", exact: true}).click();
         await restoredPage.locator("#archivo").setInputFiles(process.env.STOCKEX_EXCEL_SINTETICO);
         await restoredPage.getByRole("button", {name: "Ver vista previa", exact: true}).click();

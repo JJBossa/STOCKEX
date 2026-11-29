@@ -421,6 +421,7 @@ class Venta(models.Model):
             ("registrar_venta", "Puede registrar ventas de punto de venta"),
             ("anular_venta", "Puede anular ventas de punto de venta"),
             ("registrar_venta_fiada", "Puede registrar ventas fiadas"),
+            ("consultar_estadisticas", "Puede consultar estadísticas administrativas"),
         )
         indexes = [
             models.Index(fields=["-fecha", "-id"], name="venta_fecha_id_desc_idx")

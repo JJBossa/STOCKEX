@@ -113,7 +113,7 @@ def test_catalogo_consultas_y_medicion(client, admin_user, cantidad):
         f"{len(consultas)} SQL total, p50 {median(tiempos):.2f} ms"
     )
     if cantidad == 531:
-        inicio = client.get(reverse("inicio"))
-        assert b"data-buscador-productos" in inicio.content
-        assert b"buscador-productos.js" in inicio.content
-        assert b"Bebida sint\xc3\xa9tica 0530" not in inicio.content
+        productos = client.get(reverse("productos"))
+        assert b"data-catalogo-tabla" in productos.content
+        assert b"productos.js" in productos.content
+        assert b"Bebida sint\xc3\xa9tica 0530" not in productos.content

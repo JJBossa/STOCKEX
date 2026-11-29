@@ -230,6 +230,10 @@ def registrar_movimiento(usuario, sesion_id, clave, datos):
         return ResultadoCaja(movimiento)
 
 
+def calcular_efectivo_esperado(inicial, ventas, abonos, ingresos, retiros):
+    return inicial + ventas + abonos + ingresos - retiros
+
+
 def resumir_caja(sesion):
     """Compone el resumen bajo el bloqueo común de caja."""
     ventas = resumir_ventas(sesion.ventas.all())
@@ -264,11 +268,12 @@ def resumir_caja(sesion):
         cantidad_ingresos=Count("pk", filter=ingresos),
         cantidad_retiros=Count("pk", filter=retiros),
     )
-    esperado = (
-        sesion.efectivo_inicial
-        + recibido["efectivo"]["total"]
-        + movimientos["ingresos"]
-        - movimientos["retiros"]
+    esperado = calcular_efectivo_esperado(
+        sesion.efectivo_inicial,
+        recibido["efectivo"]["ventas_directas"],
+        recibido["efectivo"]["abonos"],
+        movimientos["ingresos"],
+        movimientos["retiros"],
     )
     return {
         "efectivo_inicial": sesion.efectivo_inicial,

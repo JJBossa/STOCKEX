@@ -40,6 +40,9 @@ REGISTRAR_FIADO = "inventario.registrar_venta_fiada"
 CONSULTAR_CUENTAS = "inventario.consultar_cuentas_por_cobrar"
 REGISTRAR_ABONO = "inventario.registrar_abono"
 PENDIENTES = Q(estado__in=CuentaPorCobrar.ESTADOS_PENDIENTES)
+IMPORTE_DEUDA = Cast("monto_total", BigIntegerField()) - Cast(
+    "monto_pagado", BigIntegerField()
+)
 
 
 def fecha_opcional(valor):
@@ -110,6 +113,41 @@ def cuentas_auditadas(cuentas):
     ).annotate(
         inconsistente=Case(When(coherente, then=Value(False)), default=Value(True))
     )
+
+
+def resumen_deuda(auditadas, vencidas):
+    totales = auditadas.aggregate(
+        saldo=Sum(IMPORTE_DEUDA, filter=PENDIENTES, default=0),
+        vencido=Sum(IMPORTE_DEUDA, filter=vencidas, default=0),
+        clientes=Count(
+            Coalesce("cliente__principal_id", "cliente_id"),
+            filter=PENDIENTES,
+            distinct=True,
+        ),
+        pendientes=Count("pk", filter=PENDIENTES),
+        inconsistentes=Count("pk", filter=Q(inconsistente=True)),
+    )
+    if totales["inconsistentes"]:
+        totales["saldo"] = totales["vencido"] = None
+    return totales
+
+
+def resumen_abonos(abonos, auditadas):
+    totales = abonos.aggregate(
+        importe=Sum(Cast("monto", BigIntegerField()), default=0),
+        cantidad=Count("pk"),
+        requieren_revision=Count(
+            "pk",
+            filter=Exists(
+                auditadas.filter(
+                    pk=OuterRef("cuenta_por_cobrar_id"), inconsistente=True
+                )
+            ),
+        ),
+    )
+    if totales["requieren_revision"]:
+        totales["importe"] = None
+    return totales
 
 
 def error_conciliacion():

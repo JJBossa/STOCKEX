@@ -1,0 +1,160 @@
+{% extends "inventario/administracion/base.html" %}
+{% load ventas_tags l10n %}
+{% block title %}Estadísticas · STOCKEX{% endblock %}
+{% block content %}
+<div class="admin-panel">
+    <header class="admin-cabecera">
+        <div>
+            <h1>Estadísticas</h1>
+            {% if resultados %}<p>{{ operador }} · <time datetime="{{ desde|date:'Y-m-d' }}">{{ desde|date:'d/m/Y' }}</time> – <time datetime="{{ hasta|date:'Y-m-d' }}">{{ hasta|date:'d/m/Y' }}</time></p>{% endif %}
+        </div>
+        {% if historial %}
+        <a class="btn btn-outline-primary" href="{{ historial }}"><i class="bi bi-clock-history" aria-hidden="true"></i> Ver historial filtrado</a>
+        {% endif %}
+    </header>
+    {% if error_consulta %}
+    <p role="alert" class="alert alert-danger">No se pudieron consultar las estadísticas. Vuelve a cargar la página.</p>
+    {% else %}
+    <form method="get" action="{% url 'estadisticas' %}" class="admin-tarjeta" aria-label="Filtros de estadísticas">
+        <div class="admin-filtros">
+            {% for campo in filtros %}
+            <div>
+                {{ campo.label_tag }}{{ campo }}
+                {% if campo.errors %}
+                <div class="admin-error" id="{{ campo.auto_id }}_error" role="alert">{{ campo.errors }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% if filtros.non_field_errors %}
+        <div class="admin-error mt-2" role="alert">{{ filtros.non_field_errors }}</div>
+        {% endif %}
+        <div class="admin-filtros-acciones">
+            <p class="admin-nota">Hora de Chile. Para un rango personalizado, indica ambas fechas (máximo {{ max_dias|unlocalize }} días).</p>
+            <div class="admin-acciones">
+                <a class="btn btn-outline-secondary btn-sm" href="{% url 'estadisticas' %}">Limpiar filtros</a>
+                <button class="btn btn-primary btn-sm" type="submit">Aplicar filtros</button>
+            </div>
+        </div>
+    </form>
+
+    {% if resultados %}
+    <section aria-labelledby="admin-resultados">
+        <h2 class="admin-subtitulo" id="admin-resultados">Resultados del período</h2>
+        <dl class="admin-indicadores">
+            {% if estado != "anulada" %}
+            <div class="admin-tarjeta admin-indicador admin-indicador-principal"><dt>Ventas vigentes</dt><dd>{{ resultados.vigentes.total|clp }}</dd><dd class="admin-nota">{{ resultados.vigentes.cantidad }} venta{{ resultados.vigentes.cantidad|pluralize }}</dd></div>
+            <div class="admin-tarjeta admin-indicador"><dt>Promedio por venta</dt><dd>{{ resultados.vigentes.promedio|clp }}</dd></div>
+            <div class="admin-tarjeta admin-indicador"><dt>Ventas fiadas</dt><dd>{{ resultados.fiados.total|clp }}</dd><dd class="admin-nota">{{ resultados.fiados.cantidad }} venta{{ resultados.fiados.cantidad|pluralize }}</dd></div>
+            <div class="admin-tarjeta admin-indicador"><dt>Cobros directos en ventas</dt><dd>{{ resultados.cobros_directos.total|clp }}</dd><dd class="admin-nota">Efectivo, tarjeta y transferencia</dd></div>
+            {% if abonos %}
+            <div class="admin-tarjeta admin-indicador">
+                <dt>Abonos recibidos</dt>
+                {% if abonos.requieren_revision %}
+                <dd class="admin-nota admin-aviso">Requieren conciliación</dd>
+                {% else %}
+                <dd>{{ abonos.importe|clp }}</dd><dd class="admin-nota">{{ abonos.cantidad }} abono{{ abonos.cantidad|pluralize }}</dd>
+                {% endif %}
+            </div>
+            {% endif %}
+            {% endif %}
+            {% if estado != "vigente" %}
+            <div class="admin-tarjeta admin-indicador"><dt>Monto de ventas anuladas</dt><dd>{{ resultados.anuladas.total|clp }}</dd><dd class="admin-nota">{{ resultados.anuladas.cantidad }} venta{{ resultados.anuladas.cantidad|pluralize }} · importe original</dd></div>
+            {% endif %}
+        </dl>
+    </section>
+
+    <div class="admin-columnas admin-columnas-graficos">
+        <section class="admin-tarjeta" aria-labelledby="admin-evolucion">
+            <h2 id="admin-evolucion">Evolución de ventas {% if estado == "anulada" %}anuladas{% else %}vigentes{% endif %}</h2>
+            <p class="admin-nota">{{ resultados.agrupacion }} · fecha de la venta</p>
+            {% if estado == "anulada" and resultados.anuladas.cantidad or estado != "anulada" and resultados.vigentes.cantidad %}
+            <fieldset class="admin-serie">
+                <legend class="visually-hidden">Medida del gráfico de evolución</legend>
+                <input class="btn-check" type="radio" name="medida" id="admin-evolucion-monto" checked>
+                <label class="btn btn-outline-primary btn-sm" for="admin-evolucion-monto">Monto vendido</label>
+                <input class="btn-check" type="radio" name="medida" id="admin-evolucion-cantidad">
+                <label class="btn btn-outline-primary btn-sm" for="admin-evolucion-cantidad">Cantidad de ventas</label>
+                <div class="admin-serie-monto">
+                    {% include "inventario/administracion/serie.html" with grafico=resultados.grafico_monto es_monto=True only %}
+                </div>
+                <div class="admin-serie-cantidad">
+                    {% include "inventario/administracion/serie.html" with grafico=resultados.grafico_cantidad only %}
+                </div>
+                <div class="admin-eje">
+                    <span>{{ resultados.serie.0.0 }}</span><span>{{ resultados.serie|last|first }}</span>
+                </div>
+            </fieldset>
+            {% else %}<p class="admin-vacio">No hay ventas {% if estado == "anulada" %}anuladas{% else %}vigentes{% endif %} para estos filtros.</p>{% endif %}
+            <details class="admin-desplegable">
+                <summary>Ver datos de evolución</summary>
+                <div class="admin-tabla admin-tabla-serie" tabindex="0" role="region" aria-label="Datos de evolución">
+                    <table class="table table-sm">
+                        <thead><tr><th scope="col">Intervalo</th><th scope="col">Monto</th><th scope="col">Ventas</th></tr></thead>
+                        <tbody>
+                        {% for fecha, importe in resultados.serie %}
+                        <tr><th scope="row">{{ fecha }}</th><td>{{ importe.total|clp }}</td><td>{{ importe.cantidad }}</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        </section>
+
+        <section class="admin-tarjeta" aria-labelledby="admin-pagos">
+            <h2 id="admin-pagos">Ventas {% if estado == "anulada" %}anuladas{% else %}vigentes{% endif %} por método</h2>
+            <p class="admin-nota">Método registrado en la venta. Fiado corresponde a crédito otorgado.</p>
+            {% if estado == "anulada" and resultados.anuladas.cantidad or estado != "anulada" and resultados.vigentes.cantidad %}
+            {% include "inventario/administracion/pagos.html" with pagos=resultados.pagos escala=resultados.escala_pagos only %}
+            {% else %}<p class="admin-vacio">No hay ventas para desglosar.</p>{% endif %}
+        </section>
+    </div>
+
+    <section class="admin-tarjeta" aria-labelledby="admin-operadores">
+        <h2 id="admin-operadores">Resultados por operador</h2>
+        <p class="admin-nota">Las ventas se atribuyen a quien las registró. El volumen puede variar según el turno y la afluencia.</p>
+        {% if operadores %}
+        <div class="admin-tabla" tabindex="0" role="region" aria-labelledby="admin-operadores">
+            <table class="table table-sm admin-tabla-operadores">
+                <thead>
+                    <tr>
+                        <th scope="col">Operador</th>
+                        {% if estado != "anulada" %}
+                        <th scope="col">Total vendido</th><th scope="col">Ventas vigentes</th><th scope="col">Promedio por venta</th>
+                        {% endif %}
+                        {% if estado != "vigente" %}
+                        <th scope="col">Monto anulado</th><th scope="col">Ventas anuladas</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in operadores %}
+                    <tr>
+                        <th scope="row">{{ fila.nombre }}</th>
+                        {% if estado != "anulada" %}
+                        <td class="admin-celda-barra"><strong>{{ fila.vigentes.total|clp }}</strong>
+                            <meter aria-hidden="true" max="{{ escala_operadores|unlocalize }}" value="{{ fila.vigentes.total|magnitud|unlocalize }}"></meter>
+                        </td>
+                        <td>{{ fila.vigentes.cantidad }}</td><td>{{ fila.vigentes.promedio|clp }}</td>
+                        {% endif %}
+                        {% if estado != "vigente" %}
+                        <td {% if estado == "anulada" %}class="admin-celda-barra"{% endif %}>{{ fila.anuladas.total|clp }}
+                            {% if estado == "anulada" %}
+                            <meter aria-hidden="true" max="{{ escala_operadores|unlocalize }}" value="{{ fila.anuladas.total|magnitud|unlocalize }}"></meter>
+                            {% endif %}
+                        </td><td>{{ fila.anuladas.cantidad }}</td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}<p class="admin-vacio">No hay operadores con ventas en el período.</p>{% endif %}
+        {% if estado != "vigente" %}
+        <p class="admin-nota admin-pie">Las ventas anuladas se muestran por fecha e importe original. El detalle de cada venta indica cuándo se anuló, si se registró esa fecha.</p>
+        {% endif %}
+    </section>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

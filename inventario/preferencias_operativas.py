@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 from django.urls import Resolver404, resolve, reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from .access import ventas_visibles
+from .access import PERMISO_ESTADISTICAS, ventas_visibles
 from .models import PreferenciasOperativas
 from .utils import es_administrador
 
@@ -29,7 +29,13 @@ DESTINOS_NEXT = {
     "mis_favoritos": (),
     "detalle_producto": (),
 }
-DESTINOS_ADMIN = {"dashboard", "reportes_avanzados", "gestionar_categorias"}
+DESTINOS_ADMIN = {"gestionar_categorias"}
+RUTAS_ESTADISTICAS = {
+    "estadisticas",
+    "dashboard",
+    "reportes_avanzados",
+    "graficos_ventas",
+}
 CLAVE_BIENVENIDA = "bienvenida_operativa"
 
 
@@ -60,7 +66,12 @@ def destino_siguiente(request, usuario, siguiente):
     except (Resolver404, ValueError):
         return None
     nombre = ruta.url_name
-    if nombre in DESTINOS_ADMIN:
+    if nombre in RUTAS_ESTADISTICAS:
+        permitido = es_administrador(usuario) and usuario.has_perms(
+            (PERMISO_ESTADISTICAS, "inventario.view_venta")
+        )
+        url = url._replace(path=reverse("estadisticas"))
+    elif nombre in DESTINOS_ADMIN:
         permitido = es_administrador(usuario)
     elif nombre == "detalle_venta":
         permitido = ventas_visibles(usuario).filter(pk=ruta.kwargs["venta_id"]).exists()

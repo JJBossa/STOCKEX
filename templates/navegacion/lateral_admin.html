@@ -1,0 +1,45 @@
+<h2 class="stockex-nav-group" id="stockex-nav-general">General</h2>
+<ul aria-labelledby="stockex-nav-general">
+    {% include "navegacion/enlace.html" with clave="inicio" ruta="inicio" icono="house-door" etiqueta="Inicio" %}
+    {% if perms.inventario.consultar_estadisticas and perms.inventario.view_venta %}
+    {% include "navegacion/enlace.html" with clave="estadisticas" ruta="estadisticas" icono="bar-chart" etiqueta="Estadísticas" %}
+    {% endif %}
+</ul>
+{% if perms.inventario.registrar_venta or perms.inventario.view_venta or perms.inventario.consultar_caja or perms.inventario.abrir_caja or perms.inventario.supervisar_cajas or perms.inventario.consultar_cierres_caja or perms.inventario.consultar_cuentas_por_cobrar %}
+<h2 class="stockex-nav-group" id="stockex-nav-operaciones">Operaciones</h2>
+<ul aria-labelledby="stockex-nav-operaciones">
+    {% if perms.inventario.registrar_venta %}
+    {% include "navegacion/enlace.html" with clave="pos" ruta="punto_venta" icono="cart3" etiqueta="Punto de venta" %}
+    {% endif %}
+    {% if perms.inventario.view_venta %}
+    {% include "navegacion/enlace.html" with clave="ventas" ruta="listar_ventas" icono="clock-history" etiqueta="Historial de ventas" %}
+    {% endif %}
+    {% if perms.inventario.consultar_caja or perms.inventario.abrir_caja %}
+    {% include "navegacion/enlace.html" with clave="caja" ruta="caja_gestion" icono="cash-stack" etiqueta="Caja" %}
+    {% elif perms.inventario.supervisar_cajas %}
+    {% include "navegacion/enlace.html" with clave="caja" ruta="caja_supervision" icono="cash-stack" etiqueta="Caja" %}
+    {% elif perms.inventario.consultar_cierres_caja %}
+    {% include "navegacion/enlace.html" with clave="caja" ruta="caja_historial" icono="cash-stack" etiqueta="Caja" %}
+    {% endif %}
+    {% if perms.inventario.consultar_cuentas_por_cobrar %}
+    {% include "navegacion/enlace.html" with clave="fiados" ruta="fiados_panel" icono="wallet2" etiqueta="Fiados y abonos" %}
+    {% endif %}
+</ul>
+{% endif %}
+{% if perms.inventario.view_producto or perms.inventario.view_categoria or perms.inventario.view_cliente or perms.auth.view_user %}
+<h2 class="stockex-nav-group" id="stockex-nav-gestion">Gestión</h2>
+<ul aria-labelledby="stockex-nav-gestion">
+    {% if perms.inventario.view_producto %}
+    {% include "navegacion/enlace.html" with clave="productos" ruta="productos" icono="boxes" etiqueta="Productos" %}
+    {% endif %}
+    {% if perms.inventario.view_categoria %}
+    {% include "navegacion/enlace.html" with clave="categorias" ruta="gestionar_categorias" icono="tags" etiqueta="Categorías" %}
+    {% endif %}
+    {% if perms.inventario.view_cliente %}
+    {% include "navegacion/enlace.html" with clave="clientes" ruta="listar_clientes" icono="person-vcard" etiqueta="Clientes" %}
+    {% endif %}
+    {% if perms.auth.view_user %}
+    {% include "navegacion/enlace.html" with clave="usuarios" ruta="listar_usuarios" icono="people" etiqueta="Usuarios" %}
+    {% endif %}
+</ul>
+{% endif %}

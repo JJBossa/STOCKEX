@@ -100,7 +100,8 @@ class TestReportesViews:
     def test_reportes_avanzados_autenticado(self, client, admin_user):
         """Test que se puede acceder a reportes cuando se está autenticado"""
         client.force_login(admin_user)
-        response = client.get(reverse('reportes_avanzados'))
+        response = client.get(reverse("reportes_avanzados"), follow=True)
+        assert response.redirect_chain == [(reverse("estadisticas"), 302)]
         assert response.status_code == 200
 
 

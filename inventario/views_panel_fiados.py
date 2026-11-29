@@ -8,7 +8,7 @@ from django.db.models import (
     Subquery,
     Sum,
 )
-from django.db.models.functions import Cast, Coalesce
+from django.db.models.functions import Coalesce
 from django.http import Http404, QueryDict
 from django.shortcuts import render
 from django.urls import reverse
@@ -21,6 +21,7 @@ from .access import permiso_requerido, ventas_visibles
 from .bloqueo_caja import id_sesion_activa
 from .busqueda_clientes import clientes_encontrados, tipo_coincidencia
 from .historial_ventas import SANTIAGO
+from .fiados import IMPORTE_DEUDA
 from .models import Cliente, CuentaPorCobrar, PagoCliente
 from .peticion_financiera import comprobar_cuenta
 from .views_fiados import LIMITE_PAGINA, cliente_existente, cuenta_json
@@ -32,9 +33,6 @@ CUENTAS = {
     "todas": Q(),
 }
 FILTROS_PANEL = ("q", "deuda", "vencidas", "activo", "orden", "page")
-IMPORTE_DEUDA = Cast("monto_total", BigIntegerField()) - Cast(
-    "monto_pagado", BigIntegerField()
-)
 
 
 def hoy_chile():
@@ -42,34 +40,10 @@ def hoy_chile():
 
 
 def indicadores(auditadas, vencidas, hoy):
-    totales = auditadas.aggregate(
-        saldo=Sum(IMPORTE_DEUDA, filter=fiados.PENDIENTES, default=0),
-        vencido=Sum(IMPORTE_DEUDA, filter=vencidas, default=0),
-        clientes=Count(
-            Coalesce("cliente__principal_id", "cliente_id"),
-            filter=fiados.PENDIENTES,
-            distinct=True,
-        ),
-        pendientes=Count("pk", filter=fiados.PENDIENTES),
-        inconsistentes=Count("pk", filter=Q(inconsistente=True)),
-    )
-    abonos_hoy = PagoCliente.objects.filter(fecha_pago=hoy)
-    recibidos = abonos_hoy.aggregate(
-        importe=Sum(Cast("monto", BigIntegerField()), default=0),
-        requieren_revision=Count(
-            "pk",
-            filter=Exists(
-                auditadas.filter(
-                    pk=OuterRef("cuenta_por_cobrar_id"), inconsistente=True
-                )
-            ),
-        ),
-    )
-    if totales["inconsistentes"]:
-        totales["saldo"] = totales["vencido"] = None
-    totales["abonos_hoy"] = (
-        None if recibidos["requieren_revision"] else recibidos["importe"]
-    )
+    totales = fiados.resumen_deuda(auditadas, vencidas)
+    totales["abonos_hoy"] = fiados.resumen_abonos(
+        PagoCliente.objects.filter(fecha_pago=hoy), auditadas
+    )["importe"]
     return totales
 
 

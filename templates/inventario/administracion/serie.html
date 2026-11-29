@@ -1,0 +1,10 @@
+{% load ventas_tags %}
+<div class="admin-eje-y" aria-hidden="true">
+    <span>{% if es_monto %}{{ grafico.maximo|clp }}{% else %}{{ grafico.maximo }}{% endif %}</span>
+    <span>{% if es_monto %}{{ grafico.minimo|clp }}{% else %}{{ grafico.minimo }}{% endif %}</span>
+</div>
+<svg class="admin-grafico" viewBox="-2 -3 644 150" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <path class="admin-grafico-guia" d="M0 0H640 M0 72H640 M0 144H640"/>
+    <path class="admin-grafico-base" d="M0 {{ grafico.cero }}H640"/>
+    <polyline class="admin-grafico-linea" points="{{ grafico.puntos }}"/>
+</svg>

@@ -3,6 +3,7 @@ from .views_catalogo import catalogo_productos, consultar_producto, productos
 from .views_importacion_productos import importar_productos_excel
 from .views_registro_ventas import registrar_venta_pos
 from . import views
+from . import views_administracion
 from . import views_caja
 from . import views_correo_cierre
 from . import views_gestion_caja
@@ -37,6 +38,7 @@ from . import views_idioma
 from . import views_reportes_programados
 
 urlpatterns = [
+    path("estadisticas/", views_administracion.estadisticas, name="estadisticas"),
     path("api/catalogo-productos/", catalogo_productos, name="catalogo_productos"),
     path("productos/", productos, name="productos"),
     path("productos/<int:producto_id>/", consultar_producto, name="consultar_producto"),

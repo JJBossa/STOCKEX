@@ -3,42 +3,21 @@
 {% block title %}Gestionar Categorías - STOCKEX{% endblock %}
 
 {% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{% url 'inicio' %}"><i class="bi bi-house-door"></i> Inicio</a></li>
-        <li class="breadcrumb-item active" aria-current="page"><i class="bi bi-tags"></i> Categorías</li>
-    </ol>
-</nav>
-
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-tags-fill text-primary"></i> Gestionar Categorías</h2>
-    <div>
-        <a href="{% url 'inicio' %}" class="btn btn-outline-secondary me-2">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
-        </a>
+<header class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+    <h1 class="mb-0">Categorías</h1>
+    {% if perms.inventario.add_categoria %}
         <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#categoriaModal" onclick="limpiarFormulario()">
-            <i class="bi bi-plus-circle"></i> Nueva Categoría
+            <i class="bi bi-plus-circle" aria-hidden="true"></i> Nueva categoría
         </button>
-    </div>
-</div>
-
-{% if messages %}
-<div class="mb-3">
-    {% for message in messages %}
-    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
-        {{ message }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-    {% endfor %}
-</div>
-{% endif %}
+    {% endif %}
+</header>
 
 <div class="card">
     <div class="card-body">
         {% if categorias %}
-        <div class="table-responsive">
-            <table class="table table-hover">
-                <thead class="table-dark">
+        <div class="table-responsive" role="region" aria-label="Categorías" tabindex="0">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
                     <tr>
                         <th>Color</th>
                         <th>Nombre</th>
@@ -59,12 +38,16 @@
                             <span class="badge bg-secondary">{{ categoria.producto_count }} producto{{ categoria.producto_count|pluralize }}</span>
                         </td>
                         <td>
-                            <button type="button" class="btn btn-sm btn-warning" onclick="editarCategoria({{ categoria.id }})" title="Editar">
-                                <i class="bi bi-pencil"></i>
+                            {% if perms.inventario.change_categoria %}
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="editarCategoria({{ categoria.id }})" aria-label="Editar {{ categoria.nombre }}">
+                                <i class="bi bi-pencil" aria-hidden="true"></i>
                             </button>
-                            <button type="button" class="btn btn-sm btn-danger" onclick="confirmarEliminar({{ categoria.id }}, '{{ categoria.nombre }}', {{ categoria.producto_count }})" title="Eliminar">
-                                <i class="bi bi-trash"></i>
+                            {% endif %}
+                            {% if perms.inventario.delete_categoria %}
+                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmarEliminar({{ categoria.id }}, '{{ categoria.nombre|escapejs }}', {{ categoria.producto_count }})" aria-label="Eliminar {{ categoria.nombre }}">
+                                <i class="bi bi-trash" aria-hidden="true"></i>
                             </button>
+                            {% endif %}
                         </td>
                     </tr>
                     {% endfor %}
@@ -72,11 +55,7 @@
             </table>
         </div>
         {% else %}
-        <div class="text-center py-5">
-            <i class="bi bi-tags" style="font-size: 4rem; color: #ccc;"></i>
-            <h4 class="mt-3">No hay categorías</h4>
-            <p class="text-muted">Crea tu primera categoría para organizar tus productos.</p>
-        </div>
+        <p class="text-body-secondary mb-0">No hay categorías registradas.</p>
         {% endif %}
     </div>
 </div>
