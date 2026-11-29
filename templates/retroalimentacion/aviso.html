@@ -1,0 +1,6 @@
+<div class="alert alert-{% if nivel == 'error' %}danger{% elif nivel == 'procesamiento' %}info{% else %}{{ nivel|default:'info' }}{% endif %}{% if cerrar %} alert-dismissible{% endif %}" role="{% if nivel == 'error' or nivel == 'warning' %}alert{% else %}status{% endif %}"{% if aviso_id %} id="{{ aviso_id }}" hidden{% endif %}>
+    <i class="bi {% if nivel == 'success' %}bi-check-circle{% elif nivel == 'error' %}bi-x-octagon{% elif nivel == 'warning' %}bi-exclamation-triangle{% elif nivel == 'procesamiento' %}bi-hourglass-split{% else %}bi-info-circle{% endif %}" aria-hidden="true"></i>
+    {% if titulo %}<strong>{{ titulo }}</strong>{% endif %}
+    {% if texto or aviso_id %}<span{% if aviso_id %} data-aviso-texto{% endif %}>{{ texto }}</span>{% endif %}
+    {% if cerrar %}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar aviso"></button>{% endif %}
+</div>

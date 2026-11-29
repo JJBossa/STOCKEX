@@ -1,7 +1,12 @@
+from uuid import uuid4
+
 from django.core import signing
 from django.core.exceptions import PermissionDenied, RequestDataTooBig
 from django.core.files.uploadhandler import FileUploadHandler
+from django.http import HttpResponseRedirect, JsonResponse
 from django.shortcuts import render
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_http_methods
 
@@ -12,6 +17,7 @@ from .lectura_productos_excel import MAX_ARCHIVO, ExcelInvalido, leer_excel
 PLANTILLA = "inventario/importar_productos_excel.html"
 SALT = "inventario.importar_productos_excel.v1"
 VIGENCIA = 15 * 60
+COMPROBANTE = "importacion_productos_comprobante"
 
 
 class LimiteExcel(FileUploadHandler):
@@ -38,6 +44,7 @@ class LimiteExcel(FileUploadHandler):
 @csrf_exempt
 @permiso_requerido("inventario.add_producto", administrativo=True)
 @require_http_methods(["GET", "POST"])
+@never_cache
 def importar_productos_excel(request):
     if not request.user.has_perms(
         ("inventario.change_producto", "inventario.add_categoria")
@@ -52,28 +59,48 @@ def importar_productos_excel(request):
 @csrf_protect
 def procesar_formulario(request):
     if request.method == "GET":
-        return render(request, PLANTILLA)
+        clave = request.GET.get("comprobante")
+        ultimo = request.session.get(COMPROBANTE, {})
+        if clave and clave == ultimo.get("clave"):
+            return render(
+                request, PLANTILLA, {"resumen": ultimo["resumen"], "importado": True}
+            )
+        return render(request, PLANTILLA, {"comprobante_no_disponible": bool(clave)})
     archivo = request.FILES.get("archivo")
     token = request.POST.get("vista_previa")
+    confirmar_importacion = request.POST.get("accion") == "confirmar"
     try:
         if not archivo or len(request.FILES.getlist("archivo")) != 1:
             raise ExcelInvalido("Selecciona un único archivo Excel.")
         catalogo = leer_excel(archivo, archivo.name)
-        if request.POST.get("accion") == "confirmar":
+        if confirmar_importacion:
             return confirmar(request, catalogo, token)
         plan = planificar(catalogo)
-        contexto = {"resumen": plan.resumen}
+        contexto = {
+            "resumen": plan.resumen,
+            "filas_invalidas": len({error.fila for error in plan.resumen.errores}),
+        }
         if not plan.resumen.errores:
             contexto["vista_previa"] = signing.dumps(
                 [request.user.pk, catalogo.huella, plan.version], salt=SALT
             )
         return render(request, PLANTILLA, contexto)
     except ExcelInvalido as error:
+        if (
+            confirmar_importacion
+            and request.headers.get("Accept") == "application/json"
+        ):
+            return JsonResponse({"error": str(error)}, status=400)
         contexto = {"error": str(error)}
-        if token and request.POST.get("accion") == "confirmar":
+        if token and confirmar_importacion:
             contexto["vista_previa"] = token
         return render(request, PLANTILLA, contexto, status=400)
     except ConflictoImportacion as error:
+        if (
+            confirmar_importacion
+            and request.headers.get("Accept") == "application/json"
+        ):
+            return JsonResponse({"error": str(error)}, status=409)
         return render(request, PLANTILLA, {"error": str(error)}, status=409)
 
 
@@ -93,4 +120,23 @@ def confirmar(request, catalogo, token):
             "El archivo difiere de la vista previa. Genera una nueva."
         )
     resumen = importar(catalogo, version=version, usuario=request.user)
-    return render(request, PLANTILLA, {"resumen": resumen, "importado": True})
+    clave = uuid4().hex
+    request.session[COMPROBANTE] = {
+        "clave": clave,
+        "resumen": {
+            "validas": resumen.validas,
+            "nuevos": resumen.nuevos,
+            "actualizados": resumen.actualizados,
+            "sin_cambios": resumen.sin_cambios,
+            "precio_un_peso_total": len(resumen.precio_un_peso),
+            "precio_un_peso": [
+                {"sku": fila.sku, "fila": fila.fila, "nombre": fila.nombre}
+                for fila in resumen.precio_un_peso[:20]
+            ],
+            "sin_categoria": resumen.sin_categoria,
+        },
+    }
+    url = f"{reverse('importar_productos_excel')}?comprobante={clave}"
+    if request.headers.get("Accept") == "application/json":
+        return JsonResponse({"comprobante": url})
+    return HttpResponseRedirect(url, status=303)

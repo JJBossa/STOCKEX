@@ -44,17 +44,7 @@
             <main id="main-content" class="main-container" tabindex="-1">
                 {% if messages %}
                     {% for message in messages %}
-                    <div class="alert {% if message.level_tag == 'error' %}alert-danger{% else %}alert-{{ message.level_tag|default:'info' }}{% endif %} alert-dismissible fade show" role="alert">
-                        {% if message.level_tag == 'success' %}
-                            <i class="bi bi-check-circle" aria-hidden="true"></i>
-                        {% elif message.level_tag == 'error' or message.level_tag == 'warning' %}
-                            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-                        {% else %}
-                            <i class="bi bi-info-circle" aria-hidden="true"></i>
-                        {% endif %}
-                        {{ message }}
-                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar aviso"></button>
-                    </div>
+                        {% include "retroalimentacion/aviso.html" with nivel=message.level_tag texto=message cerrar=True only %}
                     {% endfor %}
                 {% endif %}
                 {% block content %}{% endblock %}

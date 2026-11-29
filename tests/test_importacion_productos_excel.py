@@ -353,10 +353,15 @@ def test_web_permiso_csrf_y_archivo_temporal(
 
     assert enviar(client, data, token=token, accion="confirmar").status_code == 403
     final = enviar(client, data, token=token, csrf=csrf, accion="confirmar")
-    assert final.status_code == 200 and final.context["importado"]
+    assert final.status_code == 303
+    comprobante = client.get(final["Location"])
+    assert comprobante.status_code == 200 and comprobante.context["importado"]
+    assert comprobante.context["resumen"]["nuevos"] == 1
+    assert client.get(final["Location"]).context["resumen"]["nuevos"] == 1
+    assert not client.get(url).context.get("importado")
     repetida = enviar(client, data, token=token, csrf=csrf, accion="confirmar")
-    assert repetida.status_code == 200
-    assert repetida.context["resumen"].sin_cambios == 1
+    assert repetida.status_code == 303
+    assert client.get(repetida["Location"]).context["resumen"]["sin_cambios"] == 1
     assert Producto.objects.count() == HistorialPrecio.objects.count() == 1
     assert list(tmp_path.iterdir()) == []
 
