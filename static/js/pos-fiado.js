@@ -3,8 +3,14 @@ import {recortar, uuidV4} from "./solicitud-financiera.js";
 const clp = new Intl.NumberFormat("es-CL", {style: "currency", currency: "CLP"});
 const clienteValido = cliente => cliente && Number.isSafeInteger(cliente.id) && cliente.id > 0
     && typeof cliente.nombre === "string" && (cliente.rut === null || typeof cliente.rut === "string");
+const rechazosAlta = new Map([
+    [400, new Set(["campos_invalidos", "cliente_invalido", "json_invalido", "uuid_invalido", "clave_invalida"])],
+    [409, new Set(["rut_en_conflicto", "clave_en_conflicto", "clientes_coincidentes", "identidad_no_confirmada"])],
+    [413, new Set(["payload_demasiado_grande"])],
+    [415, new Set(["tipo_de_contenido_invalido"])],
+]);
 
-export function montarFiado(raiz, usuario) {
+export function montarFiado(raiz, usuario, altaGuardada) {
     const elemento = nombre => raiz.querySelector("#pos-" + nombre);
     const panel = elemento("fiado");
     const campo = elemento("cliente-buscar");
@@ -14,7 +20,7 @@ export function montarFiado(raiz, usuario) {
     const notas = elemento("fiado-notas");
     const dialogo = elemento("fiado-confirmacion");
     let cliente, saldo, buscandoSaldo, controlSaldo, controlBusqueda, temporizador;
-    let resultados = [], opcionActiva = -1, confirmar, totalActual = 0;
+    let resultados = [], opcionActiva = -1, confirmar, consultaMostrada, totalActual = 0;
 
     const headers = {"X-Stockex-Account": usuario};
     const etiqueta = c => `${c.nombre}${c.rut ? " · RUT " + c.rut : ""} · #${c.id}`;
@@ -25,7 +31,8 @@ export function montarFiado(raiz, usuario) {
         let texto = buscandoSaldo ? "Consultando saldo…" : "Saldo no disponible.";
         if (saldo) {
             texto = `Saldo anterior ${clp.format(saldo.saldo)} · Saldo proyectado ${clp.format(BigInt(saldo.saldo) + BigInt(totalActual))} · `
-                + (saldo.limite_credito === 0 ? "Sin tope de crédito." : `Límite ${clp.format(saldo.limite_credito)}.`);
+                + (saldo.limite_credito === 0 ? "Sin tope de crédito."
+                    : `Crédito disponible ${clp.format(Math.max(0, saldo.limite_credito - saldo.saldo))}.`);
         }
         elemento("cliente-saldo").textContent = texto;
         elemento("fiado-revision-saldo").textContent = texto;
@@ -37,6 +44,7 @@ export function montarFiado(raiz, usuario) {
         controlBusqueda?.abort();
         controlBusqueda = null;
         resultados = [];
+        consultaMostrada = null;
         opcionActiva = -1;
         lista.replaceChildren();
         lista.hidden = true;
@@ -87,20 +95,12 @@ export function montarFiado(raiz, usuario) {
 
     function elegir(elegido) {
         seleccionar(elegido);
+        altaGuardada.clienteElegido(elegido);
         elemento("quitar-cliente").focus();
     }
 
-    campo.addEventListener("input", () => {
-        cancelarBusqueda();
-        const consulta = recortar(campo.value);
-        campo.removeAttribute("aria-invalid");
-        if (consulta.length < 2) {
-            aviso.textContent = "Ingresa al menos dos caracteres.";
-            return;
-        }
-        if (consulta.length > 100) return;
+    function buscarClientes(consulta, mostrar, fallar) {
         const peticion = controlBusqueda = new AbortController();
-        aviso.textContent = "Buscando clientes…";
         temporizador = window.setTimeout(async () => {
             try {
                 const url = new URL(panel.dataset.clientes, location.href);
@@ -114,24 +114,41 @@ export function montarFiado(raiz, usuario) {
                 if (controlBusqueda !== peticion || peticion.signal.aborted) return;
                 if (!Array.isArray(datos.clientes) || datos.clientes.length > 20
                     || !datos.clientes.every(clienteValido)) throw new Error("Resultados inválidos");
-                resultados = datos.clientes;
-                resultados.forEach((resultado, i) => {
-                    const opcion = document.createElement("li");
-                    opcion.id = `pos-cliente-opcion-${i}`;
-                    opcion.setAttribute("role", "option");
-                    opcion.setAttribute("aria-selected", "false");
-                    opcion.className = "list-group-item list-group-item-action text-break";
-                    opcion.textContent = etiqueta(resultado);
-                    opcion.addEventListener("click", () => elegir(resultado));
-                    lista.append(opcion);
-                });
-                lista.hidden = resultados.length === 0;
-                campo.setAttribute("aria-expanded", String(!lista.hidden));
-                aviso.textContent = resultados.length ? `${resultados.length} resultados. Usa las flechas y Enter.` : "No se encontraron clientes activos.";
+                mostrar(datos.clientes);
             } catch {
-                if (controlBusqueda === peticion && !peticion.signal.aborted) aviso.textContent = "No se pudieron consultar los clientes.";
+                if (controlBusqueda === peticion && !peticion.signal.aborted) fallar();
             }
         }, 250);
+    }
+
+    campo.addEventListener("input", () => {
+        cancelarBusqueda();
+        const consulta = recortar(campo.value);
+        campo.removeAttribute("aria-invalid");
+        if (consulta.length < 2) {
+            aviso.textContent = "Ingresa al menos dos caracteres.";
+            return;
+        }
+        aviso.textContent = "Buscando clientes…";
+        buscarClientes(consulta, clientes => {
+            consultaMostrada = consulta;
+            resultados = clientes;
+            resultados.forEach((resultado, i) => {
+                const opcion = document.createElement("li");
+                opcion.id = `pos-cliente-opcion-${i}`;
+                opcion.setAttribute("role", "option");
+                opcion.setAttribute("aria-selected", "false");
+                opcion.className = "list-group-item list-group-item-action text-break";
+                opcion.textContent = etiqueta(resultado);
+                opcion.addEventListener("click", () => elegir(resultado));
+                lista.append(opcion);
+            });
+            lista.hidden = resultados.length === 0;
+            campo.setAttribute("aria-expanded", String(!lista.hidden));
+            aviso.textContent = resultados.length ? `${resultados.length} resultados. Usa las flechas y Enter.` : "No se encontraron clientes activos.";
+        }, () => {
+            aviso.textContent = "No se pudieron consultar los clientes.";
+        });
     });
     campo.addEventListener("keydown", evento => {
         if (!["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(evento.key) || evento.isComposing) return;
@@ -153,8 +170,11 @@ export function montarFiado(raiz, usuario) {
     });
     elemento("quitar-cliente").addEventListener("click", () => {
         seleccionar(null);
+        altaGuardada.clienteElegido(null);
         campo.focus();
     });
+    vencimiento.addEventListener("change", () => altaGuardada.guardarBorrador());
+    notas.addEventListener("input", () => altaGuardada.guardarBorrador());
     elemento("fiado-volver").addEventListener("click", () => dialogo.close());
     elemento("fiado-confirmar").addEventListener("click", () => {
         if (!dialogo.open || !confirmar) return;
@@ -165,20 +185,27 @@ export function montarFiado(raiz, usuario) {
     });
 
     const alta = elemento("cliente-alta");
-    if (alta) montarAlta(alta, elemento, headers, elegir);
+    if (alta) montarAlta(alta, elemento, headers, elegir, altaGuardada, {
+        etiqueta, cancelarBusqueda, buscarClientes,
+        consulta: () => recortar(campo.value),
+        coincidencias: nombre => consultaMostrada === nombre ? resultados : null,
+    });
+    campo.disabled = false;
 
     return {
         actualizar,
         cancelarBusqueda,
         cliente: () => cliente,
+        borrador: () => ({fecha_vencimiento: vencimiento.value, notas: notas.value}),
         campos(invalidar) {
             if (!cliente) return invalidar("Selecciona un cliente activo para registrar el fiado.", campo);
             if (!vencimiento.validity.valid) return invalidar("Revisa la fecha de vencimiento.", vencimiento);
             return {cliente_id: cliente.id, fecha_vencimiento: vencimiento.value || null, notas: recortar(notas.value)};
         },
-        restaurar(datos, guardado) {
-            seleccionar(clienteValido(guardado) && guardado.id === datos.cliente_id
-                ? guardado : {id: datos.cliente_id, nombre: "Cliente", rut: null}, false);
+        restaurar(datos, guardado, consultar = false) {
+            const elegido = clienteValido(guardado) && guardado.id === datos.cliente_id
+                ? guardado : datos.cliente_id ? {id: datos.cliente_id, nombre: "Cliente", rut: null} : null;
+            seleccionar(elegido, consultar);
             vencimiento.value = datos.fecha_vencimiento ?? "";
             notas.value = datos.notas;
         },
@@ -198,28 +225,119 @@ export function montarFiado(raiz, usuario) {
     };
 }
 
-function montarAlta(dialogo, elemento, headers, seleccionar) {
+function montarAlta(dialogo, elemento, headers, seleccionar, guardado, busqueda) {
     const formulario = elemento("cliente-formulario");
     const campos = formulario.querySelector("fieldset");
+    const botonAlta = elemento("alta-cliente");
     const boton = elemento("cliente-alta-confirmar");
+    const volver = elemento("cliente-alta-volver");
     const error = elemento("cliente-alta-error");
-    let pendiente, enviando = false;
+    const lista = elemento("cliente-alta-coincidencias");
+    const nombre = formulario.elements.nombre;
+    const operativa = "altaOperativa" in formulario.dataset;
+    const etiquetaInicial = botonAlta.textContent;
+    let pendiente = guardado.pendiente;
+    let enviando = false, buscando = false, revisadas = null;
+
     function actualizar() {
         campos.disabled = Boolean(pendiente);
-        boton.disabled = enviando;
-        boton.textContent = pendiente ? "Reintentar alta" : "Crear y seleccionar";
+        boton.disabled = enviando || buscando;
+        volver.disabled = enviando;
+        botonAlta.textContent = pendiente ? "Recuperar alta pendiente" : etiquetaInicial;
+        boton.textContent = pendiente ? "Reintentar alta" : revisadas ? "Crear otra ficha" : "Crear y seleccionar";
     }
-    elemento("alta-cliente").addEventListener("click", () => {
+
+    function mostrarCoincidencias(clientes) {
+        lista.replaceChildren();
+        for (const cliente of clientes) {
+            const fila = document.createElement("li");
+            const opcion = document.createElement("button");
+            opcion.type = "button";
+            opcion.className = "btn btn-sm btn-outline-secondary text-start text-break w-100";
+            opcion.textContent = busqueda.etiqueta(cliente);
+            opcion.addEventListener("click", () => {
+                dialogo.close();
+                formulario.reset();
+                seleccionar(cliente);
+            });
+            fila.append(opcion);
+            lista.append(fila);
+        }
+    }
+
+    function sugerir(nombreInicial, conocidas = null) {
+        busqueda.cancelarBusqueda();
+        mostrarCoincidencias(conocidas ?? []);
+        buscando = !conocidas && nombreInicial.length >= 2 && nombreInicial.length <= 100;
+        actualizar();
+        if (!buscando) return;
+        busqueda.buscarClientes(nombreInicial, clientes => {
+            mostrarCoincidencias(clientes);
+            buscando = false;
+            actualizar();
+        }, () => {
+            buscando = false;
+            actualizar();
+        });
+    }
+
+    botonAlta.addEventListener("click", () => {
+        if (pendiente) {
+            error.textContent = "Recupera la solicitud original para confirmar si se registró el cliente.";
+        } else if (operativa && !revisadas) {
+            if (!nombre.value) nombre.value = busqueda.consulta();
+            sugerir(nombre.value, busqueda.coincidencias(nombre.value));
+        }
         actualizar();
         dialogo.showModal();
     });
-    elemento("cliente-alta-volver").addEventListener("click", () => dialogo.close());
+    dialogo.addEventListener("close", () => {
+        busqueda.cancelarBusqueda();
+        buscando = false;
+        actualizar();
+    });
+    volver.addEventListener("click", () => dialogo.close());
+    dialogo.addEventListener("cancel", evento => {
+        if (enviando) evento.preventDefault();
+    });
+    formulario.addEventListener("input", ({target}) => {
+        if (revisadas) {
+            revisadas = null;
+            error.textContent = "";
+            actualizar();
+        }
+        if (operativa && target === nombre) sugerir(recortar(nombre.value));
+    });
+    actualizar();
+    botonAlta.disabled = false;
+
     formulario.addEventListener("submit", async evento => {
         evento.preventDefault();
-        if (enviando) return;
-        if (!pendiente) pendiente = {clave: uuidV4(), cuerpo: JSON.stringify(Object.fromEntries(new FormData(formulario)))};
-        enviando = true;
+        if (enviando || buscando) return;
         error.textContent = "";
+        if (pendiente && pendiente.operativa !== operativa) {
+            error.textContent = "El acceso al alta cambió. Recupera la solicitud con los permisos originales.";
+            return;
+        }
+        if (!pendiente) {
+            const datos = Object.fromEntries(new FormData(formulario));
+            if (operativa) {
+                for (const campo of Object.keys(datos)) {
+                    if (campo !== "nombre" && !datos[campo].trim()) delete datos[campo];
+                }
+            }
+            if (revisadas) datos.coincidencias = revisadas;
+            try {
+                const intento = {clave: uuidV4(), cuerpo: JSON.stringify(datos), operativa};
+                guardado.guardar(intento, null);
+                pendiente = intento;
+            } catch {
+                error.textContent = "No se pudo guardar el intento en esta pestaña. Habilita el almacenamiento de sesión.";
+                return;
+            }
+        }
+        enviando = true;
+        mostrarCoincidencias([]);
         actualizar();
         try {
             const respuesta = await fetch(formulario.action, {
@@ -232,20 +350,32 @@ function montarAlta(dialogo, elemento, headers, seleccionar) {
             });
             if (!respuesta.headers.get("Content-Type")?.includes("application/json")) throw new Error("Respuesta inválida");
             const datos = await respuesta.json();
-            if ([200, 201].includes(respuesta.status) && clienteValido(datos) && datos.activo === true
-                && datos.repetida === (respuesta.status === 200)) {
-                pendiente = null;
+            if ([200, 201].includes(respuesta.status) && clienteValido(datos)
+                && typeof datos.activo === "boolean" && datos.repetida === (respuesta.status === 200)) {
+                guardado.guardar(null, datos.activo ? datos : null);
+                pendiente = revisadas = null;
                 formulario.reset();
-                dialogo.close();
-                seleccionar(datos);
-            } else if (respuesta.status === 400 || (respuesta.status === 409 && datos.error === "rut_en_conflicto")) {
-                pendiente = null;
-                error.textContent = datos.mensaje ?? "Revisa los datos del cliente.";
+                if (datos.activo) {
+                    dialogo.close();
+                    seleccionar(datos);
+                } else {
+                    error.textContent = "El cliente del alta está inactivo. Busca otro cliente activo.";
+                }
             } else {
-                throw new Error("Alta pendiente");
+                if (!rechazosAlta.get(respuesta.status)?.has(datos?.error)) throw new Error("Alta pendiente");
+                const original = JSON.parse(pendiente.cuerpo);
+                guardado.guardar(null, null);
+                pendiente = revisadas = null;
+                for (const control of campos.elements) {
+                    if (control.name && typeof original[control.name] === "string") control.value = original[control.name];
+                }
+                if (datos.error === "clientes_coincidentes" && Array.isArray(datos.coincidencias)
+                    && datos.coincidencias.every(id => Number.isSafeInteger(id) && id > 0)) revisadas = datos.coincidencias;
+                if (Array.isArray(datos.clientes) && datos.clientes.every(clienteValido)) mostrarCoincidencias(datos.clientes);
+                error.textContent = datos.mensaje ?? "Revisa los datos del cliente.";
             }
         } catch {
-            error.textContent = "Alta sin confirmar. Reintenta con la misma solicitud o vuelve a buscar al cliente.";
+            error.textContent = "Alta sin confirmar. Reintenta con la misma solicitud.";
         } finally {
             enviando = false;
             actualizar();

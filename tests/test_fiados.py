@@ -1,10 +1,8 @@
 from datetime import date, timedelta
-from io import StringIO
 from uuid import uuid4
 
 import pytest
-from django.contrib.auth.models import Group, Permission
-from django.core.management import call_command
+from django.contrib.auth.models import Permission
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
 from django.test import Client
@@ -444,8 +442,6 @@ def test_vencimiento_y_conciliacion_historica(client, admin_user, deudor, caja_a
 def test_permisos_paginacion_y_csrf(
     admin_user, normal_user, caja_abierta, deudor, monkeypatch
 ):
-    call_command("crear_grupos_permisos", stdout=StringIO())
-    normal_user.groups.add(Group.objects.get(name="Vendedor"))
     cliente = Client(enforce_csrf_checks=True)
     urls = [
         "fiados_buscar_clientes",

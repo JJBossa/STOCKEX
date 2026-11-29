@@ -29,13 +29,16 @@
     <section class="pos-estado-caja" data-caja-estado="{{ caja_abierta|yesno:'abierta,cerrada' }}" aria-label="Estado de caja">
         <strong id="pos-estado-caja" role="status">{% if caja_abierta %}Caja abierta{% else %}Caja cerrada{% endif %}</strong>
         <span id="pos-caja-cerrada" {% if caja_abierta %}hidden{% endif %}>
-            Para registrar una venta nueva, primero debe abrirse la caja.
+            Abre la caja para registrar ventas.
             {% if perms.inventario.abrir_caja %}
-            <a href="{% url 'caja_gestion' %}">Ir a apertura</a>.
+            <a href="{% url 'caja_gestion' %}">Abrir caja</a>
             {% else %}
             Solicita la apertura al responsable.
             {% endif %}
         </span>
+        {% if perms.inventario.consultar_caja %}
+        <a href="{% url 'caja_gestion' %}" id="pos-gestionar-caja" {% if not caja_abierta %}hidden{% endif %}>Gestionar caja</a>
+        {% endif %}
         <button class="btn btn-sm btn-outline-secondary" type="button" id="pos-actualizar-caja" hidden>Consultar estado de caja</button>
     </section>
     <p class="pos-aviso" id="pos-error" role="alert" tabindex="-1"></p>
@@ -127,13 +130,13 @@
                         </div>
                     </div>
                     {% if perms.inventario.registrar_venta_fiada %}
-                    <section id="pos-fiado" hidden
+                    <section id="pos-fiado" data-buscador-manual hidden
                         data-modulo="{% static 'js/pos-fiado.js' %}"
                         data-clientes="{% url 'fiados_buscar_clientes' %}"
                         {% if perms.inventario.consultar_cuentas_por_cobrar %}data-saldo="{% url 'fiados_saldo' 0 %}"{% endif %}>
                         <p class="mb-2">Esta venta queda pendiente de pago.</p>
                         <label class="form-label" for="pos-cliente-buscar">Cliente</label>
-                        <input class="form-control" id="pos-cliente-buscar" type="search" autocomplete="off" maxlength="100"
+                        <input class="form-control" id="pos-cliente-buscar" type="search" autocomplete="off" maxlength="100" disabled
                                role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pos-clientes"
                                aria-describedby="pos-clientes-estado" placeholder="Nombre o RUT">
                         <ul class="list-group mt-1 pos-clientes" id="pos-clientes" role="listbox" aria-label="Clientes encontrados" hidden></ul>
@@ -143,8 +146,8 @@
                             <button class="btn btn-sm btn-outline-secondary mt-1" type="button" id="pos-quitar-cliente">Quitar cliente</button>
                             <p class="pos-ayuda mb-0" id="pos-cliente-saldo" role="status"></p>
                         </div>
-                        {% if es_administrador_nav and perms.inventario.add_cliente %}
-                        <button class="btn btn-sm btn-outline-primary mb-2" type="button" id="pos-alta-cliente">Crear cliente</button>
+                        {% if es_administrador_nav and perms.inventario.add_cliente or perms.inventario.crear_cliente_pos %}
+                        <button class="btn btn-sm btn-outline-primary mb-2" type="button" id="pos-alta-cliente" disabled {% if not caja_abierta %}hidden{% endif %}>{% if es_administrador_nav and perms.inventario.add_cliente %}Crear cliente{% else %}Fiado rápido{% endif %}</button>
                         {% endif %}
                         <label class="form-label" for="pos-fiado-vencimiento">Vencimiento (opcional)</label>
                         <input class="form-control mb-2" id="pos-fiado-vencimiento" type="date" min="0001-01-01" max="9999-12-31">
@@ -165,7 +168,7 @@
     </form>
 
     {% if perms.inventario.registrar_venta_fiada %}
-    <dialog class="stockex-confirmacion card shadow-sm p-3" id="pos-fiado-confirmacion" aria-labelledby="pos-fiado-titulo">
+    <dialog class="stockex-confirmacion shadow-sm p-3" id="pos-fiado-confirmacion" aria-labelledby="pos-fiado-titulo">
         <h2 class="h5" id="pos-fiado-titulo">Confirmar fiado</h2>
         <dl class="mb-2">
             <dt>Cliente</dt><dd class="text-break" id="pos-fiado-revision-cliente"></dd>
@@ -181,13 +184,22 @@
             <button class="btn btn-primary" type="button" id="pos-fiado-confirmar">Confirmar fiado</button>
         </div>
     </dialog>
-    {% if es_administrador_nav and perms.inventario.add_cliente %}
-    <dialog class="stockex-confirmacion card shadow-sm p-3" id="pos-cliente-alta" aria-labelledby="pos-cliente-alta-titulo">
-        <h2 class="h5" id="pos-cliente-alta-titulo">Crear cliente</h2>
+    {% if es_administrador_nav and perms.inventario.add_cliente or perms.inventario.crear_cliente_pos %}
+    <dialog class="stockex-confirmacion shadow-sm p-3" id="pos-cliente-alta" aria-labelledby="pos-cliente-alta-titulo">
+        <h2 class="h5" id="pos-cliente-alta-titulo">Registrar cliente para el fiado</h2>
+        {% if es_administrador_nav and perms.inventario.add_cliente %}
         <form id="pos-cliente-formulario" action="{% url 'crear_cliente' %}" method="post">
+        {% else %}
+        <form id="pos-cliente-formulario" action="{% url 'crear_cliente_pos' %}" method="post" data-alta-operativa>
+        {% endif %}
             <fieldset disabled>
+                {% if es_administrador_nav and perms.inventario.add_cliente %}
                 {% include 'inventario/fiados/campos_cliente.html' %}
+                {% else %}
+                {% include 'inventario/fiados/campos_cliente_pos.html' %}
+                {% endif %}
             </fieldset>
+            <ul class="list-unstyled d-grid gap-1 mt-2 mb-0" id="pos-cliente-alta-coincidencias" aria-label="Clientes coincidentes"></ul>
             <p class="text-danger mt-2" id="pos-cliente-alta-error" role="alert"></p>
             <div class="d-flex justify-content-end flex-wrap gap-2">
                 <button class="btn btn-outline-secondary" type="button" id="pos-cliente-alta-volver">Volver</button>

@@ -24,7 +24,7 @@ from .test_caja import abrir, datos_cierre, movimiento, post
 pytestmark = pytest.mark.django_db
 
 
-def test_pos_cerrado_solo_expone_estado_y_revierte_escrituras(
+def test_pos_cerrado_permite_ir_a_caja_y_revierte_escrituras(
     client, admin_user, normal_user, producto
 ):
     call_command("crear_grupos_permisos", stdout=StringIO())
@@ -51,9 +51,9 @@ def test_pos_cerrado_solo_expone_estado_y_revierte_escrituras(
     assert client.get(estado).json() == {"abierta": False}
     assert "no-store" in client.get(estado)["Cache-Control"]
     assert client.get(pos).context["caja_abierta"] is False
-    assert reverse("caja_gestion") not in client.get(pos).content.decode()
-    assert client.get(reverse("caja_activa")).status_code == 403
-    assert client.get(reverse("caja_gestion")).status_code == 403
+    assert ">Abrir caja</a>" in client.get(pos).content.decode()
+    assert client.get(reverse("caja_activa")).json()["sesion"] is None
+    assert client.get(reverse("caja_gestion")).status_code == 200
     assert client.get(reverse("caja_historial")).status_code == 403
     rechazo = enviar()
     assert (rechazo.status_code, rechazo.json()["error"]) == (409, "caja_no_abierta")

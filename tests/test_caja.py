@@ -513,7 +513,7 @@ def test_permisos_csrf_metodos_y_superficies_de_escritura(
         caja.CONSULTAR_CIERRES,
     }
     assert administrador.has_perms(permisos)
-    assert permisos.isdisjoint(vendedor.get_all_permissions())
+    assert permisos - vendedor.get_all_permissions() == {caja.CONSULTAR_CIERRES}
     segura = Client(enforce_csrf_checks=True)
     assert segura.get(reverse("caja_activa")).status_code == 302
     segura.force_login(administrador)
@@ -534,8 +534,12 @@ def test_permisos_csrf_metodos_y_superficies_de_escritura(
     assert segura.get(reverse("caja_movimiento", args=[pk])).status_code == 405
     assert segura.get(reverse("caja_cerrar", args=[pk])).status_code == 405
 
+    segura.force_login(vendedor)
+    assert segura.get(reverse("caja_activa")).status_code == 200
+    assert segura.get(reverse("caja_cierres")).status_code == 403
+    operador = django_user_model.objects.create_user("caja-sin-delegacion")
     sin_permiso = Client()
-    sin_permiso.force_login(vendedor)
+    sin_permiso.force_login(operador)
     assert sin_permiso.get(reverse("caja_activa")).status_code == 403
     assert sin_permiso.get(reverse("caja_cierres")).status_code == 403
     assert sin_permiso.get(reverse("caja_detalle_cierre", args=[pk])).status_code == 403
@@ -543,9 +547,9 @@ def test_permisos_csrf_metodos_y_superficies_de_escritura(
     assert post(sin_permiso, "caja_movimiento", datos_movimiento, pk).status_code == 403
     assert post(sin_permiso, "caja_cerrar", datos_cierre(sesion), pk).status_code == 403
     with pytest.raises(PermissionDenied):
-        caja.consultar_caja(vendedor)
+        caja.consultar_caja(operador)
     # Una delegación de consulta histórica no concede otras operaciones.
-    vendedor.user_permissions.add(
+    operador.user_permissions.add(
         Permission.objects.get(codename="consultar_cierres_caja")
     )
     assert sin_permiso.get(reverse("caja_cierres")).status_code == 200

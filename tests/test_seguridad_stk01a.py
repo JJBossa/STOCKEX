@@ -175,11 +175,14 @@ def test_operador_incluso_staff_no_puede_cancelar_ni_ver_historial_global_en_adm
     operador.is_staff = True
     operador.save(update_fields=['is_staff'])
     client.force_login(operador)
-    assert client.post(reverse('cancelar_venta', args=[venta.pk])).status_code == 403
-    assert client.get(reverse('admin:inventario_venta_changelist')).status_code == 403
-    assert client.get(reverse('detalle_cuenta_cobrar', args=[cuenta.pk])).status_code == 403
-    assert client.post(reverse('registrar_pago', args=[cuenta.pk])).status_code == 403
-    assert client.post(reverse('procesar_venta')).status_code == 423
+    assert client.post(reverse("cancelar_venta", args=[venta.pk])).status_code == 403
+    assert client.get(reverse("admin:inventario_venta_changelist")).status_code == 403
+    assert (
+        client.get(reverse("detalle_cuenta_cobrar", args=[cuenta.pk])).status_code
+        == 200
+    )
+    assert client.post(reverse("registrar_pago", args=[cuenta.pk])).status_code == 403
+    assert client.post(reverse("procesar_venta")).status_code == 423
     venta.refresh_from_db()
     assert not venta.cancelada
 

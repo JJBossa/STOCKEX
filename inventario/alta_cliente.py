@@ -4,7 +4,10 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from django import forms
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, OperationalError
+from django.db.models import Value
+from django.db.models.functions import Replace, Trim, Upper
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
@@ -12,9 +15,15 @@ from django.views.decorators.http import require_http_methods
 
 from .access import permiso_requerido
 from .bloqueo_caja import sqlite_ocupado
-from .caja import ErrorCaja, identificador
+from .caja import ErrorCaja, identificador, transaccion_caja
+from .fiados import REGISTRAR_FIADO
 from .models import Cliente
 from .peticion_financiera import ErrorJSON, comprobar_cuenta, leer_json
+from .registro_ventas import PERMISO_REGISTRAR_VENTA
+from .rut_clientes import coincidencia_rut, normalizar_rut
+from .views_caja import endpoint_caja
+
+PERMISO_ALTA_POS = "inventario.crear_cliente_pos"
 
 
 class AltaCliente(forms.Form):
@@ -37,38 +46,178 @@ class AltaCliente(forms.Form):
     contacto = forms.CharField(max_length=200, required=False)
 
 
-def guardar_cliente(usuario, parametros, clave):
-    formulario = AltaCliente(parametros)
+class AltaClientePOS(forms.Form):
+    nombre = AltaCliente.base_fields["nombre"]
+    rut = AltaCliente.base_fields["rut"]
+    telefono = AltaCliente.base_fields["telefono"]
+    email = AltaCliente.base_fields["email"]
+    direccion = forms.CharField(required=False, max_length=500)
+    notas = AltaCliente.base_fields["notas"]
+
+    def clean_nombre(self):
+        nombre = " ".join(self.cleaned_data["nombre"].split())
+        if not any(letra.isalnum() for letra in nombre):
+            raise forms.ValidationError("Ingresa un nombre o apodo identificable.")
+        return nombre
+
+    def clean_rut(self):
+        rut = self.cleaned_data["rut"]
+        if not rut:
+            return rut
+        normalizado = normalizar_rut(rut)
+        if not normalizado:
+            raise forms.ValidationError("Revisa el dígito verificador del RUT.")
+        return normalizado
+
+
+def datos_cliente(formulario):
     if not formulario.is_valid():
         campo, errores = next(iter(formulario.errors.items()))
         raise ErrorCaja("cliente_invalido", errores[0], campo=campo)
-    datos = {campo: valor or None for campo, valor in formulario.cleaned_data.items()}
-    datos["tipo_cliente"] = datos["tipo_cliente"] or "natural"
-    datos["limite_credito"] = int(datos["limite_credito"] or 0)
+    return {campo: valor or None for campo, valor in formulario.cleaned_data.items()}
+
+
+def cliente_json(cliente):
+    return {"id": cliente.pk, "nombre": cliente.nombre, "rut": cliente.rut}
+
+
+def identidad_alta(usuario, clave, datos):
+    clave = identificador(clave, "Idempotency-Key")
     try:
         cuerpo = json.dumps(datos, sort_keys=True, ensure_ascii=False).encode()
     except UnicodeEncodeError as error:
         raise ErrorCaja(
             "cliente_invalido", "Revisa los caracteres ingresados."
         ) from error
-    if not clave:
-        # Mantiene el contrato HTML de los clientes anteriores al formulario con clave.
-        return Cliente.objects.create(**datos), True
-    clave = identificador(clave, "Idempotency-Key")
     identificador_alta = uuid5(
         NAMESPACE_URL, f"stockex:alta-cliente:{usuario.pk}:{clave}"
     )
-    huella = hashlib.sha256(cuerpo).hexdigest()
-    cliente, creada = Cliente.objects.get_or_create(
-        clave_alta=identificador_alta, defaults={**datos, "huella_alta": huella}
-    )
+    return identificador_alta, hashlib.sha256(cuerpo).hexdigest()
+
+
+def verificar_huella(cliente, huella):
     if cliente.huella_alta != huella:
         raise ErrorCaja(
             "clave_en_conflicto",
             "Esta clave de alta ya se usó con otros datos.",
             estado=409,
         )
+
+
+def guardar_cliente(usuario, parametros, clave):
+    datos = datos_cliente(AltaCliente(parametros))
+    datos["tipo_cliente"] = datos["tipo_cliente"] or "natural"
+    datos["limite_credito"] = int(datos["limite_credito"] or 0)
+    if not clave:
+        return Cliente.objects.create(**datos), True
+    identificador_alta, huella = identidad_alta(usuario, clave, datos)
+    cliente, creada = Cliente.objects.get_or_create(
+        clave_alta=identificador_alta, defaults={**datos, "huella_alta": huella}
+    )
+    verificar_huella(cliente, huella)
     return cliente, creada
+
+
+def respuesta_alta(cliente, creada):
+    return JsonResponse(
+        {**cliente_json(cliente), "activo": cliente.activo, "repetida": not creada},
+        status=201 if creada else 200,
+    )
+
+
+def verificar_coincidencias_pos(datos, coincidencias_revisadas):
+    rut = datos["rut"]
+    if rut:
+        titular = Cliente.objects.filter(coincidencia_rut(rut)).first()
+        if titular:
+            raise ErrorCaja(
+                "rut_en_conflicto",
+                "El RUT ya está registrado. Selecciona la ficha existente si está activa.",
+                estado=409,
+                clientes=[cliente_json(titular)] if titular.activo else [],
+            )
+
+    nombre = datos["nombre"].upper()
+    nombre_bd = Upper(Trim("nombre"))
+    for minuscula, mayuscula, simple in zip("áéíóúüñ", "ÁÉÍÓÚÜÑ", "AEIOUUN"):
+        nombre_bd = Replace(nombre_bd, Value(minuscula), Value(simple))
+        nombre_bd = Replace(nombre_bd, Value(mayuscula), Value(simple))
+        nombre = nombre.replace(mayuscula, simple)
+    coincidencias = list(
+        Cliente.objects.alias(nombre_busqueda=nombre_bd)
+        .filter(nombre_busqueda=nombre)
+        .only("nombre", "rut", "activo", "limite_credito")
+        .order_by("pk")[:21]
+    )
+    # Ante una ficha restringida, una persona distinta requiere un RUT en ambas fichas.
+    if len(coincidencias) > 20 or any(
+        (not cliente.activo or cliente.limite_credito != 0)
+        and not (rut and normalizar_rut(cliente.rut))
+        for cliente in coincidencias
+    ):
+        raise ErrorCaja(
+            "identidad_no_confirmada",
+            "Hay una ficha con ese nombre que requiere revisión. Usa la ficha existente "
+            "si corresponde o solicita verificar la identidad.",
+            estado=409,
+            clientes=[
+                cliente_json(cliente)
+                for cliente in coincidencias[:20]
+                if cliente.activo
+            ],
+        )
+    ids = [cliente.pk for cliente in coincidencias]
+    if ids != coincidencias_revisadas:
+        raise ErrorCaja(
+            "clientes_coincidentes",
+            "Revisa las coincidencias antes de registrar a otra persona.",
+            estado=409,
+            coincidencias=ids,
+            clientes=[
+                cliente_json(cliente) for cliente in coincidencias if cliente.activo
+            ],
+        )
+
+
+@endpoint_caja(PERMISO_ALTA_POS, escritura=True)
+def crear_cliente_pos(request, clave, datos):
+    if request.headers.get("X-Stockex-Account") is None or not request.user.has_perms(
+        (PERMISO_REGISTRAR_VENTA, REGISTRAR_FIADO)
+    ):
+        raise PermissionDenied
+    if not isinstance(datos, dict):
+        raise ErrorCaja("campos_invalidos", "Revisa los campos del cliente.")
+    campos = {
+        campo: valor for campo, valor in datos.items() if campo != "coincidencias"
+    }
+    coincidencias = datos.get("coincidencias", [])
+    if (
+        not isinstance(coincidencias, list)
+        or len(coincidencias) > 20
+        or any(type(pk) is not int or pk <= 0 for pk in coincidencias)
+        or any(
+            campo not in AltaClientePOS.base_fields or not isinstance(valor, str)
+            for campo, valor in campos.items()
+        )
+    ):
+        raise ErrorCaja("campos_invalidos", "Revisa los campos del cliente.")
+    identificador_alta, huella = identidad_alta(request.user, clave, datos)
+    try:
+        with transaccion_caja():
+            cliente = Cliente.objects.filter(clave_alta=identificador_alta).first()
+            if cliente:
+                verificar_huella(cliente, huella)
+                return respuesta_alta(cliente, False)
+            limpio = datos_cliente(AltaClientePOS(campos))
+            verificar_coincidencias_pos(limpio, coincidencias)
+            cliente = Cliente.objects.create(
+                **limpio, clave_alta=identificador_alta, huella_alta=huella
+            )
+    except IntegrityError as error:
+        raise ErrorCaja(
+            "rut_en_conflicto", "Revisa que el RUT no esté registrado.", estado=409
+        ) from error
+    return respuesta_alta(cliente, True)
 
 
 @never_cache
@@ -100,16 +249,7 @@ def crear_cliente(request):
                 datos = request.POST
             cliente, creada = guardar_cliente(request.user, datos, clave)
             if api:
-                return JsonResponse(
-                    {
-                        "id": cliente.pk,
-                        "nombre": cliente.nombre,
-                        "rut": cliente.rut,
-                        "activo": cliente.activo,
-                        "repetida": not creada,
-                    },
-                    status=201 if creada else 200,
-                )
+                return respuesta_alta(cliente, creada)
             messages.success(request, "Cliente registrado.")
             return redirect("detalle_cliente", cliente_id=cliente.pk)
         except ErrorJSON as error:
