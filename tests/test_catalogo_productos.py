@@ -1,3 +1,4 @@
+from gzip import decompress
 from statistics import median
 from time import perf_counter
 
@@ -79,6 +80,42 @@ def test_version_desde_estado_actual_incluso_con_cambios_masivos(client, admin_u
     assert [item["sku"] for item in cambio.json()["productos"]] == ["002"]
     client.logout()
     assert client.get(url, HTTP_IF_NONE_MATCH=cambio["ETag"]).status_code == 302
+
+
+@pytest.mark.django_db
+def test_catalogo_gzip_respeta_variantes_y_revalidacion(client, admin_user):
+    Producto.objects.bulk_create(
+        [
+            Producto(sku=f"{i:06}", nombre=f"Producto sintético {i}", precio=900)
+            for i in range(40)
+        ]
+    )
+    client.force_login(admin_user)
+    url = reverse("catalogo_productos")
+    original = client.get(url, headers={"Accept-Encoding": "br, gzip;q=0, *;q=1"})
+    comprimida = client.get(url, headers={"Accept-Encoding": "br, gzip;q=0.5"})
+    assert "Content-Encoding" not in original
+    assert comprimida["Content-Encoding"] == "gzip"
+    assert decompress(comprimida.content) == original.content
+    assert len(comprimida.content) < len(original.content)
+    assert comprimida["ETag"] == f'W/{original["ETag"]}'
+
+    condicional = client.get(
+        url, headers={"Accept-Encoding": "gzip", "If-None-Match": comprimida["ETag"]}
+    )
+    assert condicional.status_code == 304
+    assert condicional.content == b""
+    for respuesta in (original, comprimida, condicional):
+        assert {"Cookie", "Accept-Encoding"} <= set(respuesta["Vary"].split(", "))
+        assert "private" in respuesta["Cache-Control"]
+        assert "no-store" in respuesta["Cache-Control"]
+
+    Producto.objects.filter(sku="000001").update(precio=1000)
+    actualizado = client.get(
+        url, headers={"Accept-Encoding": "gzip", "If-None-Match": comprimida["ETag"]}
+    )
+    assert actualizado.status_code == 200
+    assert actualizado["ETag"] != comprimida["ETag"]
 
 
 @pytest.mark.django_db
