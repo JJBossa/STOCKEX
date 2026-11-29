@@ -108,6 +108,18 @@
         <a href="{% url 'imprimir_ticket_venta' venta.id %}?tipo=a4" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">Ticket A4</a>
     </div>
     {% endif %}
+    {% if sello_limpieza %}
+    <form method="post" action="{{ url_previa }}" class="mt-3">
+        {% csrf_token %}
+        <input type="hidden" name="pagina" value="{{ sello_limpieza }}">
+        <button type="submit" class="btn btn-outline-danger" name="ids" value="{{ venta.pk }}">Eliminar definitivamente</button>
+    </form>
+    {% elif venta.bloqueos_limpieza %}
+    <section class="hist-panel mt-3" aria-label="Bloqueos de eliminación">
+        <h2 class="h6">Bloqueos de eliminación</h2>
+        <ul class="mb-0">{% for problema in venta.bloqueos_limpieza %}<li>{{ problema }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
 </section>
 {% endblock %}
 

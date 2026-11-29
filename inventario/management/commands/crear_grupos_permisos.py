@@ -38,6 +38,8 @@ ADMINISTRADOR = {
         "delete_cliente",
         "consolidar_clientes",
         "consultar_estadisticas",
+        "eliminar_ventas_definitivamente",
+        "limpiar_sesiones_prueba",
         "view_cuentaporcobrar",
         "view_pagocliente",
         "view_cotizacion",

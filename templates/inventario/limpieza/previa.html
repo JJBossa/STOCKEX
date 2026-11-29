@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% load tz ventas_tags %}
+{% block title %}Revisión de eliminación · STOCKEX{% endblock %}
+{% block content %}
+<section>
+    <header class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h1>Revisar eliminación definitiva</h1>
+            <p class="text-body-secondary mb-0">{{ plan.ids|length }} {% if plan.tipo == "ventas" %}venta{{ plan.ids|length|pluralize }}{% else %}caja{{ plan.ids|length|pluralize }}{% endif %} en la selección · {{ plan.importe|clp }} de importe original en ventas</p>
+        </div>
+        <a class="btn btn-outline-secondary" href="{{ regreso }}">Volver a la selección</a>
+    </header>
+    {% if plan.tipo == "ventas" %}<p>{{ plan.cantidad_elegibles }} elegibles · {{ bloqueadas }} bloqueadas</p>{% endif %}
+    {% if plan.permitido %}
+    <p class="alert alert-danger">Esta acción eliminará definitivamente los registros seleccionados y no podrá deshacerse desde STOCKEX.</p>
+    {% else %}
+    <p class="alert alert-warning" role="alert">La selección tiene bloqueos. Corrige la selección y genera una nueva vista previa.</p>
+    {% endif %}
+    {% if plan.generales or cajas_requeridas %}
+    <div class="alert alert-warning">
+        {% for aviso in plan.generales %}<p class="mb-1">{{ aviso }}</p>{% endfor %}
+        {% if cajas_requeridas %}
+        <p class="mb-1">Hay abonos que vinculan las cajas {% for pk in cajas_requeridas %}#{{ pk }}{% if not forloop.last %}, {% endif %}{% endfor %}. Incluye explícitamente las cajas relacionadas para revisar el conjunto.</p>
+        {% if relacionadas %}<a class="alert-link" href="{% url 'mantenimiento_financiero' %}?cajas={{ relacionadas|urlencode }}">Revisar las cajas vinculadas</a>
+        {% else %}<p class="mb-0">El conjunto vinculado supera el máximo de sesiones por solicitud y requiere revisión técnica.</p>{% endif %}
+        {% endif %}
+    </div>
+    {% endif %}
+    {% timezone "America/Santiago" %}
+    {% if plan.tipo == "cajas" %}
+    <section class="card card-body mb-3" aria-labelledby="detalle-cajas">
+        <h2 class="h5" id="detalle-cajas">Cajas seleccionadas</h2>
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="detalle-cajas">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th scope="col">Caja</th><th scope="col">Propietario</th><th scope="col">Apertura y cierre</th><th scope="col">Registros relacionados</th><th scope="col">Revisión</th></tr></thead>
+                <tbody>
+                {% for fila in plan.filas_cajas %}
+                <tr>
+                    <th scope="row">#{{ fila.sesion.pk }}</th><td>{{ fila.sesion.propietario.get_username|default:"Compartida histórica" }}</td>
+                    <td>{{ fila.sesion.abierta_en|date:"d/m/Y H:i" }}<br>{{ fila.sesion.cerrada_en|date:"d/m/Y H:i"|default:"Abierta" }}</td>
+                    <td>
+                        {{ fila.conteos.ventas }} ventas · {{ fila.conteos.movimientos }} movimientos · {{ fila.conteos.abonos }} abonos
+                        <br>{{ fila.conteos.cuentas }} cuentas · {{ fila.conteos.anulaciones }} anulaciones · {{ fila.conteos.envios }} correos
+                    </td>
+                    <td>{% for problema in fila.problemas %}<div>{{ problema }}</div>{% empty %}{{ fila.sesion.cerrada_en|yesno:"Cerrada,Abierta" }}{% endfor %}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+    {% if plan.filas_ventas %}
+    <section class="card card-body mb-3" aria-labelledby="detalle-ventas">
+        <h2 class="h5" id="detalle-ventas">{% if plan.tipo == "cajas" %}Ventas de las sesiones{% else %}Ventas seleccionadas{% endif %}</h2>
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="detalle-ventas">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th scope="col">Venta</th><th scope="col">Fecha</th><th scope="col">Operador</th><th scope="col">Método</th><th scope="col">Importe original</th><th scope="col">Estado</th><th scope="col">Caja</th><th scope="col">Revisión</th></tr></thead>
+                <tbody>
+                {% for venta, problemas in plan.filas_ventas %}
+                <tr>
+                    <th scope="row">{{ venta.numero_venta }}</th><td>{{ venta.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>{{ venta.usuario|nombre_operador }}</td><td>{{ venta.metodo_pago|metodo_venta }}</td><td>{{ venta.total|clp }}</td>
+                    <td>{% include "inventario/fragmentos/estado_venta.html" %}</td>
+                    <td>{% if venta.sesion_caja_id %}#{{ venta.sesion_caja_id }}{% else %}Sin caja{% endif %}</td>
+                    <td>{% for problema in problemas %}<div>{{ problema }}</div>{% empty %}{% if plan.generales %}Requiere revisión{% else %}Elegible{% endif %}{% endfor %}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+    {% endtimezone %}
+    {% if sello %}
+    <section class="card card-body mb-3" aria-labelledby="confirmacion-limpieza">
+        <h2 class="h5" id="confirmacion-limpieza">Confirmar datos de prueba</h2>
+        <p>Se retirarán {{ plan.conteos.ventas }} ventas, {{ plan.conteos.items }} ítems, {{ plan.conteos.anulaciones }} comprobantes de anulación y {{ plan.conteos.cuentas }} cuentas por cobrar. Quedará un comprobante de auditoría.</p>
+        <p class="small text-body-secondary text-break">Referencia <code>{{ solicitud }}</code> · <a href="{% url 'limpieza_recibo' solicitud %}">Consultar comprobante</a></p>
+        <form method="post" action="{% url 'limpieza_confirmar' plan.tipo %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">
+            {% csrf_token %}
+            <input type="hidden" name="sello" value="{{ sello }}">
+            <div class="mb-3">
+                <label for="motivo-limpieza" class="form-label">Motivo de la eliminación</label>
+                <textarea name="motivo" id="motivo-limpieza" rows="2" maxlength="{{ max_motivo }}" class="form-control" required></textarea>
+            </div>
+            <div class="form-check mb-3">
+                <input type="checkbox" id="datos-prueba" name="datos_prueba" value="1" required class="form-check-input">
+                <label for="datos-prueba" class="form-check-label">Confirmo que todos los registros seleccionados son datos de prueba.</label>
+            </div>
+            <label for="palabra-limpieza" class="form-label">Escribe ELIMINAR</label>
+            <input id="palabra-limpieza" name="confirmacion" class="form-control mb-3" pattern="ELIMINAR" maxlength="8" autocomplete="off" required>
+            <button type="submit" class="btn btn-danger">Eliminar definitivamente</button>
+        </form>
+    </section>
+    {% endif %}
+</section>
+{% endblock %}

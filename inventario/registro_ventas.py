@@ -3,10 +3,10 @@ import json
 from dataclasses import dataclass
 
 from django.core.exceptions import PermissionDenied
-from django.db import IntegrityError, transaction
+from django.db import transaction
 
 from .bloqueo_caja import bloquear_caja, invalidar_resumen
-from .caja import exigir_sesion_esperada, texto
+from .caja import comprobar_clave_vigente, exigir_sesion_esperada, texto
 from .fiados import REGISTRAR_FIADO, crear_deuda, fecha_opcional, validar_cliente_fiado
 from .models import ItemVenta, Producto, RegistroVenta, Venta
 from .peticion_financiera import uuid_v4
@@ -231,77 +231,76 @@ def registrar_venta(usuario, clave, datos):
     ).hexdigest()
     modalidad = datos["modalidad"]
 
-    reserva_creada = False
-    try:
-        with transaction.atomic():
-            bloquear_caja()
-            registro = RegistroVenta.objects.create(
-                usuario=usuario, clave=clave, huella=huella
-            )
-            reserva_creada = True
-            sesion_id = exigir_sesion_esperada(usuario, datos.get("sesion_caja_id"))
-            items = (
-                preparar_items(datos["items"])
-                if modalidad == Venta.Modalidad.DETALLADA
-                else []
-            )
-            total = (
-                datos.get("monto")
-                if modalidad == Venta.Modalidad.RAPIDA
-                else sum(i.subtotal for i in items)
-            )
-            entero_positivo(total, "total", MAX_MONTO)
-            cliente = (
-                validar_cliente_fiado(datos["cliente_id"], total) if fiada else None
-            )
-            recibido, cambio = (
-                (0, 0)
-                if fiada
-                else validar_pago(datos["metodo_pago"], datos["monto_recibido"], total)
-            )
-            venta = Venta.objects.create(
-                usuario=usuario,
-                sesion_caja_id=sesion_id,
-                modalidad=modalidad,
-                subtotal=total,
-                total=total,
-                metodo_pago=datos["metodo_pago"],
-                monto_recibido=recibido,
-                cambio=cambio,
-                es_credito=fiada,
-                cliente=cliente,
-            )
-            if items:
-                for item in items:
-                    item.venta = venta
-                ItemVenta.objects.bulk_create(items)
-            cuenta_id = crear_deuda(venta, datos).pk if fiada else None
-            registro.venta = venta
-            registro.save(update_fields=["venta"])
-            invalidar_resumen(sesion_id)
-            return ResultadoRegistroVenta(venta, items, cuenta_id=cuenta_id)
-    except IntegrityError:
-        if reserva_creada:
-            raise
-        # Una reserva ganadora sólo es visible después de confirmar también la venta y los ítems.
+    with transaction.atomic():
+        bloquear_caja()
+        comprobar_clave_vigente("venta", usuario.pk, clave)
         anterior = (
             RegistroVenta.objects.select_related("venta")
             .filter(usuario=usuario, clave=clave)
             .first()
         )
-        if anterior is None or anterior.venta_id is None:
-            raise
-        if anterior.huella != huella:
-            raise ErrorRegistroVenta(
-                "clave_en_conflicto",
-                "La clave ya se usó para una solicitud diferente.",
-                estado=409,
-            )
-        venta = anterior.venta
+        if anterior is not None:
+            return recuperar_venta(anterior, huella, fiada)
+        registro = RegistroVenta.objects.create(
+            usuario=usuario, clave=clave, huella=huella
+        )
+        sesion_id = exigir_sesion_esperada(usuario, datos.get("sesion_caja_id"))
         items = (
-            list(venta.items.all())
-            if venta.modalidad == Venta.Modalidad.DETALLADA
+            preparar_items(datos["items"])
+            if modalidad == Venta.Modalidad.DETALLADA
             else []
         )
-        cuenta_id = venta.cuenta_por_cobrar.get(fiado_seguro=True).pk if fiada else None
-        return ResultadoRegistroVenta(venta, items, repetida=True, cuenta_id=cuenta_id)
+        total = (
+            datos.get("monto")
+            if modalidad == Venta.Modalidad.RAPIDA
+            else sum(i.subtotal for i in items)
+        )
+        entero_positivo(total, "total", MAX_MONTO)
+        cliente = validar_cliente_fiado(datos["cliente_id"], total) if fiada else None
+        recibido, cambio = (
+            (0, 0)
+            if fiada
+            else validar_pago(datos["metodo_pago"], datos["monto_recibido"], total)
+        )
+        venta = Venta.objects.create(
+            usuario=usuario,
+            sesion_caja_id=sesion_id,
+            modalidad=modalidad,
+            subtotal=total,
+            total=total,
+            metodo_pago=datos["metodo_pago"],
+            monto_recibido=recibido,
+            cambio=cambio,
+            es_credito=fiada,
+            cliente=cliente,
+        )
+        if items:
+            for item in items:
+                item.venta = venta
+            ItemVenta.objects.bulk_create(items)
+        cuenta_id = crear_deuda(venta, datos).pk if fiada else None
+        registro.venta = venta
+        registro.save(update_fields=["venta"])
+        invalidar_resumen(sesion_id)
+        return ResultadoRegistroVenta(venta, items, cuenta_id=cuenta_id)
+
+
+def recuperar_venta(anterior, huella, fiada):
+    if anterior.venta_id is None:
+        raise ErrorRegistroVenta(
+            "clave_en_conflicto",
+            "La clave requiere revisión antes de reutilizarse.",
+            estado=409,
+        )
+    if anterior.huella != huella:
+        raise ErrorRegistroVenta(
+            "clave_en_conflicto",
+            "La clave ya se usó para una solicitud diferente.",
+            estado=409,
+        )
+    venta = anterior.venta
+    items = (
+        list(venta.items.all()) if venta.modalidad == Venta.Modalidad.DETALLADA else []
+    )
+    cuenta_id = venta.cuenta_por_cobrar.get(fiado_seguro=True).pk if fiada else None
+    return ResultadoRegistroVenta(venta, items, repetida=True, cuenta_id=cuenta_id)

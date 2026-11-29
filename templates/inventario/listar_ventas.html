@@ -21,4 +21,7 @@
 </section>
 {% endblock %}
 
-{% block extra_js %}<script src="{% static 'js/historial-ventas.js' %}" defer></script>{% endblock %}
+{% block extra_js %}
+<script src="{% static 'js/historial-ventas.js' %}" defer></script>
+{% if limpieza_ventas_disponible %}<script src="{% static 'js/seleccion-limpieza.js' %}" defer></script>{% endif %}
+{% endblock %}

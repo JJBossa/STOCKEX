@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load static tz ventas_tags %}
+{% block title %}Mantenimiento financiero · STOCKEX{% endblock %}
+{% block content %}
+<section>
+    <header class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <h1>Mantenimiento financiero</h1>
+        <a href="{% url 'listar_ventas' %}" class="btn btn-outline-primary">Historial de ventas</a>
+    </header>
+    <div class="alert {% if habilitada %}alert-warning{% else %}alert-secondary{% endif %}">
+        <strong>Limpieza de pruebas {% if habilitada %}habilitada{% else %}deshabilitada{% endif %}.</strong>
+        {% if habilitada %}Selecciona únicamente registros de prueba cuya eliminación hayas verificado.{% endif %}
+    </div>
+    {% if pagina %}
+    <section class="card card-body mb-3" aria-labelledby="sesiones-limpieza">
+        <h2 class="h5" id="sesiones-limpieza">Sesiones de caja</h2>
+        <p class="text-body-secondary">Puedes revisar hasta {{ limite }} cajas cerradas de la página actual. Concilia y cierra las cajas abiertas antes de incluirlas.</p>
+        <form method="post" action="{% url 'limpieza_previa' 'cajas' %}" id="limpieza-cajas" data-limpieza-seleccion>
+            {% csrf_token %}
+            <input type="hidden" name="pagina" value="{{ sello }}">
+            <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                <button class="btn btn-outline-danger btn-sm" type="submit">Revisar eliminación de sesiones</button>
+                <span role="status" data-limpieza-estado></span>
+            </div>
+            {% timezone "America/Santiago" %}
+            <div class="table-responsive" tabindex="0" role="region" aria-labelledby="sesiones-limpieza">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr>
+                        <th scope="col"><span class="visually-hidden">Selección</span><input type="checkbox" class="form-check-input" data-limpieza-todas aria-label="Seleccionar cajas cerradas de esta página" hidden></th>
+                        <th scope="col">Caja</th><th scope="col">Propietario</th><th scope="col">Apertura</th><th scope="col">Cierre</th><th scope="col">Estado</th>
+                    </tr></thead>
+                    <tbody>
+                    {% for sesion in pagina %}
+                    <tr>
+                        <td>{% if sesion.cerrada_en %}<input type="checkbox" name="ids" class="form-check-input" value="{{ sesion.pk }}" aria-label="Seleccionar caja {{ sesion.pk }}">{% endif %}</td>
+                        <th scope="row">#{{ sesion.pk }}</th><td>{{ sesion.propietario.get_username|default:"Compartida histórica" }}</td>
+                        <td>{{ sesion.abierta_en|date:"d/m/Y H:i" }}</td><td>{{ sesion.cerrada_en|date:"d/m/Y H:i"|default:"—" }}</td>
+                        <td>{% if sesion.cerrada_en %}Cerrada{% else %}Abierta · requiere cierre{% endif %}</td>
+                    </tr>
+                    {% empty %}<tr><td colspan="6">No hay cajas para revisar.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endtimezone %}
+        </form>
+        {% include "inventario/limpieza/paginacion.html" with registros=pagina parametro="page" etiqueta="Páginas de cajas" %}
+    </section>
+    {% endif %}
+    <section class="card card-body" aria-labelledby="auditoria-limpieza">
+        <h2 class="h5" id="auditoria-limpieza">Auditoría de eliminaciones</h2>
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="auditoria-limpieza">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th scope="col">Fecha</th><th scope="col">Responsable</th><th scope="col">Operación</th><th scope="col">Cantidad</th><th scope="col">Comprobante</th></tr></thead>
+                <tbody>
+                {% timezone "America/Santiago" %}
+                {% for operacion in auditorias %}
+                <tr>
+                    <td>{{ operacion.fecha|date:"d/m/Y H:i" }}</td><td>{{ operacion.usuario.get_username }}</td>
+                    <td>{{ operacion.get_tipo_display }}</td><td>{{ operacion.cantidad }}</td>
+                    <td><a href="{% url 'limpieza_recibo' operacion.pk %}" aria-label="Comprobante {{ operacion.pk }}">Ver comprobante</a></td>
+                </tr>
+                {% empty %}<tr><td colspan="5">Todavía no hay eliminaciones registradas.</td></tr>{% endfor %}
+                {% endtimezone %}
+                </tbody>
+            </table>
+        </div>
+        {% include "inventario/limpieza/paginacion.html" with registros=auditorias parametro="audit" etiqueta="Páginas de auditoría" %}
+    </section>
+</section>
+{% endblock %}
+{% block extra_js %}{% if pagina %}<script defer src="{% static 'js/seleccion-limpieza.js' %}"></script>{% endif %}{% endblock %}

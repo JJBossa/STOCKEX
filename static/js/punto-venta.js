@@ -541,6 +541,10 @@ function montarPuntoVenta(raiz) {
     }
 
     function resolverRechazo(status, datos) {
+        if (status === 410 && datos.error === "operacion_retirada") {
+            mostrarConflicto(datos.mensaje);
+            return elemento("cerrar-intento");
+        }
         if (status === 409 && datos.error === "clave_en_conflicto") {
             mostrarConflicto("La clave está asociada a otra solicitud. Revisa el historial antes de continuar.");
             return elemento("cerrar-intento");

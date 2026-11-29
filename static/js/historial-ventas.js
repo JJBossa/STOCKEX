@@ -27,6 +27,9 @@ if (historial) {
             if (!contenido) throw new Error("Respuesta de historial inesperada");
             if (control.signal.aborted) return;
             historial.querySelector("[data-historial-contenido]").replaceWith(contenido);
+            if (contenido.querySelector("[data-limpieza-seleccion]")) {
+                contenido.dispatchEvent(new Event("stockex:historial-actualizado", {bubbles: true}));
+            }
             if (navegacion && url.href !== window.location.href) history.pushState(null, "", url);
             estado.textContent = "Historial actualizado.";
             if (foco) document.getElementById(foco)?.focus({preventScroll: true});

@@ -23,6 +23,7 @@ from .models import Producto
 from .peticion_financiera import comprobar_cuenta
 from .registro_ventas import PERMISO_REGISTRAR_VENTA
 from .utils import es_administrador
+from .views_limpieza import contexto_ventas
 from .access import (
     PERMISO_ESTADISTICAS,
     operaciones_financieras_suspendidas,
@@ -134,6 +135,7 @@ def listar_ventas(request):
         "es_admin": es_admin,
         "filtros_url": formulario.parametros(incluir_pagina=False),
     }
+    contexto.update(contexto_ventas(request.user, pagina))
     origen = request.GET.get("desde_estadisticas", "")
     if (
         es_admin
@@ -190,10 +192,12 @@ def mostrar_detalle_venta(request, venta_id, *, error=None, motivo="", estado=20
         "impedimento": impedimento,
         "url_anular": url_historial(parametros, "cancelar_venta", venta_id),
         "url_detalle": url_historial(parametros, "detalle_venta", venta_id),
+        "url_previa": url_historial(parametros, "limpieza_previa", "ventas"),
         "error_anulacion": error,
         "motivo": motivo,
         "max_motivo": MAX_MOTIVO,
     }
+    contexto.update(contexto_ventas(request.user, [venta]))
     return render(request, "inventario/detalle_venta.html", contexto, status=estado)
 
 

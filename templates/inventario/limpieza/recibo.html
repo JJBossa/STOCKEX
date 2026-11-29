@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load tz ventas_tags %}
+{% block title %}Comprobante de eliminación · STOCKEX{% endblock %}
+{% block content %}
+<h1>Comprobante de eliminación</h1>
+<p class="alert alert-success" role="status">Eliminación confirmada.</p>
+<section class="card card-body mb-3">
+    {% timezone "America/Santiago" %}
+    <dl class="row mb-0">
+        <dt class="col-sm-4">Solicitud</dt><dd class="col-sm-8 text-break"><code>{{ operacion.pk }}</code></dd>
+        <dt class="col-sm-4">Responsable</dt><dd class="col-sm-8">{{ operacion.usuario.get_username }}</dd>
+        <dt class="col-sm-4">Fecha</dt><dd class="col-sm-8">{{ operacion.fecha|date:"d/m/Y H:i:s" }}</dd>
+        <dt class="col-sm-4">Operación</dt><dd class="col-sm-8">{{ operacion.get_tipo_display }} · {{ operacion.cantidad }} seleccionadas</dd>
+        <dt class="col-sm-4">Importe original de ventas</dt><dd class="col-sm-8">{{ operacion.importe_original|clp }}</dd>
+        <dt class="col-sm-4">Motivo</dt><dd class="col-sm-8 text-break">{{ operacion.motivo|linebreaksbr }}</dd>
+    </dl>
+    {% endtimezone %}
+    <details>
+        <summary>Identificadores retirados</summary>
+        <dl class="row mt-2 mb-0">
+            {% for clase, ids in referencias %}
+            <dt class="col-sm-4">{{ clase|capfirst }} · {{ ids|length }}</dt><dd class="col-sm-8 text-break">{{ ids|join:", " }}</dd>
+            {% endfor %}
+        </dl>
+    </details>
+</section>
+<a class="btn btn-primary" href="{{ regreso }}">{% if operacion.tipo == "ventas" %}Volver al historial{% else %}Volver a Mantenimiento{% endif %}</a>
+{% endblock %}

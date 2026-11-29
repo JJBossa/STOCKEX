@@ -24,6 +24,7 @@ from .caja import (
     MAX_IMPORTE,
     ErrorCaja,
     ResultadoCaja,
+    comprobar_clave_vigente,
     comprobar_permiso,
     conflicto_clave,
     entero,
@@ -248,6 +249,7 @@ def registrar_abono(usuario, cuenta_id, clave, datos):
     referencia = texto(datos.get("referencia", ""), "referencia", 0, 200)
     notas = texto(datos.get("observaciones", ""), "observaciones", 0, 500)
     with transaccion_caja():
+        comprobar_clave_vigente("abono", usuario.pk, clave)
         anterior = (
             PagoCliente.objects.filter(usuario=usuario, clave=clave)
             .select_related("sesion_caja")

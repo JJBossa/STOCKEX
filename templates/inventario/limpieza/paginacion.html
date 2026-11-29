@@ -1,0 +1,15 @@
+{% if registros.has_other_pages %}
+<nav aria-label="{{ etiqueta }}" class="d-flex align-items-center flex-wrap gap-2 mt-3">
+    {% if parametro == "page" %}
+        {% if registros.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="{% querystring page=registros.previous_page_number %}">Anterior</a>{% endif %}
+    {% else %}
+        {% if registros.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="{% querystring audit=registros.previous_page_number %}">Anterior</a>{% endif %}
+    {% endif %}
+    <span aria-current="page">Página {{ registros.number }} de {{ registros.paginator.num_pages }}</span>
+    {% if parametro == "page" %}
+        {% if registros.has_next %}<a class="btn btn-sm btn-outline-secondary" href="{% querystring page=registros.next_page_number %}">Siguiente</a>{% endif %}
+    {% else %}
+        {% if registros.has_next %}<a class="btn btn-sm btn-outline-secondary" href="{% querystring audit=registros.next_page_number %}">Siguiente</a>{% endif %}
+    {% endif %}
+</nav>
+{% endif %}

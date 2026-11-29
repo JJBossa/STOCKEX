@@ -19,6 +19,7 @@ from .bloqueo_caja import (
 from .correo_cierre import encolar_cierre
 from .historial_ventas import inicio_dia_chileno, resumir_ventas
 from .models import MovimientoCaja, PagoCliente, SesionCaja
+from .operaciones_retiradas import CODIGO_RETIRADA, MENSAJE_RETIRADA, clave_retirada
 from .peticion_financiera import uuid_v4
 
 CONSULTAR_CAJA = "inventario.consultar_caja"
@@ -127,6 +128,11 @@ def obtener_sesion(sesion_id, *, cerrada=False):
         raise sesion_no_encontrada() from error
 
 
+def comprobar_clave_vigente(tipo, usuario_id, clave, sesion_id=None):
+    if clave_retirada(tipo, usuario_id, clave, sesion_id):
+        raise ErrorCaja(CODIGO_RETIRADA, MENSAJE_RETIRADA, estado=410)
+
+
 def conflicto_clave():
     return ErrorCaja(
         "clave_en_conflicto", "La operación ya se registró con otros datos.", estado=409
@@ -164,6 +170,7 @@ def abrir_caja(usuario, clave, datos):
     inicial = entero(datos.get("efectivo_inicial"), "efectivo_inicial", 0, MAX_IMPORTE)
     observaciones = texto(datos.get("observaciones", ""), "observaciones", 0, 500)
     with transaccion_caja():
+        comprobar_clave_vigente("apertura", usuario.pk, clave)
         anterior = SesionCaja.objects.filter(
             abierta_por=usuario, clave_apertura=clave
         ).first()
@@ -198,6 +205,7 @@ def registrar_movimiento(usuario, sesion_id, clave, datos):
     importe = entero(datos.get("importe"), "importe", 1, MAX_IMPORTE)
     motivo = texto(datos.get("motivo"), "motivo", 1, 250)
     with transaccion_caja():
+        comprobar_clave_vigente("movimiento", usuario.pk, clave, sesion_id)
         sesion = obtener_sesion(sesion_id)
         if sesion.propietario_id not in (None, usuario.pk):
             raise sesion_no_encontrada()
@@ -334,6 +342,7 @@ def cerrar_caja(usuario, sesion_id, clave, datos):
     huella = identificador(datos.get("huella"), "huella")
     habilitado = settings.CORREO_CIERRE.habilitado
     with transaccion_caja():
+        comprobar_clave_vigente("cierre", usuario.pk, clave, sesion_id)
         sesion = obtener_sesion(sesion_id)
         propia = sesion.propietario_id == usuario.pk
         historica = (

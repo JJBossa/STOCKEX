@@ -84,3 +84,9 @@ form:not(:has(input[value="personalizado"]:checked)) > .hist-fechas { display: n
     .hist-campos:not(.hist-fechas) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .hist-tabla th, .hist-tabla td { padding: .45rem; }
 }
+
+.hist-bloqueos-limpieza {
+    max-width: 20rem;
+    min-width: 10rem;
+    white-space: normal;
+}
