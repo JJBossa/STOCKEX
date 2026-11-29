@@ -1,0 +1,69 @@
+.operaciones { max-width: 64rem; margin-inline: auto; }
+.operaciones-saludo { overflow-wrap: anywhere; margin-bottom: var(--stockex-espacio-4); }
+.operaciones-accesos {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--stockex-espacio-2);
+    margin-bottom: var(--stockex-espacio-4);
+}
+.operaciones-accesos[hidden] { display: none; }
+.operaciones-panel, .operaciones-caja { margin-bottom: var(--stockex-espacio-4); }
+.operaciones-panel { overflow-wrap: anywhere; }
+.operaciones-caja {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--stockex-espacio-2) var(--stockex-espacio-4);
+    padding: var(--stockex-espacio-3) var(--stockex-espacio-4);
+    border-radius: var(--stockex-radio);
+    background: var(--stockex-exito-fondo);
+    color: var(--stockex-exito);
+}
+.operaciones-caja-cerrada { background: var(--stockex-advertencia-fondo); color: var(--stockex-advertencia); }
+.operaciones-caja a { color: inherit; }
+.operaciones-totales {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--stockex-espacio-3) var(--stockex-espacio-6);
+    margin-bottom: 0;
+}
+.operaciones-totales dt, .operaciones-lista time {
+    color: var(--stockex-texto-secundario);
+    font-size: var(--stockex-texto-sm);
+}
+.operaciones-totales dd, .operaciones-importe {
+    margin-bottom: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.operaciones-importe { margin-bottom: var(--stockex-espacio-4); color: var(--stockex-enlace); }
+.operaciones-lista li, .operaciones-lista li > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--stockex-espacio-1) var(--stockex-espacio-3);
+}
+.operaciones-lista li {
+    justify-content: space-between;
+    border-top: 1px solid var(--stockex-borde);
+    padding-block: var(--stockex-espacio-2);
+}
+.productos-filtros {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: var(--stockex-espacio-3);
+}
+.productos-tabla { min-width: 32rem; overflow-wrap: anywhere; }
+.productos-tabla :is(th, td) { padding: var(--stockex-espacio-2) var(--stockex-espacio-3); }
+.productos-tabla th:first-child { width: 42%; }
+.productos-tabla th:nth-child(2) { width: 21%; }
+.productos-precio { font-weight: 700; text-align: end; white-space: nowrap; }
+
+@media (max-width: 575.98px) {
+    .productos-filtros { grid-template-columns: minmax(0, 1fr); }
+    .productos-tabla { min-width: 0; table-layout: fixed; font-size: var(--stockex-texto-sm); }
+    .productos-tabla :is(th, td) { padding-inline: var(--stockex-espacio-2); }
+    .productos-precio { white-space: normal; }
+}

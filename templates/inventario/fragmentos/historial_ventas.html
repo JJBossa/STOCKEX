@@ -1,6 +1,6 @@
 {% load tz ventas_tags %}
 <div class="hist-contenido" data-historial-contenido>
-    <form method="get" action="{% url 'listar_ventas' %}" class="hist-panel" data-historial-filtros>
+    <form method="get" action="{% url 'listar_ventas' %}" class="hist-panel hist-filtros" data-historial-filtros>
         <fieldset class="hist-periodos">
             <legend>Período</legend>
             {% for opcion in formulario.periodo %}
@@ -56,10 +56,12 @@
             <h2 id="hist-metodos">Ventas vigentes por método de pago</h2>
             <dl class="hist-pagos">
                 {% for pago in resumen.pagos %}
+                {% if pago.metodo != "mixto" or pago.cantidad %}
                 <div>
                     <dt>{% if pago.metodo == 'credito' %}Fiado{% else %}{{ pago.etiqueta }}{% endif %}{% if pago.metodo == 'efectivo' %} neto{% endif %}</dt>
                     <dd>{{ pago.total|clp }} <small>· {{ pago.cantidad }} venta{{ pago.cantidad|pluralize }}</small></dd>
                 </div>
+                {% endif %}
                 {% endfor %}
             </dl>
         </section>

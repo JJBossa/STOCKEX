@@ -1,0 +1,96 @@
+{% extends 'base.html' %}
+{% load static tz ventas_tags %}
+
+{% block title %}Inicio · STOCKEX{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/operaciones.css' %}">{% endblock %}
+
+{% block content %}
+<section class="operaciones">
+    {% firstof user.first_name user.get_username as nombre %}
+    <h1 class="operaciones-saludo">Hola, {{ nombre }}</h1>
+
+    <div class="operaciones-accesos">
+        {% if perms.inventario.registrar_venta %}
+            <a class="btn btn-primary" href="{% url 'punto_venta' %}"><i class="bi bi-cart3" aria-hidden="true"></i> Punto de venta</a>
+        {% endif %}
+        {% if perms.inventario.view_venta %}
+            <a class="btn btn-outline-secondary" href="{% url 'listar_ventas' %}"><i class="bi bi-clock-history" aria-hidden="true"></i> Mis ventas</a>
+        {% endif %}
+        {% if perms.inventario.view_producto %}
+            <a class="btn btn-outline-secondary" href="{% url 'productos' %}"><i class="bi bi-boxes" aria-hidden="true"></i> Productos y precios</a>
+        {% endif %}
+    </div>
+
+    {% if caja_abierta is not None %}
+    <section class="operaciones-caja {% if not caja_abierta %}operaciones-caja-cerrada{% endif %}" aria-label="Estado de caja">
+        {% if caja_abierta %}
+            <strong><i class="bi bi-check-circle" aria-hidden="true"></i> Caja abierta</strong>
+            {% if perms.inventario.consultar_caja %}<a href="{% url 'caja_gestion' %}">Consultar caja</a>{% endif %}
+        {% else %}
+            <strong><i class="bi bi-lock" aria-hidden="true"></i> Caja cerrada</strong>
+            {% if perms.inventario.abrir_caja %}
+                <a href="{% url 'caja_gestion' %}">Ir a apertura</a>
+            {% elif perms.inventario.registrar_venta %}
+                <span>Solicita al responsable que abra la caja para registrar ventas.</span>
+            {% endif %}
+        {% endif %}
+    </section>
+    {% endif %}
+
+    {% if perms.inventario.view_venta %}
+    <section class="card operaciones-panel" aria-labelledby="ventas-propias">
+        <div class="card-body">
+            <h2 id="ventas-propias">Mis ventas de hoy</h2>
+            <dl class="operaciones-totales">
+                <div><dt>Total vendido vigente</dt><dd>{{ resumen.total_vigente|clp }}</dd></div>
+                <div><dt>Ventas vigentes</dt><dd>{{ resumen.cantidad_vigente }}</dd></div>
+            </dl>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if perms.inventario.view_producto %}
+    <section id="productos" tabindex="-1" aria-labelledby="productos-inicio"
+             data-detalle-consulta="{% url 'consultar_producto' 0 %}" data-revalidar-al-volver>
+        <h2 id="productos-inicio" class="visually-hidden">Consulta de productos</h2>
+        {% include 'inventario/buscador_productos.html' %}
+        <noscript><a href="{% url 'productos' %}?vista=lista">Consultar el catálogo</a></noscript>
+    </section>
+    {% endif %}
+
+    {% if perms.inventario.view_venta %}
+    <section class="card operaciones-panel" aria-labelledby="ventas-recientes">
+        <div class="card-body">
+            <h2 id="ventas-recientes">Últimas ventas</h2>
+            {% if ultimas_ventas %}
+                {% timezone "America/Santiago" %}
+                <ul class="list-unstyled operaciones-lista mb-0">
+                    {% for venta in ultimas_ventas %}
+                    <li>
+                        <div>
+                            <a href="{% url 'detalle_venta' venta.pk %}" aria-label="Ver venta {{ venta.numero_venta }}">{{ venta.numero_venta }}</a>
+                            <time datetime="{{ venta.fecha|date:'c' }}">{{ venta.fecha|date:"d/m H:i" }}</time>
+                        </div>
+                        <div>
+                            {% if venta.cancelada %}<span class="badge bg-danger">Anulada</span>{% endif %}
+                            <strong class="stockex-numero">{{ venta.total|clp }}</strong>
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endtimezone %}
+            {% else %}
+                <p class="text-body-secondary mb-0">Aún no tienes ventas registradas.</p>
+            {% endif %}
+        </div>
+    </section>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block ayuda %}{% include 'inventario/ayuda_vendedor.html' %}{% endblock %}
+{% block extra_js %}
+{% if perms.inventario.view_producto %}
+<script type="module" src="{% static 'js/buscador-productos.js' %}"></script>
+{% endif %}
+{% endblock %}

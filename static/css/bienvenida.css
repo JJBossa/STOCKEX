@@ -1,0 +1,47 @@
+.stockex-bienvenida {
+    display: grid;
+    place-items: center;
+    padding: var(--stockex-espacio-5);
+    background: var(--stockex-fondo-oscuro);
+    color: var(--stockex-fondo-claro);
+    font-family: var(--stockex-fuente);
+    text-align: center;
+}
+.stockex-bienvenida[hidden] { display: none; }
+.stockex-bienvenida-entrada {
+    position: fixed;
+    inset: 0;
+    z-index: 1080;
+    pointer-events: none;
+}
+.stockex-bienvenida-contenido {
+    display: grid;
+    justify-items: center;
+    gap: var(--stockex-espacio-3);
+    max-width: 34rem;
+    overflow-wrap: anywhere;
+}
+.stockex-bienvenida-contenido p { margin: 0; }
+.stockex-bienvenida-marca {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 4px;
+}
+.stockex-bienvenida-marca span { color: var(--stockex-petroleo-claro); }
+.stockex-bienvenida-spinner {
+    width: 36px;
+    height: 36px;
+    border: 3px solid #344b57;
+    border-top-color: var(--stockex-petroleo-claro);
+    border-radius: 50%;
+    animation: bienvenida-giro 850ms linear infinite;
+}
+.stockex-bienvenida-mensaje { font-size: var(--stockex-titulo-seccion); font-weight: 650; }
+.stockex-bienvenida-estado { color: #b5c6cf; }
+.stockex-bienvenida-dialogo .stockex-bienvenida { min-height: min(18rem, 60dvh); }
+
+@keyframes bienvenida-giro { to { transform: rotate(1turn); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .stockex-bienvenida-spinner { animation: none; }
+}

@@ -1,4 +1,43 @@
-.pos { container-type: inline-size; }
+.pos { container-type: inline-size; max-width: 74rem; margin-inline: auto; }
+.pos:has(#pos-modo-rapida:checked) { max-width: 36rem; }
+.pos:has(#pos-modo-rapida:checked) .pos-cuadricula {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    border: 1px solid var(--stockex-borde);
+    border-radius: var(--stockex-radio);
+    background: var(--stockex-superficie);
+}
+.pos:has(#pos-modo-rapida:checked) .pos-cuadricula > .pos-panel {
+    border: 0;
+    background: transparent;
+}
+.pos:has(#pos-modo-rapida:checked) .pos-pago { padding-top: 0; }
+.pos-estado-caja {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--stockex-espacio-2) var(--stockex-espacio-3);
+    margin-bottom: var(--stockex-espacio-3);
+    padding: var(--stockex-espacio-2) var(--stockex-espacio-3);
+    border-radius: var(--stockex-radio);
+    background: var(--stockex-exito-fondo);
+    color: var(--stockex-exito);
+}
+.pos-estado-caja[data-caja-estado="cerrada"] {
+    background: var(--stockex-advertencia-fondo);
+    color: var(--stockex-advertencia);
+}
+.pos-estado-caja[data-caja-estado="no-disponible"] {
+    background: var(--stockex-neutro-fondo);
+    color: var(--stockex-neutro);
+}
+.pos-estado-caja a { color: inherit; }
+#pos-actualizar-caja { margin-inline-start: auto; }
+.pos-carrito { min-width: 0; container-type: inline-size; }
+#pos-detallada { display: grid; align-items: start; gap: var(--stockex-espacio-4); }
+@container (min-width: 64rem) {
+    #pos-detallada { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
 .pos [hidden] { display: none !important; }
 .pos fieldset { min-width: 0; margin: 0; }
 .pos :focus-visible, .pos .btn-check:focus-visible + .btn {
@@ -81,7 +120,8 @@
     box-shadow: none;
     background: transparent;
     color: var(--stockex-texto);
-    font-size: clamp(1.45rem, 3vw, 2rem);
+    font-size: clamp(1.45rem, 6cqi, 2rem);
+    font-variant-numeric: tabular-nums;
     font-weight: 700;
 }
 .pos-pago { background: var(--stockex-superficie-suave); }

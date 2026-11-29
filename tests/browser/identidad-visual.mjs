@@ -115,8 +115,9 @@ try {
     await restoredPage.waitForFunction(() => document.activeElement.id === "stockex-nav-toggle");
     assert.equal(await toggle(restoredPage).getAttribute("aria-expanded"), "false");
     await toggle(restoredPage).click();
-    await link(restoredPage, "Productos").click();
-    await restoredPage.waitForFunction(() => document.activeElement.id === "productos");
+    await Promise.all([restoredPage.waitForURL(origin + "/productos/"), link(restoredPage, "Productos").click()]);
+    assert.equal(await restoredPage.locator('#stockex-sidebar a[aria-current="page"]').textContent().then(x => x.trim()), "Productos");
+    await restoredPage.goto(origin + "/#productos");
     assert.equal(await restoredPage.locator('#stockex-sidebar a[aria-current="location"]').textContent().then(x => x.trim()), "Productos");
     await restoredPage.setViewportSize({width: 1366, height: 900});
     assert.equal(await toggle(restoredPage).getAttribute("aria-expanded"), "false");
@@ -150,10 +151,10 @@ try {
     const seller = await roles.newPage();
     await entrar(seller, "pos-vendedor-a");
     assert.deepEqual((await nav(seller).getByRole("link").allTextContents()).map(x => x.trim()),
-        ["Inicio", "Punto de venta", "Historial de ventas", "Productos"]);
+        ["Inicio", "Punto de venta", "Mis ventas", "Productos"]);
     await roles.clearCookies();
     await entrar(seller, "pos-consulta");
-    for (const name of ["Historial de ventas", "Caja", "Fiados", "Usuarios"]) await link(seller, name).waitFor();
+    for (const name of ["Mis ventas", "Caja", "Fiados", "Usuarios"]) await link(seller, name).waitFor();
     assert.equal(await link(seller, "Caja").getAttribute("href"), "/caja/historial/");
     for (const name of ["Punto de venta", "Productos", "Clientes", "Reportes", "Categorías"]) {
         assert.equal(await link(seller, name).count(), 0);

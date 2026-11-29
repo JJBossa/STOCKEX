@@ -10,6 +10,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.debug import sensitive_post_parameters
 
 from .access import permiso_requerido
+from .forms_preferencias import PersonalizacionForm
+from .models import PreferenciasOperativas
+from .preferencias_operativas import saludo_predeterminado
 
 
 class UsuarioForm(ModelForm):
@@ -85,7 +88,19 @@ def crear_usuario(request):
 @permiso_requerido('auth.change_user')
 def editar_usuario(request, user_id):
     usuario = usuario_administrable(request.user, user_id)
-    if request.method == 'POST':
+    editar_preferencias = (
+        request.method == "POST" and request.POST.get("accion") == "personalizacion"
+    )
+    personalizacion = PersonalizacionForm(
+        usuario, request.POST if editar_preferencias else None
+    )
+    if editar_preferencias and personalizacion.is_valid():
+        PreferenciasOperativas.objects.update_or_create(
+            usuario=usuario, defaults=personalizacion.cleaned_data
+        )
+        messages.success(request, "Personalización guardada.")
+        return redirect("editar_usuario", user_id=usuario.pk)
+    if request.method == "POST" and not editar_preferencias:
         data = request.POST.copy()
         if usuario == request.user:
             data['is_active'] = 'on'
@@ -96,7 +111,15 @@ def editar_usuario(request, user_id):
             return redirect('listar_usuarios')
         mostrar_errores(request, form)
         usuario.refresh_from_db()
-    return render(request, 'inventario/editar_usuario.html', {'usuario': usuario})
+    return render(
+        request,
+        "inventario/editar_usuario.html",
+        {
+            "usuario": usuario,
+            "personalizacion": personalizacion,
+            "saludo_predeterminado": saludo_predeterminado(usuario),
+        },
+    )
 
 
 @sensitive_post_parameters()

@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% load static ventas_tags %}
+
+{% block title %}{{ producto.nombre }} · STOCKEX{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/operaciones.css' %}">{% endblock %}
+
+{% block content %}
+<div class="operaciones">
+    <nav aria-label="Ruta de navegación">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{% url 'productos' %}">Productos</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Detalle</li>
+        </ol>
+    </nav>
+    <section class="card operaciones-panel">
+        <div class="card-body">
+            <h1 class="operaciones-saludo">{{ producto.nombre }}</h1>
+            <p class="mb-1 text-body-secondary">Precio de venta</p>
+            <p class="operaciones-importe stockex-numero">{{ producto.precio|clp }}</p>
+            <dl class="mb-0">
+                <dt>SKU</dt><dd>{{ producto.sku|default:"No asignado" }}</dd>
+                <dt>Categoría</dt><dd>{{ producto.categoria.nombre|default:"Sin categoría" }}</dd>
+                {% if producto.descripcion %}<dt>Descripción</dt><dd>{{ producto.descripcion|linebreaksbr }}</dd>{% endif %}
+            </dl>
+            {% if es_administrador_nav %}
+                <a class="btn btn-outline-secondary" href="{% url 'detalle_producto' producto.pk %}">Ver ficha de inventario</a>
+            {% endif %}
+        </div>
+    </section>
+</div>
+{% endblock %}

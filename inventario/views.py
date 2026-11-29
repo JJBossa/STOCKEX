@@ -2,6 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
@@ -21,22 +22,28 @@ from .models import Producto, Categoria, HistorialCambio, ProductoFavorito, Movi
 from .forms import ProductoForm, CategoriaForm
 from .utils import es_administrador, normalizar_texto, registrar_cambio, logger, get_categorias_cached
 from .access import permiso_requerido
+from .preferencias_operativas import destino_al_entrar, destino_siguiente
+from .views_operaciones import inicio_operativo
 
-@sensitive_post_parameters('password')
+
+@never_cache
+@sensitive_post_parameters("password")
+@csrf_protect
 def login_view(request):
+    siguiente = request.POST.get("next", request.GET.get("next", ""))
     if request.user.is_authenticated:
-        return redirect('inicio')
-    
-    if request.method == 'POST':
-        form = AuthenticationForm(request, data=request.POST)
-        if form.is_valid():
-            user = form.get_user()
-            login(request, user)
-            return redirect('inicio')
-    else:
-        form = AuthenticationForm()
-    
-    return render(request, 'inventario/login.html', {'form': form})
+        return redirect(destino_siguiente(request, request.user, siguiente) or "inicio")
+    formulario = AuthenticationForm(
+        request, data=request.POST if request.method == "POST" else None
+    )
+    if request.method == "POST" and formulario.is_valid():
+        usuario = formulario.get_user()
+        login(request, usuario)
+        return redirect(destino_al_entrar(request, usuario, siguiente))
+    return render(
+        request, "inventario/login.html", {"form": formulario, "next": siguiente}
+    )
+
 
 @require_POST
 @csrf_protect
@@ -176,8 +183,12 @@ def eliminar_producto(request, producto_id):
         },
     )
 
+
+@never_cache
 @login_required
 def inicio(request):
+    if not es_administrador(request.user):
+        return inicio_operativo(request)
     # Optimización: usar select_related para evitar N+1 queries
     # NO usar only() aquí porque puede causar problemas con select_related
     productos = Producto.objects.filter(activo=True).select_related('categoria')
@@ -345,23 +356,23 @@ def inicio(request):
             favoritos_ids = set(favoritos_ids)
     
     context = {
-        'productos': page_obj,
-        'query': query,
-        'orden': orden,
-        'categoria_id': categoria_id,
-        'precio_min': precio_min,
-        'precio_max': precio_max,
-        'stock_bajo': stock_bajo,
-        'con_imagen': con_imagen,
-        'vista': vista,
-        'categorias': categorias,
-        'total_productos': total_productos,
-        'productos_stock_bajo_count': productos_stock_bajo_count,
-        'total_resultados': total_resultados,  # Pre-calculado para evitar query en template
-        'num_pages': num_pages,  # Pre-calculado para evitar query en template
-        'page_range': page_range,  # Pre-calculado para evitar query en template
-        'es_admin': es_administrador(request.user),
-        'favoritos_ids': favoritos_ids,  # IDs de productos favoritos
+        "productos": page_obj,
+        "query": query,
+        "orden": orden,
+        "categoria_id": categoria_id,
+        "precio_min": precio_min,
+        "precio_max": precio_max,
+        "stock_bajo": stock_bajo,
+        "con_imagen": con_imagen,
+        "vista": vista,
+        "categorias": categorias,
+        "total_productos": total_productos,
+        "productos_stock_bajo_count": productos_stock_bajo_count,
+        "total_resultados": total_resultados,  # Pre-calculado para evitar query en template
+        "num_pages": num_pages,  # Pre-calculado para evitar query en template
+        "page_range": page_range,  # Pre-calculado para evitar query en template
+        "es_admin": True,
+        "favoritos_ids": favoritos_ids,  # IDs de productos favoritos
     }
     
     return render(request, 'inventario/inicio.html', context)

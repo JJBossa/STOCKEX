@@ -1,9 +1,12 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Editar Usuario - STOCKEX{% endblock %}
 
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/bienvenida.css' %}">{% endblock %}
+
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <h2><i class="bi bi-pencil"></i> Editar Usuario: {{ usuario.username }}</h2>
     <div class="d-flex gap-2">
         <a href="{% url 'inicio' %}" class="btn btn-secondary">
@@ -92,4 +95,43 @@
         </form>
     </div>
 </div>
+<section class="card mt-3" aria-labelledby="personalizacion-titulo">
+    <div class="card-body">
+        <h2 id="personalizacion-titulo">Personalización</h2>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="personalizacion">
+            <div class="mb-3">
+                <label class="form-label" for="{{ personalizacion.pantalla_inicial.id_for_label }}">{{ personalizacion.pantalla_inicial.label }}</label>
+                {{ personalizacion.pantalla_inicial }}
+                {% for error in personalizacion.pantalla_inicial.errors %}<p class="text-danger mb-1" role="alert">{{ error }}</p>{% endfor %}
+            </div>
+            <div class="form-check mb-3">
+                {{ personalizacion.loader_habilitado }}
+                <label class="form-check-label" for="{{ personalizacion.loader_habilitado.id_for_label }}">{{ personalizacion.loader_habilitado.label }}</label>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="{{ personalizacion.mensaje_bienvenida.id_for_label }}">{{ personalizacion.mensaje_bienvenida.label }}</label>
+                {{ personalizacion.mensaje_bienvenida }}
+                <small id="mensaje-bienvenida-ayuda" class="text-body-secondary">Hasta 140 caracteres. Si queda vacío, se muestra un saludo con el nombre de la cuenta.</small>
+                {% for error in personalizacion.mensaje_bienvenida.errors %}<p class="text-danger mb-1" role="alert">{{ error }}</p>{% endfor %}
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="submit" class="btn btn-primary">Guardar personalización</button>
+                <button type="button" class="btn btn-outline-secondary" id="bienvenida-previsualizar" hidden>Vista previa</button>
+            </div>
+        </form>
+    </div>
+</section>
+<dialog class="stockex-confirmacion stockex-bienvenida-dialogo p-0" id="bienvenida-vista-previa" aria-labelledby="bienvenida-vista-previa-titulo">
+    <form method="dialog" class="d-flex justify-content-between align-items-center gap-2 p-3">
+        <h2 class="m-0" id="bienvenida-vista-previa-titulo">Vista previa de bienvenida</h2>
+        <button class="btn btn-outline-secondary btn-sm" autofocus>Cerrar</button>
+    </form>
+    <div class="stockex-bienvenida">
+        {% include "navegacion/bienvenida.html" with mensaje=saludo_predeterminado only %}
+    </div>
+</dialog>
 {% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/bienvenida-previa.js' %}" defer></script>{% endblock %}

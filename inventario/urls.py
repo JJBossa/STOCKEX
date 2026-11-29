@@ -1,5 +1,5 @@
 from django.urls import path
-from .views_catalogo import catalogo_productos
+from .views_catalogo import catalogo_productos, consultar_producto, productos
 from .views_importacion_productos import importar_productos_excel
 from .views_registro_ventas import registrar_venta_pos
 from . import views
@@ -37,6 +37,8 @@ from . import views_reportes_programados
 
 urlpatterns = [
     path("api/catalogo-productos/", catalogo_productos, name="catalogo_productos"),
+    path("productos/", productos, name="productos"),
+    path("productos/<int:producto_id>/", consultar_producto, name="consultar_producto"),
     path("pos/registrar-venta/", registrar_venta_pos, name="registrar_venta_pos"),
     path("pos/estado-caja/", views_pos.estado_caja_pos, name="pos_estado_caja"),
     path("fiados/", views_panel_fiados.panel, name="fiados_panel"),
