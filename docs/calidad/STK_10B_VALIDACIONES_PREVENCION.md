@@ -1,6 +1,6 @@
 # STK-10B · Validaciones, prevención e integridad operativa
 
-La rama `fix/stk-10b-validaciones-prevencion` parte de `845128fcdbab11b7683e1bd0a20f4c6d7de26106`, que incorpora STK-10A mediante el PR #24. La implementación llega al commit `98c5b3e`.
+La rama `fix/stk-10b-validaciones-prevencion` parte de `845128fcdbab11b7683e1bd0a20f4c6d7de26106`, que incorpora STK-10A mediante el PR #24. La implementación inicial llega al commit `98c5b3e`.
 
 ## Resumen
 
@@ -40,7 +40,9 @@ La rama `fix/stk-10b-validaciones-prevencion` parte de `845128fcdbab11b7683e1bd0
 
 ## Estados del comprobante de Excel
 
-**Pendiente** significa que aún no consta un resultado para la vista previa y que su confirmación está vigente. **Completada** indica que el catálogo y los conteos quedaron guardados. **Rechazada** indica que la vista previa venció o que el estado del catálogo impidió aplicar el plan. Si el navegador no puede verificar una respuesta, muestra **Resultado por verificar** y enlaza a la referencia existente. Los errores corregibles de archivo se informan en el formulario. El usuario solo necesita volver a seleccionar el archivo si va a confirmar una vista previa.
+**Pendiente** significa que todavía no consta un resultado y que el plazo para confirmar sigue abierto. **Resultado por verificar** indica que no hay un resultado visible cuando termina el plazo o cuando el navegador pierde la respuesta. Una confirmación admitida a tiempo puede seguir ejecutándose. **Completada** indica que el catálogo y los conteos quedaron guardados. **Rechazada** aparece cuando el servidor guarda un rechazo bajo el bloqueo de importación, por ejemplo, al intentar confirmar después del plazo o al detectar que cambió el catálogo. Los errores corregibles de archivo se informan en el formulario.
+
+La revisión posterior a STK-10B reprodujo el problema en PostgreSQL 15.20 con dos conexiones. Se pausó una confirmación tras escribir el catálogo y antes de confirmar la transacción. Una consulta posterior al vencimiento mostraba un rechazo, aunque el POST terminó con HTTP 303 y un único producto creado. El detalle y la lista ahora muestran el resultado por verificar hasta que la base registra el desenlace. Las consultas mantienen sus lecturas habituales y no esperan el bloqueo. Una confirmación que llega tarde sin resultado previo registra el vencimiento en el campo existente. Se conservan los 15 minutos, los conteos originales y la recuperación mediante la misma referencia. El ajuste no requiere otra migración.
 
 ## Límites y seguimiento
 

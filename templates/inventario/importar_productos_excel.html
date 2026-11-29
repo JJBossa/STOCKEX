@@ -23,7 +23,11 @@
         {% include "retroalimentacion/aviso.html" with nivel="warning" titulo="Comprobante no disponible." texto="Revisa las importaciones recientes de tu cuenta." only %}
     {% endif %}
     {% if pendiente %}
-        {% include "retroalimentacion/aviso.html" with nivel="warning" titulo="Importación pendiente." texto="Todavía no hay un resultado confirmado. Si ya enviaste el archivo, espera y vuelve a consultar este comprobante." only %}
+        {% if vencida %}
+            {% include "retroalimentacion/aviso.html" with nivel="warning" titulo="Resultado por verificar." texto="El plazo de la vista previa terminó. Si ya enviaste el archivo, la importación todavía puede completarse. Vuelve a consultar este comprobante." only %}
+        {% else %}
+            {% include "retroalimentacion/aviso.html" with nivel="warning" titulo="Importación pendiente." texto="Todavía no hay un resultado confirmado. Si ya enviaste el archivo, espera y vuelve a consultar este comprobante." only %}
+        {% endif %}
         <a class="btn btn-primary mb-3" href="?comprobante={{ operacion.pk }}">Volver a consultar</a>
     {% elif rechazo %}
         {% include "retroalimentacion/aviso.html" with nivel="error" titulo="Importación rechazada." texto=rechazo only %}
@@ -36,10 +40,10 @@
 <section class="card card-body my-3" aria-labelledby="importaciones-recientes">
     <h2 class="h5" id="importaciones-recientes">Tus importaciones recientes</h2>
     <ul class="mb-0">
-        {% for reciente, motivo in recientes %}
+        {% for reciente, vencida in recientes %}
         <li class="text-break">
             <a href="?comprobante={{ reciente.pk }}">
-                {{ reciente.creada_en|date:"d/m/Y H:i" }} · {% if reciente.resumen %}Completada{% elif motivo %}Rechazada{% else %}Pendiente{% endif %}
+                {{ reciente.creada_en|date:"d/m/Y H:i" }} · {% if reciente.resumen %}Completada{% elif reciente.rechazo %}Rechazada{% elif vencida %}Por verificar{% else %}Pendiente{% endif %}
                 <span class="visually-hidden">· {{ reciente.pk }}</span>
             </a>
         </li>

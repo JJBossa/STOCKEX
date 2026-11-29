@@ -32,3 +32,9 @@ Se identificaron los controles de CLP entero, límites, productos activos, preci
 - Pasaron ocho guiones de Chromium con Django real. La prueba de pérdida de respuesta cerró Chromium y recuperó el mismo comprobante tras autenticar una sesión nueva. Se guardaron dos capturas sintéticas.
 - Pasaron dependencias, comprobaciones de Django, migraciones, estáticos, lint y sintaxis JavaScript. Se mantuvieron los recuentos SQL de los recorridos medidos del POS y cero solicitudes HTTP al buscar o cambiar cantidades.
 - La matriz de resultados, las limitaciones y los datos comparativos están en [la documentación definitiva](STK_10B_VALIDACIONES_PREVENCION.md).
+
+## Revisión puntual del vencimiento
+
+Una regresión con dos conexiones PostgreSQL reprodujo el rechazo prematuro en `62cef5b`: el comprobante indicaba vencimiento mientras la confirmación seguía abierta y, al liberarla, el catálogo y el comprobante se guardaban. La consulta ahora distingue el plazo vencido del resultado todavía por verificar. Solo una confirmación evaluada bajo el bloqueo existente puede guardar el rechazo por vencimiento. No se agregaron migraciones ni consultas al comprobante.
+
+La suite focalizada obtuvo 37 aprobadas en PostgreSQL 15.20 y 34 aprobadas con tres omisiones específicas de PostgreSQL en SQLite. Pasaron `pip check`, `manage.py check`, el control de migraciones, `collectstatic`, lint y `git diff --check`.

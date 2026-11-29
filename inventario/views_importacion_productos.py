@@ -133,23 +133,16 @@ def url_comprobante(clave):
     return f"{reverse('importar_productos_excel')}?comprobante={clave}"
 
 
-def motivo_rechazo(operacion):
-    if operacion.rechazo:
-        return operacion.rechazo
-    if operacion.resumen is None and operacion.vence_en <= timezone.now():
-        return "La vista previa venció. Genera una nueva antes de importar."
-    return ""
-
-
 def consultar_comprobante(request):
     clave = request.GET.get("comprobante")
     propias = ImportacionProductos.objects.filter(responsable=request.user)
+    ahora = timezone.now()
     if not clave:
         recientes = propias.order_by("-creada_en")[:20]
         return render(
             request,
             PLANTILLA,
-            {"recientes": [(op, motivo_rechazo(op)) for op in recientes]},
+            {"recientes": [(op, op.vence_en <= ahora) for op in recientes]},
         )
 
     # Los comprobantes abiertos antes de la actualización aún se pueden leer.
@@ -166,7 +159,7 @@ def consultar_comprobante(request):
         return render(
             request, PLANTILLA, {"comprobante_no_disponible": True}, status=404
         )
-    rechazo = motivo_rechazo(operacion)
+    pendiente = operacion.resumen is None and not operacion.rechazo
     return render(
         request,
         PLANTILLA,
@@ -174,8 +167,9 @@ def consultar_comprobante(request):
             "operacion": operacion,
             "resumen": operacion.resumen,
             "importado": operacion.resumen is not None,
-            "rechazo": rechazo,
-            "pendiente": operacion.resumen is None and not rechazo,
+            "rechazo": operacion.rechazo,
+            "pendiente": pendiente,
+            "vencida": pendiente and operacion.vence_en <= ahora,
         },
     )
 
@@ -207,7 +201,7 @@ def confirmar(request, catalogo, token):
             "La vista previa ya no está disponible. Genera una nueva."
         ) from error
     url = url_comprobante(operacion.pk)
-    rechazo = motivo_rechazo(operacion)
+    rechazo = operacion.rechazo
     acepta_json = request.headers.get("Accept") == "application/json"
     if rechazo:
         if acepta_json:

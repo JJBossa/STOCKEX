@@ -154,11 +154,13 @@ def confirmar_importacion(catalogo, *, version, usuario, operacion_id):
         operacion = ImportacionProductos.objects.get(
             pk=operacion_id, responsable=usuario
         )
-        if (
-            operacion.resumen is not None
-            or operacion.rechazo
-            or operacion.vence_en <= timezone.now()
-        ):
+        if operacion.resumen is not None or operacion.rechazo:
+            return operacion
+        if operacion.vence_en <= timezone.now():
+            operacion.rechazo = (
+                "La vista previa venció. Genera una nueva antes de importar."
+            )
+            operacion.save(update_fields=["rechazo"])
             return operacion
         try:
             plan = preparar_confirmacion(catalogo, version)

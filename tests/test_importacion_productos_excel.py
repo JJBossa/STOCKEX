@@ -1,7 +1,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO, StringIO
-from threading import Barrier
+from threading import Barrier, Event
 from datetime import timedelta
 from time import perf_counter
 from xml.etree import ElementTree
@@ -19,6 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import Workbook
 
+from inventario import importacion_productos
 from inventario import lectura_productos_excel as lector
 from inventario.importacion_productos import (
     ConflictoImportacion,
@@ -505,13 +506,16 @@ def test_comprobante_vencido_no_escribe_el_catalogo(client, admin_user):
     client.force_login(admin_user)
     previa = enviar(client, data)
     ImportacionProductos.objects.update(vence_en=timezone.now() - timedelta(seconds=1))
-    assert "venció" in client.get(previa.context["url_comprobante"]).context["rechazo"]
+    url = previa.context["url_comprobante"]
+    comprobante = client.get(url)
+    assert comprobante.context["vencida"] and not comprobante.context["rechazo"]
     assert (
         enviar(
             client, data, token=previa.context["vista_previa"], accion="confirmar"
         ).status_code
         == 409
     )
+    assert "venció" in client.get(url).context["rechazo"]
     assert not Producto.objects.filter(sku="VENCE").exists()
 
 
@@ -590,3 +594,59 @@ def test_confirmaciones_concurrentes_postgresql(admin_user, misma_operacion):
         assert (
             sum("catálogo cambió" in resultado.rechazo for resultado in resultados) == 1
         )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_comprobante_durante_confirmacion_que_cruza_vencimiento(
+    client, admin_user, monkeypatch
+):
+    if connection.vendor != "postgresql":
+        pytest.skip("Requiere PostgreSQL y conexiones independientes.")
+
+    reloj = [timezone.now()]
+    monkeypatch.setattr(timezone, "now", lambda: reloj[0])
+    data = archivo_excel([("EN-CURSO", "Agua sintética", None, 100)])
+    client.force_login(admin_user)
+    previa = enviar(client, data)
+    url = previa.context["url_comprobante"]
+    token = previa.context["vista_previa"]
+    vencimiento = ImportacionProductos.objects.get().vence_en
+    navegador = Client()
+    navegador.force_login(admin_user)
+
+    escrito = Event()
+    continuar = Event()
+    aplicar = importacion_productos.aplicar_plan
+
+    def aplicar_y_pausar(plan, usuario):
+        aplicar(plan, usuario)
+        escrito.set()
+        assert continuar.wait(timeout=10)
+
+    def confirmar():
+        try:
+            return enviar(navegador, data, token=token, accion="confirmar")
+        finally:
+            connections.close_all()
+
+    monkeypatch.setattr(importacion_productos, "aplicar_plan", aplicar_y_pausar)
+    with ThreadPoolExecutor(max_workers=1) as grupo:
+        confirmacion = grupo.submit(confirmar)
+        try:
+            assert escrito.wait(timeout=10)
+            reloj[0] = vencimiento + timedelta(seconds=1)
+            assert not Producto.objects.filter(sku="EN-CURSO").exists()
+            comprobante = client.get(url)
+            recientes = client.get(reverse("importar_productos_excel"))
+        finally:
+            continuar.set()
+        respuesta = confirmacion.result(timeout=10)
+
+    assert respuesta.status_code == 303 and respuesta["Location"] == url
+    assert not comprobante.context["rechazo"]
+    assert "Resultado por verificar." in comprobante.content.decode()
+    assert "Por verificar" in recientes.content.decode()
+    assert client.get(url).context["resumen"]["nuevos"] == 1
+    assert enviar(client, data, token=token, accion="confirmar")["Location"] == url
+    assert client.get(url).context["resumen"]["nuevos"] == 1
+    assert Producto.objects.filter(sku="EN-CURSO").count() == 1
