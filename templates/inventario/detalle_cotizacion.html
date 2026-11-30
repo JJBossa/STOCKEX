@@ -1,195 +1,58 @@
-{% extends 'base.html' %}
-
-{% block title %}Cotización {{ cotizacion.numero_cotizacion }} - STOCKEX{% endblock %}
-
+{% extends "base.html" %}
+{% load ventas_tags %}
+{% block title %}Cotización {{ cotizacion.numero_cotizacion }} · STOCKEX{% endblock %}
 {% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{% url 'inicio' %}"><i class="bi bi-house-door"></i> Inicio</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'listar_cotizaciones' %}">Cotizaciones</a></li>
-        <li class="breadcrumb-item active">{{ cotizacion.numero_cotizacion }}</li>
-    </ol>
-</nav>
-
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-file-earmark-text text-info"></i> Cotización {{ cotizacion.numero_cotizacion }}</h2>
-    <div>
-        <a href="{% url 'inicio' %}" class="btn btn-secondary me-2">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
-        </a>
-        <div class="btn-group me-2" role="group">
-            <a href="{% url 'imprimir_cotizacion' cotizacion.id %}?tipo=termica" class="btn btn-primary" target="_blank" title="Impresora Térmica 58mm">
-                <i class="bi bi-printer"></i> Térmica
-            </a>
-            <a href="{% url 'imprimir_cotizacion' cotizacion.id %}?tipo=a4" class="btn btn-outline-primary" target="_blank" title="Formato A4">
-                <i class="bi bi-file-pdf"></i> A4
-            </a>
-        </div>
-        <a href="{% url 'listar_cotizaciones' %}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left"></i> Volver
-        </a>
-    </div>
+<nav aria-label="Ubicación" class="mb-2"><a href="{% url 'listar_cotizaciones' %}">Cotizaciones</a></nav>
+<h1 class="text-break">Cotización {{ cotizacion.numero_cotizacion }}</h1>
+<p>Emisión {{ cotizacion.fecha_creacion|date:'d/m/Y H:i' }} · Válida hasta {{ cotizacion.fecha_vencimiento|date:'d/m/Y' }} · {{ cotizacion.estado_visible }}</p>
+<div class="d-flex flex-wrap gap-2 mb-3">
+    {% url 'imprimir_cotizacion' cotizacion.pk as pdf %}
+    <a href="{{ pdf }}?tipo=a4" class="btn btn-outline-primary" target="_blank" rel="noopener">Abrir A4 para imprimir</a>
+    <a href="{{ pdf }}?tipo=termica" class="btn btn-outline-primary" target="_blank" rel="noopener">Abrir térmica de 80 mm</a>
+    <a href="{{ pdf }}?tipo=a4&amp;descargar=1" class="btn btn-outline-secondary">Descargar A4</a>
+    <a href="{{ pdf }}?tipo=termica&amp;descargar=1" class="btn btn-outline-secondary">Descargar térmica</a>
 </div>
-
-<div class="row">
-    <div class="col-md-8">
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="bi bi-list-ul"></i> Items de la Cotización</h5>
-            </div>
-            <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table">
-                        <thead>
-                            <tr>
-                                <th>Cantidad</th>
-                                <th>Producto</th>
-                                <th>Precio Unit.</th>
-                                <th>Subtotal</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for item in items %}
-                            <tr>
-                                <td>{{ item.cantidad }}</td>
-                                <td>
-                                    <strong>{{ item.nombre_producto }}</strong>
-                                    {% if item.producto %}
-                                    <br><small class="text-muted">SKU: {{ item.producto.sku|default:"-" }}</small>
-                                    {% endif %}
-                                </td>
-                                <td>${{ item.precio_unitario|floatformat:0 }}</td>
-                                <td><strong>${{ item.subtotal|floatformat:0 }}</strong></td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                        <tfoot>
-                            <tr>
-                                <th colspan="3">Subtotal</th>
-                                <th>${{ cotizacion.subtotal|floatformat:0 }}</th>
-                            </tr>
-                            {% if cotizacion.descuento > 0 %}
-                            <tr>
-                                <th colspan="3">Descuento</th>
-                                <th class="text-danger">-${{ cotizacion.descuento|floatformat:0 }}</th>
-                            </tr>
-                            {% endif %}
-                            <tr class="table-primary">
-                                <th colspan="3">TOTAL</th>
-                                <th>${{ cotizacion.total|floatformat:0 }}</th>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <div class="col-md-4">
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="bi bi-info-circle"></i> Información</h5>
-            </div>
-            <div class="card-body">
-                <table class="table table-sm">
-                    <tr>
-                        <th>Fecha de Creación:</th>
-                        <td>{{ cotizacion.fecha_creacion|date:"d/m/Y H:i" }}</td>
-                    </tr>
-                    <tr>
-                        <th>Válida Hasta:</th>
-                        <td>
-                            {{ cotizacion.fecha_vencimiento|date:"d/m/Y" }}
-                            {% if cotizacion.esta_vencida %}
-                            <span class="badge bg-warning ms-2">Vencida</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    <tr>
-                        <th>Estado:</th>
-                        <td>
-                            {% if cotizacion.estado == 'pendiente' %}
-                                {% if cotizacion.esta_vencida %}
-                                <span class="badge bg-warning">Vencida</span>
-                                {% else %}
-                                <span class="badge bg-warning">Pendiente</span>
-                                {% endif %}
-                            {% elif cotizacion.estado == 'aprobada' %}
-                            <span class="badge bg-success">Aprobada</span>
-                            {% elif cotizacion.estado == 'rechazada' %}
-                            <span class="badge bg-danger">Rechazada</span>
-                            {% else %}
-                            <span class="badge bg-secondary">{{ cotizacion.get_estado_display }}</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% if cotizacion.usuario %}
-                    <tr>
-                        <th>Vendedor:</th>
-                        <td>{{ cotizacion.usuario.username|default:"-" }}</td>
-                    </tr>
-                    {% endif %}
-                    {% if cotizacion.convertida_en_venta %}
-                    <tr>
-                        <th>Convertida en Venta:</th>
-                        <td>
-                            <a href="{% url 'detalle_venta' cotizacion.convertida_en_venta.id %}" class="btn btn-sm btn-success">
-                                Ver Venta #{{ cotizacion.convertida_en_venta.numero_venta }}
-                            </a>
-                        </td>
-                    </tr>
-                    {% endif %}
+<div class="row g-3">
+    <section class="col-lg-8" aria-labelledby="detalle-cotizacion-productos">
+        <div class="card card-body">
+            <h2 class="h5" id="detalle-cotizacion-productos">Productos</h2>
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Productos de la cotización">
+                <table class="table">
+                    <thead><tr><th scope="col">Producto</th><th scope="col">Cantidad</th><th scope="col">Precio unitario</th><th scope="col">Subtotal</th></tr></thead>
+                    <tbody>
+                        {% for item in items %}
+                        <tr>
+                            <th scope="row" class="text-break">{{ item.nombre_producto }}</th>
+                            <td>{{ item.cantidad }}</td><td>{{ item.precio_unitario|clp }}</td><td>{{ item.subtotal|clp }}</td>
+                        </tr>
+                        {% empty %}<tr><td colspan="4">Sin productos registrados.</td></tr>{% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr><th colspan="3" scope="row">Subtotal</th><td>{{ cotizacion.subtotal|clp }}</td></tr>
+                        <tr><th colspan="3" scope="row">Descuento</th><td>{{ cotizacion.descuento|clp }}</td></tr>
+                        <tr><th colspan="3" scope="row">Total CLP</th><td><strong>{{ cotizacion.total|clp }}</strong></td></tr>
+                    </tfoot>
                 </table>
             </div>
         </div>
-        
-        <div class="card mt-3">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="bi bi-person"></i> Datos del Cliente</h5>
-            </div>
-            <div class="card-body">
-                <table class="table table-sm">
-                    <tr>
-                        <th>Nombre:</th>
-                        <td>{{ cotizacion.cliente_nombre }}</td>
-                    </tr>
-                    {% if cotizacion.cliente_contacto %}
-                    <tr>
-                        <th>Contacto:</th>
-                        <td>{{ cotizacion.cliente_contacto }}</td>
-                    </tr>
-                    {% endif %}
-                    {% if cotizacion.cliente_telefono %}
-                    <tr>
-                        <th>Teléfono:</th>
-                        <td>{{ cotizacion.cliente_telefono }}</td>
-                    </tr>
-                    {% endif %}
-                    {% if cotizacion.cliente_email %}
-                    <tr>
-                        <th>Email:</th>
-                        <td>{{ cotizacion.cliente_email }}</td>
-                    </tr>
-                    {% endif %}
-                </table>
-            </div>
+    </section>
+    <section class="col-lg-4" aria-labelledby="detalle-cotizacion-cliente">
+        <div class="card card-body">
+            <h2 class="h5" id="detalle-cotizacion-cliente">Cliente y vendedor</h2>
+            <dl class="text-break mb-0">
+                <dt>Cliente</dt><dd>{{ cotizacion.cliente_nombre|default:"Sin identificar" }}</dd>
+                <dt>Vendedor</dt><dd>{{ cotizacion.usuario|nombre_operador }}</dd>
+                {% if cotizacion.cliente_contacto %}<dt>Contacto</dt><dd>{{ cotizacion.cliente_contacto }}</dd>{% endif %}
+                {% if cotizacion.cliente_telefono %}<dt>Teléfono</dt><dd>{{ cotizacion.cliente_telefono }}</dd>{% endif %}
+                {% if cotizacion.cliente_email %}<dt>Correo</dt><dd>{{ cotizacion.cliente_email }}</dd>{% endif %}
+            </dl>
         </div>
-        
-        {% if cotizacion.notas %}
-        <div class="card mt-3">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="bi bi-sticky"></i> Notas</h5>
-            </div>
-            <div class="card-body">
-                <p class="mb-0">{{ cotizacion.notas|linebreaks }}</p>
-            </div>
-        </div>
-        {% endif %}
-    </div>
+    </section>
 </div>
-
-{% endblock %}
-
-{% block ayuda %}
-{% include 'inventario/ayuda_contextual.html' %}
+{% if cotizacion.notas %}
+<section class="card card-body mt-3 text-break" aria-labelledby="detalle-cotizacion-notas">
+    <h2 class="h5" id="detalle-cotizacion-notas">Notas</h2>
+    {{ cotizacion.notas|linebreaks }}
+</section>
+{% endif %}
 {% endblock %}

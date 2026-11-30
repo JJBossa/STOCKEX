@@ -5,7 +5,7 @@
     {% include "navegacion/enlace.html" with clave="estadisticas" ruta="estadisticas" icono="bar-chart" etiqueta="Estadísticas" %}
     {% endif %}
 </ul>
-{% if perms.inventario.registrar_venta or perms.inventario.view_venta or perms.inventario.consultar_caja or perms.inventario.abrir_caja or perms.inventario.supervisar_cajas or perms.inventario.consultar_cierres_caja or perms.inventario.consultar_cuentas_por_cobrar %}
+{% if perms.inventario.registrar_venta or perms.inventario.view_venta or perms.inventario.consultar_caja or perms.inventario.abrir_caja or perms.inventario.supervisar_cajas or perms.inventario.consultar_cierres_caja or perms.inventario.consultar_cuentas_por_cobrar or perms.inventario.view_cotizacion or perms.inventario.add_cotizacion and perms.inventario.view_producto %}
 <h2 class="stockex-nav-group" id="stockex-nav-operaciones">Operaciones</h2>
 <ul aria-labelledby="stockex-nav-operaciones">
     {% if perms.inventario.registrar_venta %}
@@ -23,6 +23,11 @@
     {% endif %}
     {% if perms.inventario.consultar_cuentas_por_cobrar %}
     {% include "navegacion/enlace.html" with clave="fiados" ruta="fiados_panel" icono="wallet2" etiqueta="Fiados y abonos" %}
+    {% endif %}
+    {% if perms.inventario.view_cotizacion %}
+        {% include "navegacion/enlace.html" with clave="cotizaciones" ruta="listar_cotizaciones" icono="file-earmark-text" etiqueta="Cotizaciones" %}
+    {% elif perms.inventario.add_cotizacion and perms.inventario.view_producto %}
+        {% include "navegacion/enlace.html" with clave="cotizaciones" ruta="crear_cotizacion" icono="file-earmark-text" etiqueta="Nueva cotización" %}
     {% endif %}
 </ul>
 {% endif %}

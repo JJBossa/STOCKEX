@@ -38,8 +38,8 @@ def operador(normal_user):
         ("detalle_factura", (900,), 403, 404),
         ("subir_factura", (), 302, 200),
         ("gestionar_proveedores", (), 403, 200),
-        ("listar_cotizaciones", (), 403, 200),
-        ("crear_cotizacion", (), 403, 200),
+        ("listar_cotizaciones", (), 200, 200),
+        ("crear_cotizacion", (), 200, 200),
         ("listar_ordenes_compra", (), 403, 200),
         ("detalle_orden_compra", (900,), 403, 404),
         ("crear_orden_compra", (), 302, 200),
@@ -120,7 +120,6 @@ def test_acceso_directo_a_facturas_compras_y_cotizaciones(client, operador, admi
         proveedor=proveedor, fecha_orden=hoy, fecha_esperada=hoy
     )
     cotizacion = Cotizacion.objects.create(usuario=admin_user, fecha_vencimiento=hoy)
-    operador.user_permissions.add(Permission.objects.get(codename="view_cotizacion"))
     client.force_login(operador)
     assert client.get(reverse("detalle_factura", args=[factura.pk])).status_code == 403
     assert (

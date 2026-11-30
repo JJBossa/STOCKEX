@@ -18,6 +18,9 @@
             {% if perms.inventario.view_producto %}
             <a id="productos" class="btn btn-outline-secondary" href="{% url 'productos' %}"><i class="bi bi-boxes" aria-hidden="true"></i> Productos</a>
             {% endif %}
+            {% if perms.inventario.view_cotizacion %}
+            <a class="btn btn-outline-secondary" href="{% url 'listar_cotizaciones' %}"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Cotizaciones</a>
+            {% endif %}
         </nav>
     </header>
 

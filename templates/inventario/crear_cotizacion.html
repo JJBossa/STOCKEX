@@ -1,439 +1,85 @@
-{% extends 'base.html' %}
-
-{% block title %}Crear Cotización - STOCKEX{% endblock %}
-
-{% block extra_css %}
-<style>
-    .cotizacion-container {
-        display: grid;
-        grid-template-columns: 2fr 1fr;
-        gap: 15px;
-        margin-top: 20px;
-    }
-    .productos-section {
-        overflow-y: auto;
-        max-height: calc(100vh - 200px);
-    }
-    .formulario-section {
-        background: #f8f9fa;
-        border-radius: 10px;
-        padding: 20px;
-    }
-    .items-cotizacion {
-        max-height: 300px;
-        overflow-y: auto;
-        margin-bottom: 15px;
-    }
-    .item-cotizacion {
-        background: white;
-        padding: 10px;
-        margin-bottom: 8px;
-        border-radius: 5px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
-    @media (max-width: 768px) {
-        .cotizacion-container {
-            grid-template-columns: 1fr;
-        }
-    }
-</style>
-{% endblock %}
-
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Nueva cotización · STOCKEX{% endblock %}
 {% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{% url 'inicio' %}"><i class="bi bi-house-door"></i> Inicio</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'listar_cotizaciones' %}">Cotizaciones</a></li>
-        <li class="breadcrumb-item active">Nueva Cotización</li>
-    </ol>
-</nav>
-
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-file-earmark-plus text-info"></i> Nueva Cotización</h2>
-    <div class="d-flex gap-2">
-        <a href="{% url 'inicio' %}" class="btn btn-secondary">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
-        </a>
-        <a href="{% url 'listar_cotizaciones' %}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left"></i> Volver
-        </a>
-    </div>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1>Nueva cotización</h1>
+    {% if perms.inventario.view_cotizacion %}
+    <a class="btn btn-outline-secondary" href="{% url 'listar_cotizaciones' %}">Volver a cotizaciones</a>
+    {% endif %}
 </div>
-
-<div class="cotizacion-container">
-    <!-- Sección de productos -->
-    <div class="productos-section">
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="bi bi-box-seam"></i> Productos Disponibles</h5>
-            </div>
-            <div class="card-body">
-                <div class="mb-3">
-                    <input type="text" 
-                           class="form-control" 
-                           id="buscar-producto" 
-                           placeholder="Buscar producto por nombre o código..."
-                           onkeyup="buscarProductos()">
-                </div>
-                <div id="productos-lista" class="row g-2">
-                    {% for producto in productos %}
-                    <div class="col-md-4 col-sm-6">
-                        <button class="btn btn-outline-primary w-100 text-start" 
-                                onclick="agregarProductoDisponible({{ producto.id }})"
-                                style="font-size: 0.9rem;">
-                            <strong>{{ producto.nombre }}</strong><br>
-                            <small>${{ producto.precio|floatformat:0 }}</small>
-                            {% if producto.stock > 0 %}
-                            <span class="badge bg-success float-end">{{ producto.stock }} u.</span>
-                            {% else %}
-                            <span class="badge bg-danger float-end">Sin stock</span>
-                            {% endif %}
-                        </button>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <!-- Sección de formulario y carrito -->
-    <div class="formulario-section">
-        <h5 class="mb-3"><i class="bi bi-cart"></i> Items de Cotización</h5>
-        
-        <div class="items-cotizacion" id="items-cotizacion">
-            <div class="text-center text-muted py-3">
-                <i class="bi bi-cart-x" style="font-size: 2rem;"></i>
-                <p class="mt-2 mb-0">No hay productos agregados</p>
-            </div>
-        </div>
-        
-        <div class="mb-3">
-            <label class="form-label">Cliente *</label>
-            <select class="form-select mb-2" id="cliente-select" onchange="cargarDatosCliente()">
-                <option value="">Seleccionar cliente existente...</option>
-                {% for cliente in clientes %}
-                <option value="{{ cliente.id }}" 
-                        data-nombre="{{ cliente.nombre }}"
-                        data-contacto="{{ cliente.contacto|default:'' }}"
-                        data-telefono="{{ cliente.telefono|default:'' }}"
-                        data-email="{{ cliente.email|default:'' }}">
-                    {{ cliente.nombre }}
-                </option>
-                {% endfor %}
-            </select>
-            <small class="text-muted">O ingresa manualmente:</small>
-            <input type="text" class="form-control mt-1" id="cliente-nombre" placeholder="Nombre del cliente" onchange="limpiarClienteSelect()">
-            <input type="hidden" id="cliente-id" name="cliente_id">
-        </div>
-        
-        <div class="row mb-3">
-            <div class="col-md-6">
-                <label class="form-label">Contacto</label>
-                <input type="text" class="form-control" id="cliente-contacto" placeholder="Nombre de contacto">
-            </div>
-            <div class="col-md-6">
-                <label class="form-label">Teléfono</label>
-                <input type="text" class="form-control" id="cliente-telefono" placeholder="+569...">
-            </div>
-        </div>
-        
-        <div class="mb-3">
-            <label class="form-label">Email</label>
-            <input type="email" class="form-control" id="cliente-email" placeholder="cliente@ejemplo.com">
-        </div>
-        
-        <div class="mb-3">
-            <label class="form-label">Fecha de Vencimiento *</label>
-            <input type="date" class="form-control" id="fecha-vencimiento" value="{{ fecha_vencimiento_default }}" required>
-        </div>
-        
-        <hr>
-        
-        <div class="mb-3">
-            <label class="form-label">Subtotal</label>
-            <div class="input-group">
-                <span class="input-group-text">$</span>
-                <input type="text" class="form-control" id="subtotal" value="0" readonly>
-            </div>
-        </div>
-        
-        <div class="mb-3">
-            <label class="form-label">Descuento</label>
-            <div class="input-group">
-                <span class="input-group-text">$</span>
-                <input type="number" class="form-control" id="descuento" value="0" min="0" step="0.01" oninput="calcularTotal()">
-            </div>
-        </div>
-        
-        <div class="mb-3">
-            <label class="form-label"><strong>Total</strong></label>
-            <div class="input-group">
-                <span class="input-group-text">$</span>
-                <input type="text" class="form-control form-control-lg" id="total" value="0" readonly style="font-weight: bold; font-size: 1.2rem;">
-            </div>
-        </div>
-        
-        <div class="mb-3">
-            <label class="form-label">Notas</label>
-            <textarea class="form-control" id="notas" rows="3" placeholder="Notas adicionales..."></textarea>
-        </div>
-        
-        <div class="d-grid gap-2">
-            <button class="btn btn-success btn-lg" onclick="crearCotizacion()">
-                <i class="bi bi-check-circle"></i> Crear Cotización
-            </button>
-            <button type="button" class="btn btn-outline-danger" onclick="limpiarFormulario()">
-                <i class="bi bi-x-circle"></i> Limpiar
-            </button>
-        </div>
-    </div>
+<p>La cotización indica precios y vigencia. Puedes crearla con la caja cerrada.</p>
+<noscript><p class="alert alert-warning">Activa JavaScript para seleccionar productos y guardar la cotización.</p></noscript>
+<div id="cotizacion-error" class="alert alert-danger" role="alert" tabindex="-1" hidden></div>
+<div id="cotizacion-confirmacion" class="alert alert-success" role="status" tabindex="-1" hidden></div>
+<div id="cotizacion-recuperacion" class="alert alert-warning" hidden>
+    <p>Hay un envío pendiente. Recupéralo para verificar si la cotización ya quedó guardada.</p>
+    <button id="cotizacion-recuperar" type="button" class="btn btn-outline-secondary">Recuperar cotización</button>
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-let itemsCotizacion = [];
-let productosDisponibles = [
-    {% for producto in productos %}
-    {
-        id: {{ producto.id }},
-        nombre: '{{ producto.nombre|escapejs }}',
-        precio: {{ producto.precio }},
-        stock: {{ producto.stock }}
-    }{% if not forloop.last %},{% endif %}
-    {% endfor %}
-];
-
-function buscarProductos() {
-    const busqueda = document.getElementById('buscar-producto').value.toLowerCase();
-    const lista = document.getElementById('productos-lista');
-    let html = '';
-    
-    productosDisponibles.forEach(producto => {
-        if (producto.nombre.toLowerCase().includes(busqueda) || !busqueda) {
-            html += `
-                <div class="col-md-4 col-sm-6">
-                    <button class="btn btn-outline-primary w-100 text-start" 
-                            onclick="agregarProductoDisponible(${producto.id})"
-                            style="font-size: 0.9rem;">
-                        <strong>${escaparTextoHTML(producto.nombre)}</strong><br>
-                        <small>$${producto.precio.toLocaleString()}</small>
-                        ${producto.stock > 0 ? 
-                            `<span class="badge bg-success float-end">${producto.stock} u.</span>` : 
-                            `<span class="badge bg-danger float-end">Sin stock</span>`}
+<form id="cotizacion-formulario" method="post" data-cliente-url="{% url 'buscar_clientes_cotizacion' %}"
+      data-cuenta="{{ user.pk }}" data-detalle="{% url 'detalle_cotizacion' 0 %}"
+      data-max-lineas="{{ max_lineas }}" data-max-cantidad="{{ max_cantidad }}" data-buscador-manual>
+    {% csrf_token %}
+    <fieldset id="cotizacion-campos" disabled>
+        <section class="card card-body mb-3" aria-labelledby="cotizacion-datos">
+            <h2 id="cotizacion-datos" class="h5">Cliente y vigencia</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="cotizacion-cliente" class="form-label">Nombre del cliente</label>
+                    <input id="cotizacion-cliente" name="cliente_nombre" class="form-control" required maxlength="200">
+                    <div class="form-text">Escribe un nombre o busca una ficha existente.</div>
+                    <button id="cotizacion-buscar-cliente" type="button" class="btn btn-sm btn-outline-secondary mt-2">
+                        Buscar cliente existente
                     </button>
+                    <p id="cotizacion-estado-cliente" class="small text-body-secondary mb-0" role="status"></p>
+                    <ul id="cotizacion-resultados-cliente" class="list-unstyled mb-0" aria-label="Clientes encontrados" hidden></ul>
                 </div>
-            `;
-        }
-    });
-    
-    lista.innerHTML = html || '<div class="col-12"><p class="text-muted">No se encontraron productos</p></div>';
-}
-
-function agregarProductoDisponible(id) {
-    const producto = productosDisponibles.find(producto => producto.id === id);
-    if (producto) agregarProducto(producto.id, producto.nombre, producto.precio);
-}
-
-function agregarProducto(productoId, nombre, precio) {
-    const itemExistente = itemsCotizacion.find(item => item.producto_id === productoId);
-    
-    if (itemExistente) {
-        itemExistente.cantidad++;
-    } else {
-        itemsCotizacion.push({
-            producto_id: productoId,
-            nombre: nombre,
-            precio: precio,
-            cantidad: 1
-        });
-    }
-    
-    actualizarItems();
-}
-
-function eliminarItem(index) {
-    itemsCotizacion.splice(index, 1);
-    actualizarItems();
-}
-
-function modificarCantidad(index, cambio) {
-    const item = itemsCotizacion[index];
-    const nuevaCantidad = item.cantidad + cambio;
-    
-    if (nuevaCantidad <= 0) {
-        eliminarItem(index);
-    } else {
-        item.cantidad = nuevaCantidad;
-        actualizarItems();
-    }
-}
-
-function actualizarItems() {
-    const container = document.getElementById('items-cotizacion');
-    
-    if (itemsCotizacion.length === 0) {
-        container.innerHTML = `
-            <div class="text-center text-muted py-3">
-                <i class="bi bi-cart-x" style="font-size: 2rem;"></i>
-                <p class="mt-2 mb-0">No hay productos agregados</p>
+                <div class="col-md-6">
+                    <label for="cotizacion-vencimiento" class="form-label">Válida hasta</label>
+                    <input id="cotizacion-vencimiento" type="date" name="fecha_vencimiento" class="form-control" required
+                           value="{{ fecha_vencimiento_default|date:'Y-m-d' }}" min="{{ fecha_minima|date:'Y-m-d' }}">
+                </div>
             </div>
-        `;
-    } else {
-        let html = '';
-        itemsCotizacion.forEach((item, index) => {
-            const subtotal = item.precio * item.cantidad;
-            html += `
-                <div class="item-cotizacion">
-                    <div style="flex: 1;">
-                        <strong>${escaparTextoHTML(item.nombre)}</strong><br>
-                        <small>$${item.precio.toLocaleString()} x ${item.cantidad}</small>
+            <details class="mt-3">
+                <summary>Agregar datos de contacto</summary>
+                <div class="row g-3 mt-0">
+                    <div class="col-md-4">
+                        <label for="cotizacion-contacto" class="form-label">Contacto</label>
+                        <input id="cotizacion-contacto" name="cliente_contacto" class="form-control" maxlength="200">
                     </div>
-                    <div class="text-end">
-                        <strong>$${subtotal.toLocaleString()}</strong>
-                        <div class="btn-group btn-group-sm mt-1">
-                            <button class="btn btn-outline-secondary" onclick="modificarCantidad(${index}, -1)">-</button>
-                            <button class="btn btn-outline-secondary" onclick="modificarCantidad(${index}, 1)">+</button>
-                            <button class="btn btn-outline-danger" onclick="eliminarItem(${index})">
-                                <i class="bi bi-trash"></i>
-                            </button>
-                        </div>
+                    <div class="col-md-4">
+                        <label for="cotizacion-telefono" class="form-label">Teléfono</label>
+                        <input id="cotizacion-telefono" name="cliente_telefono" type="tel" class="form-control" maxlength="50">
+                    </div>
+                    <div class="col-md-4">
+                        <label for="cotizacion-correo" class="form-label">Correo</label>
+                        <input id="cotizacion-correo" name="cliente_email" type="email" class="form-control" maxlength="254">
                     </div>
                 </div>
-            `;
-        });
-        container.innerHTML = html;
-    }
-    
-    calcularTotal();
-}
+            </details>
+        </section>
 
-function calcularTotal() {
-    const subtotal = itemsCotizacion.reduce((sum, item) => sum + (item.precio * item.cantidad), 0);
-    const descuento = parseFloat(document.getElementById('descuento').value) || 0;
-    const total = Math.max(0, subtotal - descuento);
-    
-    document.getElementById('subtotal').value = subtotal.toLocaleString();
-    document.getElementById('total').value = total.toLocaleString();
-}
+        {% include "inventario/buscador_productos.html" %}
+        <section class="card card-body mb-3" aria-labelledby="cotizacion-productos">
+            <h2 id="cotizacion-productos" class="h5">Productos agregados</h2>
+            <p id="cotizacion-sin-productos">Agrega productos desde la búsqueda.</p>
+            <ul id="cotizacion-items" class="list-unstyled mb-0"></ul>
+        </section>
 
-function limpiarFormulario() {
-    if (!confirm('¿Limpiar todo el formulario?')) return;
-    
-    itemsCotizacion = [];
-    actualizarItems();
-    document.getElementById('cliente-select').value = '';
-    document.getElementById('cliente-nombre').value = '';
-    document.getElementById('cliente-contacto').value = '';
-    document.getElementById('cliente-telefono').value = '';
-    document.getElementById('cliente-email').value = '';
-    document.getElementById('fecha-vencimiento').value = '{{ fecha_vencimiento_default }}';
-    document.getElementById('descuento').value = '0';
-    document.getElementById('notas').value = '';
-    calcularTotal();
-}
-
-function getCookie(name) {
-    let cookieValue = null;
-    if (document.cookie && document.cookie !== '') {
-        const cookies = document.cookie.split(';');
-        for (let i = 0; i < cookies.length; i++) {
-            const cookie = cookies[i].trim();
-            if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                break;
-            }
-        }
-    }
-    return cookieValue;
-}
-
-function crearCotizacion() {
-    const clienteNombre = document.getElementById('cliente-nombre').value.trim();
-    const fechaVencimiento = document.getElementById('fecha-vencimiento').value;
-    
-    if (!clienteNombre) {
-        alert('El nombre del cliente es requerido');
-        return;
-    }
-    
-    if (!fechaVencimiento) {
-        alert('La fecha de vencimiento es requerida');
-        return;
-    }
-    
-    if (itemsCotizacion.length === 0) {
-        alert('Debe agregar al menos un producto');
-        return;
-    }
-    
-    const subtotal = itemsCotizacion.reduce((sum, item) => sum + (item.precio * item.cantidad), 0);
-    const descuento = parseFloat(document.getElementById('descuento').value) || 0;
-    const total = Math.max(0, subtotal - descuento);
-    
-    const formData = new FormData();
-    const clienteId = document.getElementById('cliente-select').value;
-    formData.append('items', JSON.stringify(itemsCotizacion));
-    formData.append('cliente_id', clienteId || '');
-    formData.append('cliente_nombre', clienteNombre);
-    formData.append('cliente_contacto', document.getElementById('cliente-contacto').value);
-    formData.append('cliente_telefono', document.getElementById('cliente-telefono').value);
-    formData.append('cliente_email', document.getElementById('cliente-email').value);
-    formData.append('fecha_vencimiento', fechaVencimiento);
-    formData.append('subtotal', subtotal);
-    formData.append('descuento', descuento);
-    formData.append('total', total);
-    formData.append('notas', document.getElementById('notas').value);
-    
-    const csrftoken = getCookie('csrftoken');
-    
-    fetch('{% url "crear_cotizacion" %}', {
-        method: 'POST',
-        headers: {
-            'X-CSRFToken': csrftoken,
-        },
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            alert(data.mensaje);
-            window.location.href = `/cotizaciones/${data.cotizacion_id}/`;
-        } else {
-            alert('Error: ' + (data.error || 'No se pudo crear la cotización'));
-        }
-    });
-}
-
-function cargarDatosCliente() {
-    const select = document.getElementById('cliente-select');
-    const option = select.options[select.selectedIndex];
-    if (option.value) {
-        document.getElementById('cliente-nombre').value = option.dataset.nombre || '';
-        document.getElementById('cliente-contacto').value = option.dataset.contacto || '';
-        document.getElementById('cliente-telefono').value = option.dataset.telefono || '';
-        document.getElementById('cliente-email').value = option.dataset.email || '';
-        document.getElementById('cliente-id').value = option.value;
-    }
-}
-
-function limpiarClienteSelect() {
-    if (document.getElementById('cliente-nombre').value) {
-        document.getElementById('cliente-select').value = '';
-        document.getElementById('cliente-id').value = '';
-    }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        alert('Error al crear la cotización');
-    });
-}
-</script>
+        <section class="card card-body mb-3" aria-labelledby="cotizacion-importes">
+            <h2 id="cotizacion-importes" class="h5">Importes y notas</h2>
+            <p>El servidor confirma los precios vigentes al guardar.</p>
+            <p class="mb-2">Subtotal estimado <output id="cotizacion-subtotal">$0</output></p>
+            {% if perms.inventario.aplicar_descuento_cotizacion %}
+            <label for="cotizacion-descuento" class="form-label">Descuento autorizado en CLP</label>
+            <input id="cotizacion-descuento" name="descuento" type="number" class="form-control mb-2" step="1" min="0" value="0">
+            {% endif %}
+            <p>Total estimado <output id="cotizacion-total">$0</output></p>
+            <label for="cotizacion-notas" class="form-label">Notas</label>
+            <textarea id="cotizacion-notas" name="notas" rows="3" maxlength="2000" class="form-control"></textarea>
+        </section>
+        <button class="btn btn-primary" type="submit">Guardar cotización</button>
+    </fieldset>
+</form>
 {% endblock %}
-
-{% block ayuda %}
-{% include 'inventario/ayuda_contextual.html' %}
-{% endblock %}
-
+{% block extra_js %}<script type="module" src="{% static 'js/cotizaciones.js' %}"></script>{% endblock %}

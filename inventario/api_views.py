@@ -12,6 +12,7 @@ from django.views.decorators.cache import never_cache
 from django_filters.rest_framework import DjangoFilterBackend, FilterSet, NumberFilter
 from typing import Optional
 
+from .cotizaciones import visibles as cotizaciones_visibles
 from .models import (
     Producto,
     Categoria,
@@ -185,29 +186,23 @@ class VentaViewSet(viewsets.ReadOnlyModelViewSet):
         )
 
 
-class CotizacionViewSet(viewsets.ModelViewSet):
-    """ViewSet para gestionar cotizaciones"""
-    queryset = Cotizacion.objects.all().select_related('usuario').prefetch_related('items')
+class CotizacionViewSet(viewsets.ReadOnlyModelViewSet):
+    """Consulta las cotizaciones del usuario o todas con alcance administrativo."""
+
+    queryset = Cotizacion.objects.all()
     serializer_class = CotizacionSerializer
     permission_classes = [PermisosModelo]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
-    filterset_fields = ['estado', 'usuario']
-    ordering_fields = ['fecha_creacion', 'total']
-    ordering = ['-fecha_creacion']
-    
+    filterset_fields = ["estado", "usuario"]
+    ordering_fields = ["fecha_creacion", "total"]
+    ordering = ["-fecha_creacion", "-pk"]
+
     def get_queryset(self):
-        """Filtrar cotizaciones según usuario"""
-        queryset = super().get_queryset()
-        
-        # Si no es admin, solo ver sus propias cotizaciones
-        if not es_administrador(self.request.user):
-            queryset = queryset.filter(usuario=self.request.user)
-        
-        return queryset
-    
-    def perform_create(self, serializer):
-        """Asignar usuario actual al crear cotización"""
-        serializer.save(usuario=self.request.user)
+        return (
+            cotizaciones_visibles(self.request.user)
+            .select_related("usuario")
+            .prefetch_related("items")
+        )
 
 
 class MovimientoStockViewSet(viewsets.ReadOnlyModelViewSet):

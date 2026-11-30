@@ -16,6 +16,8 @@ VENDEDOR = {
         "consultar_cuentas_por_cobrar",
         "registrar_abono",
         "crear_cliente_pos",
+        "view_cotizacion",
+        "add_cotizacion",
     },
 }
 ADMINISTRADOR = {
@@ -42,10 +44,7 @@ ADMINISTRADOR = {
         "limpiar_sesiones_prueba",
         "view_cuentaporcobrar",
         "view_pagocliente",
-        "view_cotizacion",
-        "add_cotizacion",
-        "change_cotizacion",
-        "delete_cotizacion",
+        "aplicar_descuento_cotizacion",
         "view_proveedor",
         "add_proveedor",
         "change_proveedor",

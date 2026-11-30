@@ -232,15 +232,26 @@ class ItemVentaAdmin(HistorialFinancieroSoloLectura, admin.ModelAdmin):
     search_fields = ('nombre_producto', 'venta__numero_venta')
     readonly_fields = ('subtotal',)
 
-class ItemCotizacionInline(admin.TabularInline):
+
+class ItemCotizacionInline(HistorialFinancieroSoloLectura, admin.TabularInline):
     model = ItemCotizacion
     extra = 0
     readonly_fields = ('subtotal',)
     fields = ('producto', 'nombre_producto', 'cantidad', 'precio_unitario', 'subtotal')
 
+
 @admin.register(Cotizacion)
-class CotizacionAdmin(admin.ModelAdmin):
-    list_display = ('numero_cotizacion', 'cliente_nombre', 'fecha_creacion', 'fecha_vencimiento', 'total', 'estado', 'usuario', 'convertida_en_venta')
+class CotizacionAdmin(HistorialFinancieroSoloLectura, admin.ModelAdmin):
+    list_display = (
+        "numero_cotizacion",
+        "cliente_nombre",
+        "fecha_creacion",
+        "fecha_vencimiento",
+        "total",
+        "estado",
+        "usuario",
+        "convertida_en_venta",
+    )
     list_filter = ('estado', 'fecha_creacion', 'fecha_vencimiento')
     search_fields = ('numero_cotizacion', 'cliente_nombre', 'cliente_email')
     readonly_fields = ('numero_cotizacion', 'fecha_creacion', 'subtotal', 'total')
@@ -249,12 +260,21 @@ class CotizacionAdmin(admin.ModelAdmin):
     ordering = ('-fecha_creacion',)
     date_hierarchy = 'fecha_creacion'
 
+
 @admin.register(ItemCotizacion)
-class ItemCotizacionAdmin(admin.ModelAdmin):
-    list_display = ('cotizacion', 'producto', 'nombre_producto', 'cantidad', 'precio_unitario', 'subtotal')
+class ItemCotizacionAdmin(HistorialFinancieroSoloLectura, admin.ModelAdmin):
+    list_display = (
+        "cotizacion",
+        "producto",
+        "nombre_producto",
+        "cantidad",
+        "precio_unitario",
+        "subtotal",
+    )
     list_filter = ('cotizacion__fecha_creacion',)
     search_fields = ('nombre_producto', 'cotizacion__numero_cotizacion')
     readonly_fields = ('subtotal',)
+
 
 @admin.register(NotificacionStock)
 class NotificacionStockAdmin(admin.ModelAdmin):
