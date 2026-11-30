@@ -1,15 +1,13 @@
 {% extends 'base.html' %}
+{% load ventas_tags %}
 {% load static %}
 
 {% block title %}Facturas - STOCKEX{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-receipt"></i> Gestión de Facturas</h2>
-    <div>
-        <a href="{% url 'inicio' %}" class="btn btn-secondary me-2">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
-        </a>
+<div class="stockex-page-header">
+    <h1 class="mb-0">Facturas</h1>
+    <div class="stockex-page-actions">
         {% if es_admin %}
         {% if perms.inventario.add_factura %}<a href="{% url 'subir_factura' %}" class="btn btn-primary">
             <i class="bi bi-upload"></i> Subir Factura
@@ -23,8 +21,8 @@
     <div class="card-body">
         <form method="get" class="row g-3">
             <div class="col-md-4">
-                <label class="form-label">Estado</label>
-                <select name="estado" class="form-select">
+                <label class="form-label" for="filtro-estado">Estado</label>
+                <select name="estado" id="filtro-estado" class="form-select">
                     <option value="">Todos</option>
                     <option value="pendiente" {% if estado_filtro == 'pendiente' %}selected{% endif %}>Pendiente</option>
                     <option value="procesada" {% if estado_filtro == 'procesada' %}selected{% endif %}>Procesada</option>
@@ -32,16 +30,16 @@
                 </select>
             </div>
             <div class="col-md-4">
-                <label class="form-label">Proveedor</label>
-                <select name="proveedor" class="form-select">
+                <label class="form-label" for="filtro-proveedor">Proveedor</label>
+                <select name="proveedor" id="filtro-proveedor" class="form-select">
                     <option value="">Todos</option>
                     {% for prov in proveedores %}
                     <option value="{{ prov.id }}" {% if proveedor_filtro == prov.id|stringformat:"s" %}selected{% endif %}>{{ prov.nombre }}</option>
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-4 d-flex align-items-end">
-                <button type="submit" class="btn btn-primary me-2">
+            <div class="col-md-4 stockex-page-actions align-items-end">
+                <button type="submit" class="btn btn-primary">
                     <i class="bi bi-funnel"></i> Filtrar
                 </button>
                 <a href="{% url 'listar_facturas' %}" class="btn btn-secondary">
@@ -54,14 +52,15 @@
 
 <!-- Lista de facturas -->
 {% if facturas %}
-<div class="table-responsive">
+{% querystring as filtros_actuales %}
+<div class="table-responsive" tabindex="0" role="region" aria-label="Facturas">
     <table class="table table-hover">
         <thead class="table-light">
             <tr>
                 <th>Número</th>
                 <th>Proveedor</th>
                 <th>Fecha Emisión</th>
-                <th>Total</th>
+                <th scope="col" class="stockex-importe-celda">Total</th>
                 <th>Estado</th>
                 <th>Fecha Subida</th>
                 <th>Acciones</th>
@@ -73,7 +72,7 @@
                 <td><strong>{{ factura.numero_factura|default:"N/A" }}</strong></td>
                 <td>{{ factura.proveedor.nombre|default:"Sin proveedor" }}</td>
                 <td>{{ factura.fecha_emision|date:"d/m/Y"|default:"N/A" }}</td>
-                <td><strong>${{ factura.total|floatformat:0 }}</strong></td>
+                <td class="stockex-importe-celda"><strong>{{ factura.total|clp }}</strong></td>
                 <td>
                     {% if factura.estado == 'procesada' %}
                     <span class="badge bg-success">Procesada</span>
@@ -86,17 +85,17 @@
                 <td>{{ factura.fecha_subida|date:"d/m/Y H:i" }}</td>
                 <td>
                     <div class="btn-group btn-group-sm">
-                        <a href="{% url 'detalle_factura' factura.id %}" class="btn btn-info">
-                            <i class="bi bi-eye"></i>
+                        <a href="{% url 'detalle_factura' factura.id %}{{ filtros_actuales }}" class="btn btn-outline-primary" aria-label="Ver factura {{ factura.numero_factura|default:factura.pk }}">
+                            <i class="bi bi-eye" aria-hidden="true"></i>
                         </a>
                         {% if es_admin %}
                         {% if factura.estado == 'pendiente' %}
-                        {% if perms.inventario.change_factura %}<a href="{% url 'editar_factura' factura.id %}" class="btn btn-warning">
-                            <i class="bi bi-pencil"></i>
+                        {% if perms.inventario.change_factura %}<a href="{% url 'editar_factura' factura.id %}" class="btn btn-outline-secondary" aria-label="Editar factura {{ factura.numero_factura|default:factura.pk }}">
+                            <i class="bi bi-pencil" aria-hidden="true"></i>
                         </a>{% endif %}
                         {% endif %}
-                        {% if perms.inventario.delete_factura %}<a href="{% url 'eliminar_factura' factura.id %}" class="btn btn-danger">
-                            <i class="bi bi-trash"></i>
+                        {% if perms.inventario.delete_factura %}<a href="{% url 'eliminar_factura' factura.id %}" class="btn btn-outline-danger" aria-label="Eliminar factura {{ factura.numero_factura|default:factura.pk }}">
+                            <i class="bi bi-trash" aria-hidden="true"></i>
                         </a>{% endif %}
                         {% endif %}
                     </div>
@@ -107,166 +106,27 @@
     </table>
 </div>
 
-<!-- Paginación -->
 {% if facturas.has_other_pages %}
-<div class="d-flex flex-column align-items-center my-4">
-    <nav aria-label="Paginación">
-        <ul class="pagination justify-content-center flex-wrap">
-            <!-- Primera página -->
-            {% if facturas.has_previous %}
-            <li class="page-item">
-                <a class="page-link" href="?page=1&estado={{ estado_filtro }}&proveedor={{ proveedor_filtro }}" title="Primera página">
-                    <i class="bi bi-chevron-double-left"></i>
-                </a>
-            </li>
-            <!-- Anterior -->
-            <li class="page-item">
-                <a class="page-link" href="?page={{ facturas.previous_page_number }}&estado={{ estado_filtro }}&proveedor={{ proveedor_filtro }}">
-                    <i class="bi bi-chevron-left"></i>
-                </a>
-            </li>
-            {% else %}
-            <li class="page-item disabled">
-                <span class="page-link"><i class="bi bi-chevron-double-left"></i></span>
-            </li>
-            <li class="page-item disabled">
-                <span class="page-link"><i class="bi bi-chevron-left"></i></span>
-            </li>
-            {% endif %}
-
-            <!-- Saltos rápidos hacia atrás -->
-            {% if facturas.number > 10 %}
-            <li class="page-item">
-                <a class="page-link" href="?page={{ facturas.number|add:'-10' }}&estado={{ estado_filtro }}&proveedor={{ proveedor_filtro }}" title="-10 páginas">
-                    -10
-                </a>
-            </li>
-            {% endif %}
-
-            <!-- Números de página -->
-            {% with current=facturas.number total=facturas.paginator.num_pages %}
-                {% if current != 1 %}
-                <li class="page-item">
-                    <a class="page-link" href="?page=1&estado={{ estado_filtro }}&proveedor={{ proveedor_filtro }}">1</a>
-                </li>
-                {% endif %}
-                
-                {% if current > 4 %}
-                <li class="page-item disabled">
-                    <span class="page-link">...</span>
-                </li>
-                {% endif %}
-                
-                {% for num in facturas.paginator.page_range %}
-                    {% if num == current %}
-                    <li class="page-item active">
-                        <span class="page-link">{{ num }}</span>
-                    </li>
-                    {% elif num > current|add:'-3' and num < current|add:'3' and num != 1 and num != total %}
-                    <li class="page-item">
-                        <a class="page-link" href="?page={{ num }}&estado={{ estado_filtro }}&proveedor={{ proveedor_filtro }}">{{ num }}</a>
-                    </li>
-                    {% endif %}
-                {% endfor %}
-                
-                {% if current < total|add:'-3' %}
-                <li class="page-item disabled">
-                    <span class="page-link">...</span>
-                </li>
-                {% endif %}
-                
-                {% if current != total and total > 1 %}
-                <li class="page-item">
-                    <a class="page-link" href="?page={{ total }}&estado={{ estado_filtro }}&proveedor={{ proveedor_filtro }}">{{ total }}</a>
-                </li>
-                {% endif %}
-            {% endwith %}
-
-            <!-- Saltos rápidos hacia adelante -->
-            {% if facturas.number < facturas.paginator.num_pages|add:'-9' %}
-            <li class="page-item">
-                <a class="page-link" href="?page={{ facturas.number|add:'10' }}&estado={{ estado_filtro }}&proveedor={{ proveedor_filtro }}" title="+10 páginas">
-                    +10
-                </a>
-            </li>
-            {% endif %}
-
-            <!-- Siguiente -->
-            {% if facturas.has_next %}
-            <li class="page-item">
-                <a class="page-link" href="?page={{ facturas.next_page_number }}&estado={{ estado_filtro }}&proveedor={{ proveedor_filtro }}">
-                    <i class="bi bi-chevron-right"></i>
-                </a>
-            </li>
-            <!-- Última página -->
-            <li class="page-item">
-                <a class="page-link" href="?page={{ facturas.paginator.num_pages }}&estado={{ estado_filtro }}&proveedor={{ proveedor_filtro }}" title="Última página">
-                    <i class="bi bi-chevron-double-right"></i>
-                </a>
-            </li>
-            {% else %}
-            <li class="page-item disabled">
-                <span class="page-link"><i class="bi bi-chevron-right"></i></span>
-            </li>
-            <li class="page-item disabled">
-                <span class="page-link"><i class="bi bi-chevron-double-right"></i></span>
-            </li>
-            {% endif %}
-        </ul>
-    </nav>
-    
-    <!-- Input para ir a página específica -->
-    <div class="mt-3 d-flex align-items-center gap-2">
-        <label class="mb-0 text-muted">Ir a página:</label>
-        <form method="get" class="d-inline-flex align-items-center gap-2" onsubmit="return validarPagina(this);">
-            <input type="hidden" name="estado" value="{{ estado_filtro }}">
-            <input type="hidden" name="proveedor" value="{{ proveedor_filtro }}">
-            <input type="number" name="page" min="1" max="{{ facturas.paginator.num_pages }}" 
-                   value="{{ facturas.number }}" 
-                   class="form-control form-control-sm" 
-                   class="input-center"
-                   id="goToPage">
-            <button type="submit" class="btn btn-primary btn-sm">
-                <i class="bi bi-arrow-right"></i> Ir
-            </button>
-        </form>
-        <span class="text-muted small ms-2">de {{ facturas.paginator.num_pages }}</span>
-    </div>
-</div>
+<nav aria-label="Páginas de facturas" class="stockex-page-actions mt-3">
+    {% if facturas.has_previous %}
+    <a class="btn btn-outline-secondary btn-sm" href="{% querystring page=facturas.previous_page_number %}">Anterior</a>
+    {% endif %}
+    <span>Página {{ facturas.number }} de {{ facturas.paginator.num_pages }}</span>
+    {% if facturas.has_next %}
+    <a class="btn btn-outline-secondary btn-sm" href="{% querystring page=facturas.next_page_number %}">Siguiente</a>
+    {% endif %}
+    <form method="get" class="stockex-page-actions">
+        <input type="hidden" name="estado" value="{{ estado_filtro }}">
+        <input type="hidden" name="proveedor" value="{{ proveedor_filtro }}">
+        <label class="form-label mb-0" for="facturas-pagina">Ir a página</label>
+        <input id="facturas-pagina" class="form-control form-control-sm w-auto" type="number"
+               name="page" min="1" max="{{ facturas.paginator.num_pages }}" value="{{ facturas.number }}" required>
+        <button type="submit" class="btn btn-outline-secondary btn-sm">Ir</button>
+    </form>
+</nav>
 {% endif %}
 
 {% else %}
-<div class="alert alert-info text-center">
-    <i class="bi bi-info-circle icono-info-grande"></i>
-    <h4 class="mt-3">No hay facturas</h4>
-    <p>{% if es_admin %}Sube tu primera factura para comenzar.{% else %}No hay facturas registradas.{% endif %}</p>
-</div>
+<p class="alert alert-info">No se encontraron facturas.</p>
 {% endif %}
 {% endblock %}
-
-{% block extra_js %}
-<script>
-function validarPagina(form) {
-    const input = form.querySelector('input[name="page"]');
-    const maxPage = parseInt(input.getAttribute('max'));
-    const value = parseInt(input.value);
-    
-    if (isNaN(value) || value < 1) {
-        input.value = 1;
-        return true;
-    }
-    
-    if (value > maxPage) {
-        input.value = maxPage;
-        return true;
-    }
-    
-    return true;
-}
-</script>
-{% endblock %}
-
-{% block ayuda %}
-{% include 'inventario/ayuda_contextual.html' %}
-{% endblock %}
-

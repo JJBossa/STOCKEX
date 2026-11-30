@@ -9,52 +9,41 @@
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{% url 'inicio' %}"><i class="bi bi-house-door"></i> Inicio</a></li>
         <li class="breadcrumb-item"><a href="{% url 'listar_reportes_programados' %}">Reportes Programados</a></li>
-        <li class="breadcrumb-item active">{{ reporte.nombre }}</li>
+        <li class="breadcrumb-item active text-break">{{ reporte.nombre }}</li>
     </ol>
 </nav>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-calendar-check text-primary"></i> {{ reporte.nombre }}</h2>
-    <div>
-        {% if perms.inventario.change_reporteprogramado %}<a href="{% url 'editar_reporte_programado' reporte.id %}" class="btn btn-warning me-2">
-            <i class="bi bi-pencil"></i> Editar
-        </a>{% endif %}
-        <a href="{% url 'inicio' %}" class="btn btn-secondary me-2">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
-        </a>
-        <a href="{% url 'listar_reportes_programados' %}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left"></i> Volver
-        </a>
-    </div>
-</div>
+<header class="stockex-page-header">
+    <h1>{{ reporte.nombre }}</h1>
+</header>
 
-<div class="row">
+<div class="row g-3">
     <div class="col-md-8">
         <div class="card">
             <div class="card-header">
                 <h5 class="mb-0">Información del Reporte</h5>
             </div>
             <div class="card-body">
-                <table class="table">
+                <table class="table text-break mb-0">
                     <tr>
-                        <th width="200">Nombre:</th>
+                        <th scope="row">Nombre</th>
                         <td><strong>{{ reporte.nombre }}</strong></td>
                     </tr>
                     <tr>
-                        <th>Tipo de Reporte:</th>
+                        <th scope="row">Tipo de Reporte</th>
                         <td>{{ reporte.get_tipo_reporte_display }}</td>
                     </tr>
                     <tr>
-                        <th>Formato:</th>
+                        <th scope="row">Formato</th>
                         <td><span class="badge bg-secondary">{{ reporte.get_formato_display }}</span></td>
                     </tr>
                     <tr>
-                        <th>Frecuencia:</th>
+                        <th scope="row">Frecuencia</th>
                         <td>{{ reporte.get_frecuencia_display }}</td>
                     </tr>
                     {% if reporte.dia_semana is not None %}
                     <tr>
-                        <th>Día de la Semana:</th>
+                        <th scope="row">Día de la Semana</th>
                         <td>
                             {% if reporte.dia_semana == 0 %}Lunes
                             {% elif reporte.dia_semana == 1 %}Martes
@@ -69,20 +58,20 @@
                     {% endif %}
                     {% if reporte.dia_mes is not None %}
                     <tr>
-                        <th>Día del Mes:</th>
+                        <th scope="row">Día del Mes</th>
                         <td>{{ reporte.dia_mes }}</td>
                     </tr>
                     {% endif %}
                     <tr>
-                        <th>Hora de Envío:</th>
+                        <th scope="row">Hora de Envío</th>
                         <td>{{ reporte.hora_envio|time:"H:i" }}</td>
                     </tr>
                     <tr>
-                        <th>Destinatarios:</th>
+                        <th scope="row">Destinatarios</th>
                         <td>{{ reporte.destinatarios }}</td>
                     </tr>
                     <tr>
-                        <th>Estado:</th>
+                        <th scope="row">Estado</th>
                         <td>
                             {% if reporte.activo %}
                             <span class="badge bg-success">Activo</span>
@@ -92,15 +81,15 @@
                         </td>
                     </tr>
                     <tr>
-                        <th>Creado por:</th>
+                        <th scope="row">Creado por</th>
                         <td>{{ reporte.creado_por.username|default:"Sistema" }}</td>
                     </tr>
                     <tr>
-                        <th>Fecha Creación:</th>
+                        <th scope="row">Fecha Creación</th>
                         <td>{{ reporte.fecha_creacion|date:"d/m/Y H:i" }}</td>
                     </tr>
                     <tr>
-                        <th>Último Envío:</th>
+                        <th scope="row">Último Envío</th>
                         <td>
                             {% if reporte.ultimo_envio %}
                             {{ reporte.ultimo_envio|date:"d/m/Y H:i" }}
@@ -110,7 +99,7 @@
                         </td>
                     </tr>
                     <tr>
-                        <th>Próximo Envío:</th>
+                        <th scope="row">Próximo Envío</th>
                         <td>
                             {% if reporte.proximo_envio %}
                             <strong>{{ reporte.proximo_envio|date:"d/m/Y H:i" }}</strong>
@@ -126,7 +115,7 @@
     
     <div class="col-md-4">
         <div class="card">
-            <div class="card-header bg-primary text-white">
+            <div class="card-header">
                 <h5 class="mb-0">Acciones</h5>
             </div>
             <div class="card-body">
@@ -139,15 +128,6 @@
             </div>
         </div>
         
-        <div class="card mt-3">
-            <div class="card-body">
-                <h6>Información</h6>
-                <p class="small text-muted">
-                    Este reporte se enviará automáticamente según la frecuencia configurada.
-                    Puedes ejecutarlo manualmente en cualquier momento.
-                </p>
-            </div>
-        </div>
     </div>
 </div>
 {% endblock %}

@@ -3,18 +3,15 @@
 {% block title %}Gestionar Proveedores - STOCKEX{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-building"></i> Gestionar Proveedores</h2>
-    <a href="{% url 'inicio' %}" class="btn btn-secondary">
-        <i class="bi bi-arrow-left"></i> Volver al Inicio
-    </a>
+<div class="stockex-page-header">
+    <h1 class="mb-0">Proveedores</h1>
 </div>
 
-<div class="row">
-    <div class="col-md-4">
+<div class="row g-3">
+    <div class="col-lg-4">
         <div class="card">
-            <div class="card-header bg-primary text-white">
-                <h5 class="mb-0"><i class="bi bi-plus-circle"></i> Agregar Proveedor</h5>
+            <div class="card-header">
+                <h2 class="h5 mb-0"><i class="bi bi-plus-circle"></i> Agregar proveedor</h2>
             </div>
             <div class="card-body">
                 <form method="post">
@@ -22,30 +19,30 @@
                     <input type="hidden" name="agregar" value="1">
                     
                     <div class="mb-3">
-                        <label class="form-label">Nombre *</label>
+                        <label class="form-label" for="{{ form.nombre.id_for_label }}">Nombre *</label>
                         {{ form.nombre }}
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">RUT</label>
+                        <label class="form-label" for="{{ form.rut.id_for_label }}">RUT</label>
                         {{ form.rut }}
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Contacto</label>
+                        <label class="form-label" for="{{ form.contacto.id_for_label }}">Contacto</label>
                         {{ form.contacto }}
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Teléfono</label>
+                        <label class="form-label" for="{{ form.telefono.id_for_label }}">Teléfono</label>
                         {{ form.telefono }}
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Email</label>
+                        <label class="form-label" for="{{ form.email.id_for_label }}">Email</label>
                         {{ form.email }}
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Dirección</label>
+                        <label class="form-label" for="{{ form.direccion.id_for_label }}">Dirección</label>
                         {{ form.direccion }}
                     </div>
-                    <button type="submit" class="btn btn-primary w-100">
+                    <button type="submit" class="btn btn-primary">
                         <i class="bi bi-check-circle"></i> Agregar Proveedor
                     </button>
                 </form>
@@ -53,14 +50,14 @@
         </div>
     </div>
 
-    <div class="col-md-8">
+    <div class="col-lg-8">
         <div class="card">
-            <div class="card-header bg-info text-white">
-                <h5 class="mb-0"><i class="bi bi-list"></i> Lista de Proveedores</h5>
+            <div class="card-header">
+                <h2 class="h5 mb-0"><i class="bi bi-list"></i> Lista de proveedores</h2>
             </div>
             <div class="card-body">
                 {% if proveedores %}
-                <div class="table-responsive">
+                <div class="table-responsive" tabindex="0" role="region" aria-label="Proveedores">
                     <table class="table table-hover">
                         <thead class="table-light">
                             <tr>
@@ -82,14 +79,14 @@
                                 <td>{{ proveedor.email|default:"-" }}</td>
                                 <td>
                                     <div class="btn-group btn-group-sm">
-                                        <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#editarModal{{ proveedor.id }}">
+                                        <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#editarModal{{ proveedor.id }}" aria-label="Editar proveedor {{ proveedor.nombre }}">
                                             <i class="bi bi-pencil"></i>
                                         </button>
                                         <form method="post" class="form-inline">
                                             {% csrf_token %}
                                             <input type="hidden" name="eliminar" value="1">
                                             <input type="hidden" name="proveedor_id" value="{{ proveedor.id }}">
-                                            <button type="submit" class="btn btn-danger" data-confirmar="Eliminar proveedor" data-consecuencia="Se eliminará la ficha de este proveedor." data-procesando="Eliminando proveedor…">
+                                            <button type="submit" class="btn btn-danger" aria-label="Eliminar proveedor {{ proveedor.nombre }}" data-confirmar="Eliminar proveedor" data-consecuencia="Se eliminará la ficha de este proveedor." data-procesando="Eliminando proveedor…">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>
@@ -125,28 +122,28 @@
                 <input type="hidden" name="proveedor_id" value="{{ proveedor.id }}">
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label">Nombre</label>
-                        <input type="text" name="nombre" class="form-control" value="{{ proveedor.nombre }}" required>
+                        <label for="proveedor-{{ proveedor.id }}-nombre" class="form-label">Nombre</label>
+                        <input type="text" name="nombre" id="proveedor-{{ proveedor.id }}-nombre" class="form-control" value="{{ proveedor.nombre }}" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">RUT</label>
-                        <input type="text" name="rut" class="form-control" value="{{ proveedor.rut }}">
+                        <label for="proveedor-{{ proveedor.id }}-rut" class="form-label">RUT</label>
+                        <input type="text" name="rut" id="proveedor-{{ proveedor.id }}-rut" class="form-control" value="{{ proveedor.rut }}">
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Contacto</label>
-                        <input type="text" name="contacto" class="form-control" value="{{ proveedor.contacto }}">
+                        <label for="proveedor-{{ proveedor.id }}-contacto" class="form-label">Contacto</label>
+                        <input type="text" name="contacto" id="proveedor-{{ proveedor.id }}-contacto" class="form-control" value="{{ proveedor.contacto }}">
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Teléfono</label>
-                        <input type="text" name="telefono" class="form-control" value="{{ proveedor.telefono }}">
+                        <label for="proveedor-{{ proveedor.id }}-telefono" class="form-label">Teléfono</label>
+                        <input type="text" name="telefono" id="proveedor-{{ proveedor.id }}-telefono" class="form-control" value="{{ proveedor.telefono }}">
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Email</label>
-                        <input type="email" name="email" class="form-control" value="{{ proveedor.email }}">
+                        <label for="proveedor-{{ proveedor.id }}-email" class="form-label">Email</label>
+                        <input type="email" name="email" id="proveedor-{{ proveedor.id }}-email" class="form-control" value="{{ proveedor.email }}">
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Dirección</label>
-                        <textarea name="direccion" class="form-control" rows="2">{{ proveedor.direccion }}</textarea>
+                        <label for="proveedor-{{ proveedor.id }}-direccion" class="form-label">Dirección</label>
+                        <textarea name="direccion" id="proveedor-{{ proveedor.id }}-direccion" class="form-control" rows="2">{{ proveedor.direccion }}</textarea>
                     </div>
                 </div>
                 <div class="modal-footer">

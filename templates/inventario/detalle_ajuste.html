@@ -11,50 +11,42 @@
     </ol>
 </nav>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-sliders text-warning"></i> Ajuste {{ ajuste.numero_ajuste }}</h2>
-    <div class="d-flex gap-2">
-        <a href="{% url 'inicio' %}" class="btn btn-secondary">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
-        </a>
-        <a href="{% url 'listar_ajustes' %}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left"></i> Volver
-        </a>
-    </div>
-</div>
+<header class="stockex-page-header">
+    <h1>Ajuste {{ ajuste.numero_ajuste }}</h1>
+</header>
 
-<div class="row">
+<div class="row g-3">
     <div class="col-md-8">
         <div class="card">
             <div class="card-header">
                 <h5 class="mb-0">Información del Ajuste</h5>
             </div>
             <div class="card-body">
-                <table class="table">
+                <table class="table text-break mb-0">
                     <tr>
-                        <th width="200">Número:</th>
+                        <th scope="row">Número</th>
                         <td><strong>{{ ajuste.numero_ajuste }}</strong></td>
                     </tr>
                     <tr>
-                        <th>Producto:</th>
+                        <th scope="row">Producto</th>
                         <td>
                             <a href="{% url 'detalle_producto' ajuste.producto.id %}">{{ ajuste.producto.nombre }}</a>
                         </td>
                     </tr>
                     <tr>
-                        <th>Tipo de Ajuste:</th>
+                        <th scope="row">Tipo de Ajuste</th>
                         <td><span class="badge bg-secondary">{{ ajuste.get_tipo_ajuste_display }}</span></td>
                     </tr>
                     <tr>
-                        <th>Cantidad Anterior:</th>
+                        <th scope="row">Cantidad Anterior</th>
                         <td>{{ ajuste.cantidad_anterior }} unidades</td>
                     </tr>
                     <tr>
-                        <th>Cantidad Nueva:</th>
+                        <th scope="row">Cantidad Nueva</th>
                         <td><strong>{{ ajuste.cantidad_nueva }} unidades</strong></td>
                     </tr>
                     <tr>
-                        <th>Diferencia:</th>
+                        <th scope="row">Diferencia</th>
                         <td>
                             <span class="badge {% if ajuste.diferencia >= 0 %}bg-success{% else %}bg-danger{% endif %} fs-6">
                                 {% if ajuste.diferencia >= 0 %}+{% endif %}{{ ajuste.diferencia }} unidades
@@ -62,9 +54,9 @@
                         </td>
                     </tr>
                     <tr>
-                        <th>Estado:</th>
+                        <th scope="row">Estado</th>
                         <td>
-                            {% if ajuste.estado == 'pendiente' and perms.inventario.change_ajusteinventario %}
+                            {% if ajuste.estado == 'pendiente' %}
                             <span class="badge bg-warning">Pendiente</span>
                             {% elif ajuste.estado == 'aprobado' %}
                             <span class="badge bg-success">Aprobado</span>
@@ -74,30 +66,30 @@
                         </td>
                     </tr>
                     <tr>
-                        <th>Motivo:</th>
+                        <th scope="row">Motivo</th>
                         <td>{{ ajuste.motivo }}</td>
                     </tr>
                     <tr>
-                        <th>Solicitado por:</th>
+                        <th scope="row">Solicitado por</th>
                         <td>{{ ajuste.solicitado_por.username|default:"Sistema" }}</td>
                     </tr>
                     <tr>
-                        <th>Fecha Solicitud:</th>
+                        <th scope="row">Fecha Solicitud</th>
                         <td>{{ ajuste.fecha_solicitud|date:"d/m/Y H:i" }}</td>
                     </tr>
                     {% if ajuste.aprobado_por %}
                     <tr>
-                        <th>{% if ajuste.estado == 'aprobado' %}Aprobado{% else %}Rechazado{% endif %} por:</th>
+                        <th scope="row">{% if ajuste.estado == 'aprobado' %}Aprobado{% else %}Rechazado{% endif %} por</th>
                         <td>{{ ajuste.aprobado_por.username }}</td>
                     </tr>
                     <tr>
-                        <th>Fecha {% if ajuste.estado == 'aprobado' %}Aprobación{% else %}Rechazo{% endif %}:</th>
+                        <th scope="row">Fecha {% if ajuste.estado == 'aprobado' %}Aprobación{% else %}Rechazo{% endif %}</th>
                         <td>{{ ajuste.fecha_aprobacion|date:"d/m/Y H:i" }}</td>
                     </tr>
                     {% endif %}
                     {% if ajuste.notas %}
                     <tr>
-                        <th>Notas:</th>
+                        <th scope="row">Notas</th>
                         <td>{{ ajuste.notas }}</td>
                     </tr>
                     {% endif %}
@@ -109,7 +101,7 @@
     <div class="col-md-4">
         {% if ajuste.estado == 'pendiente' and perms.inventario.change_ajusteinventario %}
         <div class="card">
-            <div class="card-header bg-warning text-white">
+            <div class="card-header">
                 <h5 class="mb-0">Acciones</h5>
             </div>
             <div class="card-body">

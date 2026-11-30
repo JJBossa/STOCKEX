@@ -25,5 +25,6 @@ const stockexPreferences = {
     root.dataset.bsTheme = stockexPreferences.get('darkMode') === 'true' ? 'dark' : 'light';
     root.dataset.stockexSidebar = stockexPreferences.get('stockexSidebarCollapsed') === 'true' ? 'collapsed' : 'expanded';
     root.dataset.stockexContrast = String(stockexPreferences.get('altoContraste') === 'true');
+    root.dataset.stockexAtajosLetra = String(stockexPreferences.get('stockexAtajosLetra') !== 'false');
 })();
 </script>

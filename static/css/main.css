@@ -16,6 +16,38 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
     min-width: 0;
     padding: clamp(.875rem, 2vw, 1.75rem);
 }
+.stockex-page-header, .stockex-page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--stockex-espacio-2);
+    min-width: 0;
+}
+.stockex-page-header {
+    justify-content: space-between;
+    margin-bottom: var(--stockex-espacio-4);
+}
+.stockex-page-header h1 { margin: 0; overflow-wrap: anywhere; }
+.stockex-formulario { max-width: 48rem; }
+.stockex-filtro {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--stockex-espacio-3);
+    align-items: end;
+}
+.stockex-filtro > :not(.stockex-page-actions) { flex: 1 1 10rem; max-width: 24rem; }
+.stockex-filtro .form-label { margin-bottom: var(--stockex-espacio-1); }
+.stockex-list-summary {
+    display: flex;
+    column-gap: var(--stockex-espacio-5);
+    row-gap: var(--stockex-espacio-2);
+    flex-wrap: wrap;
+    margin-bottom: var(--stockex-espacio-4);
+    padding-block: var(--stockex-espacio-2);
+    border-bottom: 1px solid var(--stockex-borde);
+}
+.stockex-list-summary dt { color: var(--stockex-texto-secundario); font-size: var(--stockex-texto-sm); }
+.stockex-list-summary dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 .footer {
     padding: var(--stockex-espacio-4) clamp(.875rem, 2vw, 1.75rem);
     border-top: 1px solid var(--stockex-borde);
@@ -60,7 +92,13 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
 .stockex-icon-button:hover, .stockex-account:hover, .stockex-account.show { background: var(--stockex-hover); }
 .stockex-account { font-size: var(--stockex-texto-sm); font-weight: 600; }
 .stockex-account-name { max-width: 18ch; }
-.stockex-account-menu { max-height: calc(100dvh - var(--stockex-barra-alto) - .5rem); overflow: auto; }
+.stockex-account-menu {
+    max-width: calc(100vw - 1rem);
+    min-width: min(12rem, calc(100vw - 1rem));
+    max-height: calc(100dvh - var(--stockex-barra-alto) - .5rem);
+    overflow: auto;
+}
+.stockex-account-menu .dropdown-item { min-height: var(--stockex-control); align-content: center; white-space: normal; }
 .stockex-account-settings { display: grid; gap: var(--stockex-espacio-2); padding: var(--stockex-espacio-2) var(--stockex-espacio-4); }
 .stockex-account-settings .form-label { margin: 0; }
 #stockex-nav-toggle, .stockex-sidebar-close { display: none; }
@@ -151,7 +189,8 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
 }
 .stockex-nav-link .bi { color: var(--stockex-nav-secundario); font-size: 1.1rem; line-height: 1; flex: none; }
 .stockex-nav-link:hover { background: var(--stockex-nav-hover); color: var(--stockex-nav-texto); }
-.stockex-nav-link[aria-current] {
+.stockex-nav-link[aria-current],
+.stockex-nav-details:not([open]):has([aria-current]) > .stockex-nav-summary {
     background: var(--stockex-nav-activo);
     color: var(--stockex-nav-texto);
     border-inline-start-color: var(--stockex-nav-acento);
@@ -328,8 +367,44 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
     --bs-table-hover-color: var(--stockex-texto);
     --bs-table-border-color: var(--stockex-borde);
 }
-.table-responsive { max-width: 100%; }
+.table-responsive { max-width: 100%; overscroll-behavior-inline: contain; }
 .table-responsive:focus-visible, .hist-tabla-contenedor:focus-visible { outline-offset: -2px; }
+.stockex-importe-celda { text-align: end; white-space: nowrap; }
+
+.cotizacion-edicion { container-type: inline-size; max-width: 71rem; }
+.cotizacion-columnas { display: grid; gap: var(--stockex-espacio-3); }
+.cotizacion-columnas > * { min-width: 0; }
+@container (min-width: 52rem) {
+    .cotizacion-columnas { grid-template-columns: minmax(0, 1fr) minmax(17rem, .5fr); align-items: start; }
+}
+.cotizacion-edicion [data-buscador-productos] { border: 0; }
+.cotizacion-edicion [data-buscador-productos] .card-body { padding: 0; }
+.cotizacion-linea {
+    display: grid;
+    grid-template-columns: minmax(4rem, .7fr) minmax(0, 1fr) auto;
+    gap: var(--stockex-espacio-2);
+    align-items: end;
+    padding-block: var(--stockex-espacio-2);
+    border-top: 1px solid var(--stockex-borde);
+}
+.cotizacion-linea > :first-child { grid-column: 1 / -1; }
+.cotizacion-linea input { width: 6em; max-width: 100%; }
+.cotizacion-linea label, .cotizacion-linea small { display: block; }
+.cotizacion-importe { display: block; font-variant-numeric: tabular-nums; }
+.cotizacion-linea { overflow-wrap: anywhere; }
+@container (min-width: 52rem) {
+    .cotizacion-linea { grid-template-columns: minmax(0, 1fr) 6em auto auto; align-items: start; }
+    .cotizacion-linea > :first-child { grid-column: auto; }
+}
+.cotizacion-total {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--stockex-espacio-2);
+    font-variant-numeric: tabular-nums;
+}
+.cotizacion-total:last-of-type { border-top: 1px solid var(--stockex-borde); padding-top: var(--stockex-espacio-2); }
+.cotizacion-total:last-of-type output { font-size: var(--stockex-titulo-seccion); font-weight: 700; }
 
 .alert, .badge {
     --stockex-estado-color: var(--stockex-neutro);
@@ -590,8 +665,14 @@ dialog::backdrop { background: var(--stockex-overlay); }
 }
 
 .producto-imagen-detalle {
-    max-height: 400px;
-    object-fit: cover;
+    max-height: 20rem;
+    object-fit: contain;
+    background: var(--stockex-superficie-suave);
+}
+.stockex-producto-ficha { max-width: 76rem; }
+.stockex-producto-ficha th[scope="row"] { width: 40%; }
+@media (max-width: 575.98px) {
+    .stockex-producto-ficha h1 { font-size: var(--stockex-titulo-seccion); }
 }
 
 .producto-imagen-eliminar {
@@ -610,20 +691,14 @@ dialog::backdrop { background: var(--stockex-overlay); }
     border-radius: var(--stockex-radio);
 }
 
-.producto-placeholder-detalle {
-    height: 400px;
-    background: var(--stockex-superficie-suave);
-}
+.producto-placeholder-detalle { min-height: 4.75rem; background: var(--stockex-superficie-suave); font-size: 1.5rem; }
+.stockex-producto-imagen-vacia:not([hidden]) { display: grid; place-items: center; }
 
 .producto-placeholder-icon {
     font-size: 4rem;
     color: var(--stockex-texto-secundario);
 }
 
-.producto-placeholder-icon-detalle {
-    font-size: 5rem;
-    color: var(--stockex-texto-secundario);
-}
 
 /* Badges de categoría */
 .badge-categoria {

@@ -10,12 +10,9 @@
     </ol>
 </nav>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-database text-primary"></i> Copias de seguridad</h2>
-    <div>
-        <a href="{% url 'inicio' %}" class="btn btn-secondary me-2">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
-        </a>
+<div class="stockex-page-header">
+    <h1 class="mb-0">Copias de seguridad</h1>
+    <div class="stockex-page-actions">
         <form method="post" action="{% url 'crear_backup' %}" data-procesando="Creando copia de seguridad…" class="d-inline">
             {% csrf_token %}
             <button type="submit" class="btn btn-primary">
@@ -33,7 +30,7 @@
 <div class="card">
     <div class="card-body">
         {% if backups %}
-        <div class="table-responsive">
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Copias de seguridad">
             <table class="table table-hover">
                 <thead class="table-dark">
                     <tr>
@@ -60,11 +57,7 @@
             </table>
         </div>
         {% else %}
-        <div class="text-center py-5">
-            <i class="bi bi-database" style="font-size: 4rem; color: #ccc;"></i>
-            <h4 class="mt-3">No hay copias disponibles</h4>
-            <p class="text-muted">Puedes crear una copia de los datos de catálogo.</p>
-        </div>
+        <p class="text-body-secondary mb-0">No hay copias disponibles.</p>
         {% endif %}
     </div>
 </div>

@@ -35,6 +35,7 @@ SECCIONES = {
             "editar_cliente",
             "eliminar_cliente",
             "posibles_duplicados",
+            "comparar_clientes",
             "consolidar_cliente",
         ),
     ),

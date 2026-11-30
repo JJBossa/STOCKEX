@@ -43,9 +43,9 @@
     </aside>
     <div class="col-lg-8">
         <section class="card mb-3" id="ventas"><div class="card-body">
-            <h2 class="h5">Ventas</h2>
+            <h2 class="h5" id="cliente-ventas">Ventas</h2>
             {% if ventas %}
-            <div class="table-responsive"><table class="table table-sm align-middle">
+            <div class="table-responsive" tabindex="0" role="region" aria-labelledby="cliente-ventas"><table class="table table-sm align-middle">
                 <thead><tr><th scope="col">Venta</th><th scope="col">Fecha</th><th scope="col">Total</th><th scope="col">Pago</th><th scope="col">Estado</th><th scope="col">Ficha de origen</th></tr></thead>
                 <tbody>{% for venta in ventas %}<tr>
                     <td class="text-break"><a href="{% url 'detalle_venta' venta.pk %}">{{ venta.numero_venta }}</a></td><td>{{ venta.fecha|date:"d/m/Y H:i" }}</td><td class="stockex-numero">${{ venta.total|floatformat:"0g" }}</td><td>{{ venta.get_metodo_pago_display }}</td><td>{{ venta.cancelada|yesno:"Anulada,Vigente" }}</td><td>{{ venta.cliente.identificador }}</td>
@@ -56,9 +56,9 @@
         </div></section>
         {% if mostrar_historial %}
         <section class="card mb-3" id="cuentas"><div class="card-body">
-            <h2 class="h5">Cuentas por cobrar</h2>
+            <h2 class="h5" id="cliente-cuentas">Cuentas por cobrar</h2>
             {% if cuentas_por_cobrar %}
-            <div class="table-responsive"><table class="table table-sm align-middle">
+            <div class="table-responsive" tabindex="0" role="region" aria-labelledby="cliente-cuentas"><table class="table table-sm align-middle">
                 <thead><tr><th scope="col">Documento</th><th scope="col">Monto</th><th scope="col">Abonado</th><th scope="col">Saldo</th><th scope="col">Estado</th><th scope="col">Ficha de origen</th></tr></thead>
                 <tbody>{% for cuenta in cuentas_por_cobrar %}<tr>
                     <td class="text-break"><a href="{% url 'fiados_cuenta_html' cuenta.pk %}">{{ cuenta.numero_documento }}</a></td><td class="stockex-numero">${{ cuenta.monto_total|floatformat:"0g" }}</td><td class="stockex-numero">${{ cuenta.monto_pagado|floatformat:"0g" }}</td><td class="stockex-numero">{% if cuenta.inconsistente %}Por conciliar{% else %}${{ cuenta.saldo_pendiente|floatformat:"0g" }}{% endif %}</td><td>{{ cuenta.get_estado_display }}</td><td>{{ cuenta.cliente.identificador }}</td>
@@ -68,9 +68,9 @@
             {% if mas_cuentas %}<a href="{{ mas_cuentas }}#cuentas">Más cuentas</a>{% endif %}
         </div></section>
         <section class="card" id="abonos"><div class="card-body">
-            <h2 class="h5">Abonos</h2>
+            <h2 class="h5" id="cliente-abonos">Abonos</h2>
             {% if abonos %}
-            <div class="table-responsive"><table class="table table-sm align-middle">
+            <div class="table-responsive" tabindex="0" role="region" aria-labelledby="cliente-abonos"><table class="table table-sm align-middle">
                 <thead><tr><th scope="col">Fecha</th><th scope="col">Cuenta</th><th scope="col">Monto</th><th scope="col">Pago</th><th scope="col">Registrado por</th></tr></thead>
                 <tbody>{% for abono in abonos %}<tr>
                     <td>{{ abono.fecha_pago|date:"d/m/Y" }}</td><td class="text-break"><a href="{% url 'fiados_cuenta_html' abono.cuenta_por_cobrar_id %}">{{ abono.cuenta_por_cobrar.numero_documento }}</a></td><td class="stockex-numero">${{ abono.monto|floatformat:"0g" }}</td><td>{{ abono.get_metodo_pago_display }}</td><td>{{ abono.usuario.get_username|default:"—" }}</td>

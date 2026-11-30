@@ -104,6 +104,10 @@
             </fieldset>
 
             <div class="pos-panel pos-pago">
+                <div class="pos-total">
+                    <span id="pos-total-etiqueta">Total<span class="visually-hidden"> de la venta</span></span>
+                    <output id="pos-total" aria-labelledby="pos-total-etiqueta">$0</output>
+                </div>
                 <fieldset id="pos-pago" disabled>
                     <legend>Método de pago</legend>
                     <div class="pos-metodos">
@@ -162,10 +166,6 @@
                     </section>
                     {% endif %}
                 </fieldset>
-                <div class="pos-total">
-                    <span>Total</span>
-                    <output id="pos-total">$0</output>
-                </div>
                 <button class="btn btn-primary pos-registrar" id="pos-registrar" type="submit"
                         aria-keyshortcuts="Control+Enter" disabled>Registrar venta</button>
                 <p class="pos-atajo pos-ayuda" id="pos-atajo"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> para registrar</p>

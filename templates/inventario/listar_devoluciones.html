@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load ventas_tags %}
 
 {% block title %}Devoluciones - STOCKEX{% endblock %}
 
@@ -12,58 +13,24 @@
     </ol>
 </nav>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-arrow-counterclockwise text-danger"></i> Devoluciones</h2>
-    <div>
-        <a href="{% url 'inicio' %}" class="btn btn-secondary">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
-        </a>
-    </div>
+<div class="stockex-page-header">
+    <h1 class="mb-0">Devoluciones</h1>
 </div>
 
-<!-- Estadísticas -->
-<div class="row mb-4">
-    <div class="col-md-3">
-        <div class="card bg-info text-white">
-            <div class="card-body">
-                <h5>Total Devoluciones</h5>
-                <h3>{{ total_devoluciones }}</h3>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card bg-warning text-white">
-            <div class="card-body">
-                <h5>Pendientes</h5>
-                <h3>{{ pendientes }}</h3>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card bg-success text-white">
-            <div class="card-body">
-                <h5>Procesadas</h5>
-                <h3>{{ procesadas }}</h3>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card bg-primary text-white">
-            <div class="card-body">
-                <h5>Monto Total</h5>
-                <h3>${{ monto_total|floatformat:0 }}</h3>
-            </div>
-        </div>
-    </div>
-</div>
+<dl class="stockex-list-summary">
+    <div><dt>Devoluciones</dt><dd>{{ total_devoluciones }}</dd></div>
+    <div><dt>Pendientes</dt><dd>{{ pendientes }}</dd></div>
+    <div><dt>Procesadas</dt><dd>{{ procesadas }}</dd></div>
+    <div><dt>Monto total</dt><dd>{{ monto_total|clp }}</dd></div>
+</dl>
 
 <!-- Filtros -->
 <div class="card mb-4">
     <div class="card-body">
         <form method="get" class="row g-3" data-rango-fechas>
             <div class="col-md-3">
-                <label class="form-label">Estado:</label>
-                <select name="estado" class="form-select">
+                <label class="form-label" for="filtro-estado">Estado</label>
+                <select name="estado" id="filtro-estado" class="form-select">
                     <option value="">Todos</option>
                     <option value="pendiente" {% if estado == 'pendiente' %}selected{% endif %}>Pendiente</option>
                     <option value="procesada" {% if estado == 'procesada' %}selected{% endif %}>Procesada</option>
@@ -71,8 +38,8 @@
                 </select>
             </div>
             <div class="col-md-3">
-                <label class="form-label">ID Venta:</label>
-                <input type="number" name="venta_id" class="form-control" value="{{ venta_id }}" placeholder="ID de venta">
+                <label class="form-label" for="filtro-venta_id">ID Venta</label>
+                <input type="number" name="venta_id" id="filtro-venta_id" class="form-control" value="{{ venta_id }}" placeholder="ID de venta">
             </div>
             <div class="col-md-2">
                 {% include "retroalimentacion/campo_fecha.html" with campo=fechas.fecha_desde only %}
@@ -80,7 +47,7 @@
             <div class="col-md-2">
                 {% include "retroalimentacion/campo_fecha.html" with campo=fechas.fecha_hasta only %}
             </div>
-            <div class="col-md-2 d-flex align-items-end">
+            <div class="col-md-2 stockex-page-actions align-items-end">
                 <button type="submit" class="btn btn-primary w-100">
                     <i class="bi bi-search"></i> Filtrar
                 </button>
@@ -92,7 +59,7 @@
 <!-- Tabla de Devoluciones -->
 <div class="card">
     <div class="card-body">
-        <div class="table-responsive">
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Devoluciones">
             <table class="table table-hover">
                 <thead>
                     <tr>
@@ -100,7 +67,7 @@
                         <th>Venta</th>
                         <th>Cliente</th>
                         <th>Tipo</th>
-                        <th>Monto</th>
+                        <th scope="col" class="stockex-importe-celda">Monto</th>
                         <th>Método Reembolso</th>
                         <th>Estado</th>
                         <th>Fecha</th>
@@ -118,7 +85,7 @@
                         <td>
                             <span class="badge bg-secondary">{{ devolucion.get_tipo_devolucion_display }}</span>
                         </td>
-                        <td><strong>${{ devolucion.monto_devolver|floatformat:0 }}</strong></td>
+                        <td class="stockex-importe-celda"><strong>{{ devolucion.monto_devolver|clp }}</strong></td>
                         <td>{{ devolucion.get_metodo_reembolso_display }}</td>
                         <td>
                             {% if devolucion.estado == 'pendiente' %}

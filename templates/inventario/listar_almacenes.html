@@ -3,12 +3,9 @@
 {% block title %}Almacenes - STOCKEX{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-    <h2><i class="bi bi-building"></i> Almacenes</h2>
-    <div class="d-flex gap-2">
-        <a href="{% url 'inicio' %}" class="btn btn-secondary">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
-        </a>
+<div class="stockex-page-header">
+    <h1 class="mb-0">Almacenes</h1>
+    <div class="stockex-page-actions">
         {% if es_admin %}
         {% if perms.inventario.add_transferencia %}<a href="{% url 'crear_transferencia' %}" class="btn btn-success">
             <i class="bi bi-arrow-left-right"></i> Nueva Transferencia
@@ -23,21 +20,20 @@
 <!-- Filtros -->
 <div class="card mb-4">
     <div class="card-body">
-        <form method="get" class="row g-3">
-            <div class="col-md-3">
-                <select name="activo" class="form-select">
+        <form method="get" class="stockex-filtro">
+            <div>
+                <label for="almacen-estado" class="form-label">Estado</label>
+                <select name="activo" id="almacen-estado" class="form-select">
                     <option value="">Todos</option>
                     <option value="1" {% if activo == '1' %}selected{% endif %}>Activos</option>
                     <option value="0" {% if activo == '0' %}selected{% endif %}>Inactivos</option>
                 </select>
             </div>
-            <div class="col-md-2">
-                <button type="submit" class="btn btn-primary w-100">
+            <div class="stockex-page-actions">
+                <button type="submit" class="btn btn-primary">
                     <i class="bi bi-search"></i> Filtrar
                 </button>
-            </div>
-            <div class="col-md-2">
-                <a href="{% url 'listar_almacenes' %}" class="btn btn-secondary w-100">
+                <a href="{% url 'listar_almacenes' %}" class="btn btn-outline-secondary">
                     <i class="bi bi-arrow-clockwise"></i> Limpiar
                 </a>
             </div>
@@ -50,12 +46,12 @@
 <div class="row">
     {% for almacen in almacenes %}
     <div class="col-md-6 col-lg-4 mb-3">
-        <div class="card h-100 {% if not almacen.activo %}opacity-75{% endif %}">
+        <div class="card h-100">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start mb-2">
-                    <h5 class="card-title mb-0">
+                    <h2 class="h5 card-title mb-0">
                         <i class="bi bi-building"></i> {{ almacen.nombre }}
-                    </h5>
+                    </h2>
                     {% if not almacen.activo %}
                     <span class="badge bg-secondary">Inactivo</span>
                     {% endif %}
@@ -76,8 +72,8 @@
                         <i class="bi bi-eye"></i> Ver Stock
                     </a>
                     {% if es_admin %}
-                    {% if perms.inventario.change_almacen %}<a href="{% url 'editar_almacen' almacen.id %}" class="btn btn-sm btn-outline-secondary">
-                        <i class="bi bi-pencil"></i>
+                    {% if perms.inventario.change_almacen %}<a href="{% url 'editar_almacen' almacen.id %}" class="btn btn-sm btn-outline-secondary" aria-label="Editar {{ almacen.nombre }}">
+                        <i class="bi bi-pencil" aria-hidden="true"></i>
                     </a>{% endif %}
                     {% endif %}
                 </div>

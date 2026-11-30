@@ -15,7 +15,7 @@
     {% include 'inventario/clientes/candidato.html' with ficha=principal %}
     {% include 'inventario/clientes/candidato.html' with ficha=duplicado %}
 </div>
-<div class="table-responsive mb-4">
+<div class="table-responsive mb-4" tabindex="0" role="region" aria-label="Comparación de fichas de clientes">
     <table class="table align-middle text-break">
         <thead><tr><th scope="col">Dato</th><th scope="col">Principal · {{ principal.identificador }}</th><th scope="col">Duplicada · {{ duplicado.identificador }}</th></tr></thead>
         <tbody>

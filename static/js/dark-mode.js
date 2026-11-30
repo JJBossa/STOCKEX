@@ -27,6 +27,14 @@
         const larger = document.getElementById('btn-aumentar-fuente');
         const smaller = document.getElementById('btn-disminuir-fuente');
         const contrast = document.getElementById('btn-alto-contraste');
+        const atajosLetra = document.getElementById('stockex-atajos-letra');
+        if (atajosLetra) {
+            atajosLetra.checked = root.dataset.stockexAtajosLetra === 'true';
+            atajosLetra.addEventListener('change', () => {
+                root.dataset.stockexAtajosLetra = String(atajosLetra.checked);
+                preferences.set('stockexAtajosLetra', String(atajosLetra.checked));
+            });
+        }
         for (const [button, step] of [[larger, 10], [smaller, -10]]) {
             button.addEventListener('click', event => {
                 event.stopPropagation();
@@ -72,7 +80,17 @@
         }
         root.classList.add('stockex-nav-ready');
         const drawer = bootstrap.Offcanvas.getOrCreateInstance(sidebar);
+        const nav = sidebar.querySelector('.stockex-nav');
         let destination;
+        function revelarSeccionActiva() {
+            const activa = nav.querySelector('[aria-current]');
+            if (!activa?.getClientRects().length) return;
+            const enlace = activa.getBoundingClientRect();
+            const panel = nav.getBoundingClientRect();
+            if (enlace.top < panel.top || enlace.bottom > panel.bottom) {
+                nav.scrollTop += enlace.top - panel.top - 8;
+            }
+        }
         function renderNavigation() {
             const expanded = desktop.matches
                 ? root.dataset.stockexSidebar !== 'collapsed'
@@ -85,6 +103,7 @@
             toggle.title = label;
         }
         renderNavigation();
+        if (desktop.matches) revelarSeccionActiva();
         desktop.addEventListener('change', renderNavigation);
         toggle.addEventListener('click', () => {
             if (desktop.matches) {
@@ -96,7 +115,10 @@
                 drawer.toggle(toggle);
             }
         });
-        sidebar.addEventListener('shown.bs.offcanvas', renderNavigation);
+        sidebar.addEventListener('shown.bs.offcanvas', () => {
+            renderNavigation();
+            revelarSeccionActiva();
+        });
         sidebar.addEventListener('hidden.bs.offcanvas', () => {
             renderNavigation();
             (destination || toggle).focus();
@@ -123,7 +145,8 @@
 
 // Atajo de búsqueda rápida por código de barras.
 document.addEventListener('keydown', event => {
-    if (event.key.toLowerCase() !== 'f' || event.ctrlKey || event.metaKey || event.altKey ||
+    if (document.documentElement.dataset.stockexAtajosLetra !== 'true' || event.defaultPrevented ||
+        event.key.toLowerCase() !== 'f' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
         event.target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
     const search = document.getElementById('search-input');
     if (search) {
