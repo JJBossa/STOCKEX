@@ -4,6 +4,9 @@ Vistas para búsqueda global mejorada
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
+from django.db import DatabaseError
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
 from django.db.models import Q
 from django.utils import timezone
 from .models import (
@@ -24,41 +27,50 @@ def get_client_ip(request):
         ip = request.META.get('REMOTE_ADDR')
     return ip
 
+
+@never_cache
 @login_required
+@require_GET
 def busqueda_global(request):
     """Vista principal de búsqueda global"""
-    query = request.GET.get('q', '').strip()
-    tipo = request.GET.get('tipo', 'todos')  # todos, productos, clientes, ventas, cotizaciones
-    
+    query = request.GET.get("q", "").strip()[:100]
+    tipo = request.GET.get(
+        "tipo", "todos"
+    )  # todos, productos, clientes, ventas, cotizaciones
+
     resultados = {
-        'productos': [],
-        'clientes': [],
-        'ventas': [],
-        'cotizaciones': [],
-        'total': 0
+        "productos": [],
+        "clientes": [],
+        "ventas": [],
+        "cotizaciones": [],
+        "total": 0,
     }
-    
+
     if len(query) >= 2 or id_cliente(query):
         # Buscar en todos los módulos
-        if tipo == 'todos' or tipo == 'productos':
-            productos = Producto.objects.filter(
-                activo=True
-            ).filter(
-                Q(nombre__icontains=query) |
-                Q(sku__icontains=query) |
-                Q(descripcion__icontains=query)
-            ).select_related('categoria')[:10]
-            
-            resultados['productos'] = [
+        if tipo in ("todos", "productos") and request.user.has_perm(
+            "inventario.view_producto"
+        ):
+            productos = (
+                Producto.objects.filter(activo=True)
+                .filter(
+                    Q(nombre__icontains=query)
+                    | Q(sku__icontains=query)
+                    | Q(descripcion__icontains=query)
+                )
+                .select_related("categoria")[:10]
+            )
+
+            resultados["productos"] = [
                 {
-                    'id': p.id,
-                    'nombre': p.nombre,
-                    'sku': p.sku or '',
-                    'precio': float(p.precio_promo or p.precio),
-                    'stock': p.stock,
-                    'categoria': p.categoria.nombre if p.categoria else '',
-                    'url': f'/producto/{p.id}/',
-                    'tipo': 'producto'
+                    "id": p.id,
+                    "nombre": p.nombre,
+                    "sku": p.sku or "",
+                    "precio": float(p.precio_promo or p.precio),
+                    "stock": p.stock,
+                    "categoria": p.categoria.nombre if p.categoria else "",
+                    "url": f"/producto/{p.id}/",
+                    "tipo": "producto",
                 }
                 for p in productos
             ]
@@ -112,27 +124,35 @@ def busqueda_global(request):
                 for v in ventas
             ]
 
-        if tipo in ("todos", "cotizaciones") and es_administrador(request.user):
+        if (
+            tipo in ("todos", "cotizaciones")
+            and es_administrador(request.user)
+            and request.user.has_perm("inventario.view_cotizacion")
+        ):
             cotizaciones = Cotizacion.objects.filter(
-                Q(numero_cotizacion__icontains=query) |
-                Q(cliente__nombre__icontains=query) |
-                Q(cliente_nombre__icontains=query) |
-                Q(notas__icontains=query)
-            ).select_related('cliente')[:10]
-            
-            resultados['cotizaciones'] = [
+                Q(numero_cotizacion__icontains=query)
+                | Q(cliente__nombre__icontains=query)
+                | Q(cliente_nombre__icontains=query)
+                | Q(notas__icontains=query)
+            ).select_related("cliente")[:10]
+
+            resultados["cotizaciones"] = [
                 {
-                    'id': c.id,
-                    'numero_cotizacion': c.numero_cotizacion,
-                    'cliente': c.cliente.nombre if c.cliente else c.cliente_nombre or 'Cliente General',
-                    'total': float(c.total),
-                    'fecha': c.fecha_creacion.strftime('%d/%m/%Y'),
-                    'url': f'/cotizaciones/{c.id}/',
-                    'tipo': 'cotizacion'
+                    "id": c.id,
+                    "numero_cotizacion": c.numero_cotizacion,
+                    "cliente": (
+                        c.cliente.nombre
+                        if c.cliente
+                        else c.cliente_nombre or "Cliente General"
+                    ),
+                    "total": float(c.total),
+                    "fecha": c.fecha_creacion.strftime("%d/%m/%Y"),
+                    "url": f"/cotizaciones/{c.id}/",
+                    "tipo": "cotizacion",
                 }
                 for c in cotizaciones
             ]
-        
+
         # Calcular total
         resultados['total'] = (
             len(resultados['productos']) +
@@ -140,16 +160,16 @@ def busqueda_global(request):
             len(resultados['ventas']) +
             len(resultados['cotizaciones'])
         )
-        
+
         # Guardar en historial
         if resultados['total'] > 0:
             HistorialBusqueda.objects.create(
                 usuario=request.user,
                 query=query,
-                tipo='global',
-                resultados=resultados['total']
+                tipo="global",
+                resultados=resultados["total"],
             )
-            
+
             # Registrar en logs
             LogAccion.objects.create(
                 usuario=request.user,
@@ -157,14 +177,14 @@ def busqueda_global(request):
                 modulo='sistema',
                 descripcion=f'Búsqueda global: "{query}" - {resultados["total"]} resultados',
                 ip_address=get_client_ip(request),
-                user_agent=request.META.get('HTTP_USER_AGENT', '')
+                user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
-    
+
     # Obtener historial reciente del usuario
     historial_reciente = HistorialBusqueda.objects.filter(
         usuario=request.user
-    ).order_by('-fecha')[:10]
-    
+    ).order_by("-fecha")[:10]
+
     context = {
         'query': query,
         'tipo': tipo,
@@ -172,40 +192,46 @@ def busqueda_global(request):
         'historial_reciente': historial_reciente,
         'es_admin': es_administrador(request.user)
     }
-    
-    return render(request, 'inventario/busqueda_global.html', context)
 
+    return render(request, "inventario/busqueda_global.html", context)
+
+
+@never_cache
 @login_required
+@require_GET
 def busqueda_global_api(request):
     """API para búsqueda global con autocompletado"""
-    query = request.GET.get('q', '').strip()
-    tipo = request.GET.get('tipo', 'todos')
-    
+    query = request.GET.get("q", "").strip()[:100]
+    tipo = request.GET.get("tipo", "todos")
+
     if len(query) < 2 and not id_cliente(query):
-        return JsonResponse({'resultados': []})
-    
+        return JsonResponse({"resultados": []})
+
     resultados = []
-    
+
     try:
         # Buscar productos
-        if tipo == 'todos' or tipo == 'productos':
-            productos = Producto.objects.filter(
-                activo=True
-            ).filter(
-                Q(nombre__icontains=query) |
-                Q(sku__icontains=query)
-            ).select_related('categoria')[:5]
-            
+        if tipo in ("todos", "productos") and request.user.has_perm(
+            "inventario.view_producto"
+        ):
+            productos = (
+                Producto.objects.filter(activo=True)
+                .filter(Q(nombre__icontains=query) | Q(sku__icontains=query))
+                .select_related("categoria")[:5]
+            )
+
             for p in productos:
-                resultados.append({
-                    'id': p.id,
-                    'texto': f"{p.nombre} ({p.sku or 'Sin SKU'})",
-                    'subtitulo': f"${p.precio_promo or p.precio:,.0f} - Stock: {p.stock}",
-                    'tipo': 'producto',
-                    'url': f'/producto/{p.id}/',
-                    'icono': 'bi-box-seam'
-                })
-        
+                resultados.append(
+                    {
+                        "id": p.id,
+                        "texto": f"{p.nombre} ({p.sku or 'Sin SKU'})",
+                        "subtitulo": f"${p.precio_promo or p.precio:,.0f} - Stock: {p.stock}",
+                        "tipo": "producto",
+                        "url": f"/producto/{p.id}/",
+                        "icono": "bi-box-seam",
+                    }
+                )
+
         # Buscar clientes
         if tipo in ("todos", "clientes") and request.user.has_perm(
             "inventario.view_cliente"
@@ -231,27 +257,35 @@ def busqueda_global_api(request):
                 )
 
         # Buscar ventas
-        if tipo in ('todos', 'ventas') and request.user.has_perm('inventario.view_venta'):
-            ventas = ventas_visibles(request.user).filter(
-                cancelada=False,
-                numero_venta__icontains=query
-            ).select_related('cliente')[:5]
-            
+        if tipo in ("todos", "ventas") and request.user.has_perm(
+            "inventario.view_venta"
+        ):
+            ventas = (
+                ventas_visibles(request.user)
+                .filter(cancelada=False, numero_venta__icontains=query)
+                .select_related("cliente")[:5]
+            )
+
             for v in ventas:
-                resultados.append({
-                    'id': v.id,
-                    'texto': f"Venta #{v.numero_venta}",
-                    'subtitulo': f"${v.total:,.0f} - {v.cliente.nombre if v.cliente else 'Cliente General'}",
-                    'tipo': 'venta',
-                    'url': f'/ventas/{v.id}/',
-                    'icono': 'bi-receipt'
-                })
-        
-        return JsonResponse({'resultados': resultados})
-        
-    except Exception as e:
-        logger.error(f'Error en búsqueda global API: {str(e)}', extra={'user': request.user.username})
-        return JsonResponse({'resultados': [], 'error': str(e)})
+                resultados.append(
+                    {
+                        "id": v.id,
+                        "texto": f"Venta #{v.numero_venta}",
+                        "subtitulo": f"${v.total:,.0f} - {v.cliente.nombre if v.cliente else 'Cliente General'}",
+                        "tipo": "venta",
+                        "url": f"/ventas/{v.id}/",
+                        "icono": "bi-receipt",
+                    }
+                )
+
+        return JsonResponse({"resultados": resultados})
+
+    except DatabaseError:
+        logger.exception("No se pudo realizar la búsqueda global.")
+        return JsonResponse(
+            {"resultados": [], "error": "No se pudo completar la búsqueda."},
+            status=503,
+        )
 
 @login_required
 def historial_busquedas(request):

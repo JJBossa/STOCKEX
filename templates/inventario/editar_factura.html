@@ -326,7 +326,7 @@ document.addEventListener('DOMContentLoaded', function() {
             
         } catch (error) {
             console.error('Error iniciando escáner:', error);
-            statusDiv.innerHTML = '<p class="text-danger"><i class="bi bi-exclamation-triangle"></i> Error: ' + error.message + '</p>';
+            statusDiv.innerHTML = '<p class="text-danger"><i class="bi bi-exclamation-triangle"></i> No se pudo usar la cámara.</p>';
             iniciarBtn.disabled = false;
             iniciarBtn.textContent = 'Iniciar Escáner';
             scanning = false;
@@ -364,15 +364,18 @@ document.addEventListener('DOMContentLoaded', function() {
                 resultDiv.className = 'alert alert-success';
                 resultDiv.innerHTML = `
                     <h6><i class="bi bi-check-circle"></i> Producto encontrado:</h6>
-                    <p><strong>${data.producto.nombre}</strong></p>
+                    <p><strong>${escaparTextoHTML(data.producto.nombre)}</strong></p>
                     <p>Precio: $${data.producto.precio.toLocaleString('es-CL')}</p>
                     <p>Stock: ${data.producto.stock}</p>
-                    <button class="btn btn-sm btn-success" onclick="usarProducto(${data.producto.id}, '${data.producto.nombre.replace(/'/g, "\\'")}')">
+                    <button type="button" class="btn btn-sm btn-success" data-usar-producto>
                         <i class="bi bi-check"></i> Usar este producto
                     </button>
                 `;
                 resultDiv.style.display = 'block';
                 
+                resultDiv.querySelector("[data-usar-producto]").addEventListener("click", () => {
+                    usarProducto(data.producto.id, data.producto.nombre);
+                });
                 // Seleccionar producto en el select
                 productoSelect.value = data.producto.id;
                 nombreInput.value = data.producto.nombre;
@@ -382,7 +385,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 resultDiv.className = 'alert alert-warning';
                 resultDiv.innerHTML = `
                     <h6><i class="bi bi-exclamation-triangle"></i> Producto no encontrado</h6>
-                    <p>El código <strong>${codigo}</strong> no está registrado en el sistema.</p>
+                    <p>El código <strong>${escaparTextoHTML(codigo)}</strong> no está registrado en el sistema.</p>
                     <p>Puedes agregar el nombre manualmente.</p>
                 `;
                 resultDiv.style.display = 'block';

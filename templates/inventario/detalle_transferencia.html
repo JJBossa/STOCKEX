@@ -18,9 +18,12 @@
             <i class="bi bi-arrow-left"></i> Volver al Inicio
         </a>
         {% if es_admin and transferencia.estado == 'pendiente' %}
-        <a href="{% url 'completar_transferencia' transferencia.id %}" class="btn btn-success" onclick="return confirm('¿Estás seguro de completar esta transferencia?')">
-            <i class="bi bi-check-circle"></i> Completar Transferencia
-        </a>
+        <form method="post" action="{% url 'completar_transferencia' transferencia.id %}" class="d-inline">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-success" onclick="return confirm('¿Estás seguro de completar esta transferencia?')">
+                <i class="bi bi-check-circle"></i> Completar Transferencia
+            </button>
+        </form>
         {% endif %}
         <a href="{% url 'listar_almacenes' %}" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left"></i> Volver

@@ -11,3 +11,7 @@ El inventario se centra en identidad del navegador, permisos efectivos, ámbitos
 Se agregó una referencia no autenticante ligada a la sesión de Django para revalidar pestañas al volver a mostrarse. Las respuestas privadas aplican `no-store`. Se conservaron CSRF, las comprobaciones de cuenta, el aislamiento por objeto y las claves de recuperación.
 
 El backend de autenticación reserva cupos compartidos en base de datos para el par de origen e identidad normalizada. Una autenticación exitosa devuelve su cupo. Las sesiones emitidas por el backend anterior pueden seguir leyéndose. La migración 0032 es aditiva.
+
+## C · Seguridad web e integraciones
+
+Las búsquedas aplican los permisos del módulo y presentan errores genéricos. Los nombres de catálogo se presentan como texto en búsqueda global, autocompletado y pantallas administrativas de altas. Las notificaciones, aprobación de ajustes, transferencia y ejecución manual de reportes requieren POST con CSRF. Se comprobó la integridad de cuatro tags CDN y la simulación de Google Apps Script. PyPI y el servicio de avisos de npm devolvieron cero avisos para los componentes consultados.

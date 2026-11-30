@@ -103,26 +103,30 @@
             return;
         }
         
-        let html = '<div class="list-group">';
-        
-        resultados.forEach(item => {
-            const iconClass = getIconForType(item.tipo);
-            html += `
-                <a href="${item.url}" class="list-group-item list-group-item-action">
-                    <div class="d-flex align-items-center">
-                        <i class="${iconClass} me-3 fs-4"></i>
-                        <div class="flex-grow-1">
-                            <h6 class="mb-1">${item.texto}</h6>
-                            <small class="text-muted">${item.subtitulo || ''}</small>
-                        </div>
-                        <i class="bi bi-arrow-right"></i>
+        const lista = document.createElement("div");
+        lista.className = "list-group";
+
+        for (const item of resultados) {
+            const destino = new URL(item.url, document.baseURI);
+            if (destino.origin !== location.origin) continue;
+            const enlace = document.createElement("a");
+            enlace.className = "list-group-item list-group-item-action";
+            enlace.href = destino.href;
+            enlace.innerHTML = `
+                <div class="d-flex align-items-center">
+                    <i class="me-3 fs-4"></i>
+                    <div class="flex-grow-1">
+                        <h6 class="mb-1"></h6>
+                        <small class="text-muted"></small>
                     </div>
-                </a>
-            `;
-        });
-        
-        html += '</div>';
-        resultsContainer.innerHTML = html;
+                    <i class="bi bi-arrow-right"></i>
+                </div>`;
+            enlace.querySelector("i").className += " " + getIconForType(item.tipo);
+            enlace.querySelector("h6").textContent = item.texto;
+            enlace.querySelector("small").textContent = item.subtitulo || "";
+            lista.append(enlace);
+        }
+        resultsContainer.replaceChildren(lista);
     }
 
     // Obtener icono según tipo

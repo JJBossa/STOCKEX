@@ -3,6 +3,7 @@ Vistas para ajustes de inventario
 """
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q
@@ -136,6 +137,7 @@ def detalle_ajuste(request, ajuste_id):
 
 
 @login_required
+@require_POST
 def aprobar_ajuste(request, ajuste_id):
     """Aprueba un ajuste de inventario"""
     if not es_administrador(request.user):
@@ -160,6 +162,7 @@ def aprobar_ajuste(request, ajuste_id):
 
 
 @login_required
+@require_POST
 def rechazar_ajuste(request, ajuste_id):
     """Rechaza un ajuste de inventario"""
     if not es_administrador(request.user):

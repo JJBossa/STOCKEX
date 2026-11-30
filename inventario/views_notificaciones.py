@@ -4,6 +4,7 @@ Vistas para sistema de notificaciones en tiempo real
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
+from django.views.decorators.http import require_POST
 from django.db.models import Q, Count, F
 from django.utils import timezone
 from datetime import timedelta
@@ -35,13 +36,11 @@ def centro_notificaciones(request):
     return render(request, 'inventario/centro_notificaciones.html', context)
 
 @login_required
+@require_POST
 def marcar_notificacion_leida(request, notificacion_id):
     """Marca una notificación como leída"""
     try:
-        notificacion = NotificacionUsuario.objects.get(
-            id=notificacion_id,
-            usuario=request.user
-        )
+        notificacion = notificaciones_visibles(request.user).get(pk=notificacion_id)
         notificacion.leida = True
         notificacion.save()
         return JsonResponse({'success': True})
@@ -49,14 +48,13 @@ def marcar_notificacion_leida(request, notificacion_id):
         return JsonResponse({'error': 'Notificación no encontrada'}, status=404)
 
 @login_required
+@require_POST
 def marcar_todas_leidas(request):
     """Marca todas las notificaciones como leídas"""
-    NotificacionUsuario.objects.filter(
-        usuario=request.user,
-        leida=False
-    ).update(leida=True)
-    
-    return JsonResponse({'success': True})
+    notificaciones_visibles(request.user).filter(leida=False).update(leida=True)
+
+    return JsonResponse({"success": True})
+
 
 @login_required
 def obtener_notificaciones_api(request):

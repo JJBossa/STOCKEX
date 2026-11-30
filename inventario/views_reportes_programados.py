@@ -3,6 +3,7 @@ Vistas para reportes programados por email
 """
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.utils import timezone
@@ -171,6 +172,7 @@ def eliminar_reporte_programado(request, reporte_id):
 
 
 @login_required
+@require_POST
 def ejecutar_reporte_ahora(request, reporte_id):
     """Ejecutar un reporte programado inmediatamente"""
     if not es_administrador(request.user):

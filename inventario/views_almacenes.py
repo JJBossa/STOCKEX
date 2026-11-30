@@ -3,6 +3,7 @@ Vistas para gestión de almacenes
 """
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.db.models import Q, Sum, F
 from django.core.paginator import Paginator
@@ -241,6 +242,7 @@ def detalle_transferencia(request, transferencia_id):
 
 
 @login_required
+@require_POST
 def completar_transferencia(request, transferencia_id):
     """Completar una transferencia (actualizar stock)"""
     if not es_administrador(request.user):

@@ -493,6 +493,45 @@ try {
         await lectura.context().close();
     });
 
+    await prueba("dos pestañas conservan la identidad y el catálogo muestra nombres como texto", async () => {
+        const anterior = await context.newPage();
+        await pos(anterior);
+        await control(anterior, "monto").fill("983");
+        const antes = await ventas(admin);
+        const otra = await context.newPage();
+        await pos(otra);
+        await salir(otra);
+        await iniciarSesion(otra, usuarioB);
+        await anterior.bringToFront();
+        // Fuerza el evento de restauración para cubrirlo igual en Chromium sin interfaz.
+        await anterior.evaluate(() => {
+            window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+        }).catch(error => {
+            if (!String(error).includes("Execution context was destroyed")) throw error;
+        });
+        await anterior.waitForFunction(usuarioAnterior => {
+            const pos = document.querySelector("[data-punto-venta]");
+            return location.pathname === "/" || (pos && pos.dataset.usuario !== usuarioAnterior);
+        }, usuario);
+        await pos(anterior);
+        assert.notEqual(await anterior.locator("[data-punto-venta]").getAttribute("data-usuario"), usuario);
+        assert.equal(await control(anterior, "monto").inputValue(), "");
+        assert.equal(await ventas(admin), antes);
+        await cambiarProducto(admin, catalogo["000021"].id, {activo: true});
+        await anterior.locator("main").focus();
+        await anterior.keyboard.press("Control+k");
+        await anterior.locator("#quickSearchInput").fill("Frágil");
+        const resultado = anterior.locator("#quickSearchResults h6").first();
+        await resultado.waitFor();
+        assert.match(await resultado.textContent(), /<b data-producto-prueba>Frágil<\/b>/);
+        assert.equal(await resultado.locator("b").count(), 0);
+        await anterior.close();
+        await salir(otra);
+        await iniciarSesion(otra, usuarioA);
+        await otra.close();
+        await pos(page);
+    });
+
     await prueba("390, 768, 1366 y 1920 px en ambos modos; inventario intacto", async () => {
         await control(page, "monto").fill("12500");
         await control(page, "recibido").fill("15000");
