@@ -1,4 +1,5 @@
 import {recortar, uuidV4} from "./solicitud-financiera.js";
+import {mostrarErrorCampo} from "./validacion-formularios.js";
 
 const clp = new Intl.NumberFormat("es-CL", {style: "currency", currency: "CLP"});
 const metodos = new Map([["efectivo", "Efectivo"], ["tarjeta", "Tarjeta"], ["transferencia", "Transferencia"]]);
@@ -41,6 +42,7 @@ function montarAbonos(raiz) {
     const cuenta = buscador().dataset.cuenta;
     const almacenamiento = `stockex.abono.pendiente.v1.${usuario}`;
     const importe = porId("importe");
+    const revisar = formulario.querySelector('button[type="submit"]');
     const estado = porId("estado");
     const error = porId("error");
     let pendiente, borrador, enviando = false, desactualizado = false, desconocido = false;
@@ -50,11 +52,18 @@ function montarAbonos(raiz) {
         return /^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(texto) ? Number(texto.replaceAll(".", "")) : NaN;
     }
 
-    function mostrarProyeccion() {
+    function mostrarProyeccion(mostrarVacio = false) {
         const monto = montoIngresado();
-        const {saldo} = buscador().dataset;
-        porId("proyectado").textContent = saldo && montoValido(monto) && monto <= Number(saldo)
-            ? clp.format(Number(saldo) - monto) : "—";
+        const saldo = Number(buscador().dataset.saldo);
+        const valido = montoValido(monto) && monto <= saldo;
+        let mensaje = "";
+        if (!campos.disabled && (importe.value.trim() || mostrarVacio)) {
+            if (!montoValido(monto)) mensaje = "Ingresa un importe entero positivo en pesos.";
+            else if (monto > saldo) mensaje = `El abono no puede superar el saldo pendiente de ${clp.format(saldo)}.`;
+        }
+        mostrarErrorCampo(importe, mensaje);
+        porId("proyectado").textContent = valido ? clp.format(saldo - monto) : "—";
+        return valido;
     }
 
     function mostrarEstado() {
@@ -70,6 +79,7 @@ function montarAbonos(raiz) {
         enlace.hidden = !pendiente || coincide;
         if (pendiente && !coincide) enlace.href = raiz.dataset.cuentaUrl.replace("/0/", `/${pendiente.cuenta}/`);
         formulario.setAttribute("aria-busy", String(enviando));
+        revisar.textContent = enviando ? "Procesando abono…" : "Revisar abono";
         mostrarProyeccion();
     }
 
@@ -199,7 +209,7 @@ function montarAbonos(raiz) {
         }
     }
 
-    importe.addEventListener("input", mostrarProyeccion);
+    importe.addEventListener("input", () => mostrarProyeccion());
     porId("completo").addEventListener("click", () => {
         importe.value = buscador().dataset.saldo;
         mostrarProyeccion();
@@ -210,8 +220,7 @@ function montarAbonos(raiz) {
         if (campos.disabled) return;
         const monto = montoIngresado();
         const saldo = Number(buscador().dataset.saldo);
-        if (!montoValido(monto) || monto > saldo) {
-            avisar("Ingresa un importe entero positivo dentro del saldo pendiente.");
+        if (!mostrarProyeccion(true)) {
             importe.focus();
             return;
         }
@@ -240,8 +249,13 @@ function montarAbonos(raiz) {
         enviar();
     });
     porId("reintentar").addEventListener("click", enviar);
-    porId("conciliar").addEventListener("click", () => {
-        if (!window.confirm("¿Ya verificaste el resultado en el historial con un responsable?")) return;
+    porId("conciliar").addEventListener("click", async () => {
+        const aceptada = await stockexConfirmar({
+            titulo: "Confirmar conciliación del abono",
+            detalle: "Verifica el resultado con un responsable en el historial. Al continuar, se quitará el intento guardado en esta pestaña.",
+            accion: "Confirmar conciliación",
+        });
+        if (!aceptada || enviando) return;
         try {
             retirar();
             location.reload();

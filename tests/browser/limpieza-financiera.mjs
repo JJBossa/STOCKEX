@@ -56,7 +56,7 @@ try {
     const admin = await contexto();
     const page = await admin.newPage();
     await entrar(page, "admin-limpieza");
-    await page.getByRole("button", {name: "Cuenta de admin-limpieza"}).click();
+    await page.locator("summary").filter({hasText: "Administración avanzada"}).click();
     const acceso = page.getByRole("link", {name: "Mantenimiento financiero"});
     await acceso.click();
     await page.getByRole("heading", {name: "Mantenimiento financiero"}).waitFor();
@@ -69,9 +69,9 @@ try {
     await bloqueada.getByText("Bloqueos de eliminación").click();
     await bloqueada.getByText(/está cerrada/).waitFor();
     await page.getByRole("link", {name: "Ver venta PRUEBA-001"}).click();
-    await page.getByRole("button", {name: "Eliminar definitivamente"}).waitFor();
+    await page.getByRole("button", {name: "Revisar eliminación"}).waitFor();
     await captura(page, "01-detalle-venta");
-    await page.getByRole("button", {name: "Eliminar definitivamente"}).click();
+    await page.getByRole("button", {name: "Revisar eliminación"}).click();
     await page.getByRole("heading", {name: "Revisar eliminación definitiva"}).waitFor();
     assert.equal(await page.getByRole("row").filter({hasText: "PRUEBA-001"}).count(), 1);
     await page.getByRole("link", {name: "Volver a la selección"}).click();

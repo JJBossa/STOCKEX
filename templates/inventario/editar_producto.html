@@ -18,7 +18,7 @@
                 <div class="mb-4 text-center">
                     <p class="text-muted mb-2">Imagen actual:</p>
                     <img src="{{ producto.imagen.url }}" alt="{{ producto.nombre }}" class="imagen-sombra imagen-preview mb-2">
-                    <form method="post" class="form-inline" onsubmit="return confirm('¿Estás seguro de que deseas eliminar esta imagen?');">
+                    <form method="post" class="form-inline" data-confirmar="Eliminar imagen" data-consecuencia="El producto quedará sin esta imagen." data-procesando="Eliminando imagen…">
                         {% csrf_token %}
                         <button type="submit" name="eliminar_imagen" value="1" class="btn btn-danger btn-sm">
                             <i class="bi bi-trash"></i> Eliminar Imagen

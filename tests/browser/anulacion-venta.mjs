@@ -181,7 +181,7 @@ try {
 
     await motivo.fill("   ");
     await confirmar.click();
-    await formulario.getByRole("status").getByText(/Ingresa un motivo válido/).waitFor();
+    await formulario.getByText("Indica el motivo de la anulación.", {exact: true}).waitFor();
     assert.equal(await motivo.inputValue(), "   ");
     await motivo.fill("Registro duplicado <&>");
 

@@ -1,4 +1,5 @@
 import {recortar, uuidV4} from "./solicitud-financiera.js";
+import {mostrarErrorCampo} from "./validacion-formularios.js";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const idValido = valor => /^[1-9][0-9]{0,18}$/.test(String(valor));
@@ -224,8 +225,14 @@ function montarCaja(raiz) {
         pendientes.delete(operacion);
     }
 
-    function reconciliar(operacion) {
-        if (ocupado || !window.confirm("Confirma que revisaste la caja, los movimientos o el historial y ya determinaste el resultado de este intento.")) return;
+    async function reconciliar(operacion) {
+        if (ocupado) return;
+        const aceptada = await stockexConfirmar({
+            titulo: "Resolver intento de caja",
+            detalle: "Verifica el resultado en la caja, los movimientos o el historial. Al continuar, se quitará el intento guardado en esta pestaña.",
+            accion: "Confirmar revisión",
+        });
+        if (!aceptada || ocupado || !pendientes.has(operacion)) return;
         try {
             retirar(operacion);
         } catch {
@@ -420,14 +427,23 @@ function montarCaja(raiz) {
         const campo = formulario.querySelector("[data-maximo]");
         const texto = formulario.querySelector("textarea");
         const minimo = operacion === "movimiento" ? 1 : 0;
+        const errorImporte = `Ingresa un entero entre ${numero.format(minimo)} y ${numero.format(Number(campo.dataset.maximo))} pesos.`;
+        const errorNota = operacion === "cierre" ? "Explica la diferencia en las observaciones." : "Indica el motivo del movimiento.";
+        campo.addEventListener("invalid", () => mostrarErrorCampo(campo, errorImporte));
+        texto.addEventListener("invalid", () => mostrarErrorCampo(texto, errorNota));
         campo.addEventListener("input", () => {
             campo.setCustomValidity("");
+            mostrarErrorCampo(campo, campo.value && leerImporte(campo, minimo) === null ? errorImporte : "");
             if (campo === contado) {
                 texto.setCustomValidity("");
                 mostrarDiferencia();
+                if (!texto.required) mostrarErrorCampo(texto, "");
             }
         });
-        texto.addEventListener("input", () => texto.setCustomValidity(""));
+        texto.addEventListener("input", () => {
+            texto.setCustomValidity("");
+            mostrarErrorCampo(texto, texto.required && texto.value && !recortar(texto.value) ? errorNota : "");
+        });
         campo.addEventListener("blur", () => {
             const importe = leerImporte(campo, minimo);
             if (importe !== null) campo.value = numero.format(importe);
@@ -437,13 +453,13 @@ function montarCaja(raiz) {
             if (formulario.querySelector("fieldset").disabled) return;
             const importe = leerImporte(campo, minimo);
             if (importe === null) {
-                campo.setCustomValidity(`Ingresa un entero entre ${numero.format(minimo)} y ${numero.format(Number(campo.dataset.maximo))} CLP.`);
+                campo.setCustomValidity(errorImporte);
                 campo.reportValidity();
                 return;
             }
             const nota = recortar(texto.value);
             if ((texto.required && !nota) || nota.length > Number(texto.maxLength) || nota.includes("\0")) {
-                texto.setCustomValidity("Ingresa un texto válido para continuar.");
+                texto.setCustomValidity(errorNota);
                 texto.reportValidity();
                 return;
             }
@@ -461,8 +477,11 @@ function montarCaja(raiz) {
                     metricas: estado.metricas,
                 };
                 const diferencia = diferenciaActual();
-                elemento("confirmacion-importes").textContent = `Sesión #${estado.id} · Contado ${moneda.format(importe)} · `
-                    + `${clasificaciones[clasificar(diferencia)]} ${moneda.format(diferencia)}.`;
+                elemento("revision-sesion").textContent = `#${estado.id}`;
+                elemento("revision-contado").textContent = moneda.format(importe);
+                elemento("revision-esperado").textContent = moneda.format(BigInt(estado.esperado));
+                elemento("revision-diferencia").textContent = moneda.format(diferencia);
+                elemento("revision-conciliacion").textContent = clasificaciones[clasificar(diferencia)];
                 dialogo.showModal();
             }
         });
@@ -470,6 +489,7 @@ function montarCaja(raiz) {
 
     elemento("volver")?.addEventListener("click", () => dialogo.close());
     elemento("confirmar")?.addEventListener("click", () => {
+        if (!dialogo.open || !propuesta) return;
         const cierre = propuesta;
         dialogo.close();
         guardar("cierre", cierre.datos, cierre.sesion, cierre.metricas);

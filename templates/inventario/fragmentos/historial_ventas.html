@@ -1,6 +1,8 @@
 {% load tz ventas_tags l10n %}
 <div class="hist-contenido" data-historial-contenido>
-    <form method="get" action="{% url 'listar_ventas' %}" class="hist-panel hist-filtros" data-historial-filtros>
+    <form method="get" action="{% url 'listar_ventas' %}" class="hist-panel hist-filtros" data-historial-filtros
+          data-rango-fechas data-rango-control="periodo" data-rango-valor="personalizado" data-rango-una-fecha
+          data-rango-fecha-maxima="{{ fecha_final_maxima|date:'Y-m-d' }}">
         {% if regreso_estadisticas %}<input type="hidden" name="desde_estadisticas" value="{{ filtros_anterior }}">{% endif %}
         <fieldset class="hist-periodos">
             <legend>Período</legend>

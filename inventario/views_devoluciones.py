@@ -9,6 +9,7 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.utils import timezone
+from .filtros_fechas import RangoFechas
 from .models import Devolucion
 from .utils import es_administrador
 from .access import operaciones_financieras_suspendidas, permiso_requerido
@@ -26,19 +27,15 @@ def listar_devoluciones(request):
     devoluciones = Devolucion.objects.all().select_related('venta', 'cliente', 'procesado_por').order_by('-fecha_solicitud')
 
     # Filtros
-    estado = request.GET.get('estado', '')
-    venta_id = request.GET.get('venta_id', '')
-    fecha_desde = request.GET.get('fecha_desde', '')
-    fecha_hasta = request.GET.get('fecha_hasta', '')
+    estado = request.GET.get("estado", "")
+    venta_id = request.GET.get("venta_id", "")
+    fechas = RangoFechas(request.GET)
 
     if estado:
         devoluciones = devoluciones.filter(estado=estado)
     if venta_id:
         devoluciones = devoluciones.filter(venta_id=venta_id)
-    if fecha_desde:
-        devoluciones = devoluciones.filter(fecha_solicitud__date__gte=fecha_desde)
-    if fecha_hasta:
-        devoluciones = devoluciones.filter(fecha_solicitud__date__lte=fecha_hasta)
+    devoluciones = fechas.filtrar(devoluciones, "fecha_solicitud")
 
     # Paginación
     paginator = Paginator(devoluciones, 20)
@@ -52,18 +49,21 @@ def listar_devoluciones(request):
     monto_total = sum(float(d.monto_devolver) for d in devoluciones.filter(estado='procesada'))
 
     context = {
-        'page_obj': page_obj,
-        'estado': estado,
-        'venta_id': venta_id,
-        'fecha_desde': fecha_desde,
-        'fecha_hasta': fecha_hasta,
-        'total_devoluciones': total_devoluciones,
-        'pendientes': pendientes,
-        'procesadas': procesadas,
-        'monto_total': monto_total,
-        'es_admin': True,
+        "page_obj": page_obj,
+        "estado": estado,
+        "venta_id": venta_id,
+        "total_devoluciones": total_devoluciones,
+        "pendientes": pendientes,
+        "procesadas": procesadas,
+        "monto_total": monto_total,
+        "es_admin": True,
     }
-    return render(request, 'inventario/listar_devoluciones.html', context)
+    return render(
+        request,
+        "inventario/listar_devoluciones.html",
+        {**context, "fechas": fechas},
+        status=200 if fechas.is_valid() else 400,
+    )
 
 
 @permiso_requerido('inventario.add_devolucion')

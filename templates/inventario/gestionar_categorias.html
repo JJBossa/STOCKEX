@@ -73,7 +73,7 @@
 
 <!-- Modal para crear/editar categoría -->
 <div class="modal fade" id="categoriaModal" tabindex="-1" aria-labelledby="categoriaModalLabel" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <form method="post" data-procesando="Procesando categoría…" action="{% url 'gestionar_categorias' %}">
                 {% csrf_token %}
@@ -106,15 +106,15 @@
 </div>
 
 <!-- Modal para confirmar eliminación -->
-<div class="modal fade" id="eliminarModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
+<div class="modal fade" id="eliminarModal" tabindex="-1" aria-labelledby="eliminarCategoriaTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
-            <form method="post" data-procesando="Procesando categoría…" action="{% url 'gestionar_categorias' %}">
+            <form method="post" data-procesando="Eliminando categoría…" action="{% url 'gestionar_categorias' %}">
                 {% csrf_token %}
                 <input type="hidden" name="eliminar" value="1">
                 <input type="hidden" name="categoria_id" id="eliminarCategoriaId">
                 <div class="modal-header bg-danger text-white">
-                    <h5 class="modal-title"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Confirmar Eliminación</h5>
+                    <h5 class="modal-title" id="eliminarCategoriaTitulo">Eliminar categoría</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
                 <div class="modal-body">
@@ -124,9 +124,9 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-foco-seguro>Cancelar</button>
                     <button type="submit" class="btn btn-danger">
-                        <i class="bi bi-trash" aria-hidden="true"></i> Eliminar
+                        <i class="bi bi-trash" aria-hidden="true"></i> Eliminar categoría
                     </button>
                 </div>
             </form>

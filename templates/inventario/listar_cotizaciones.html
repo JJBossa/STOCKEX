@@ -8,7 +8,7 @@
     <a class="btn btn-primary" href="{% url 'crear_cotizacion' %}">Nueva cotización</a>
     {% endif %}
 </div>
-<form method="get" class="card card-body mb-3">
+<form method="get" class="card card-body mb-3" data-rango-fechas>
     {% include "retroalimentacion/errores_formulario.html" with form=filtro %}
     <div class="row g-3">
         <div class="col-sm-6 col-xl">
@@ -31,14 +31,10 @@
             </select>
         </div>
         <div class="col-sm-6 col-xl">
-            <label class="form-label" for="id_fecha_desde">Emisión desde</label>
-            <input type="date" id="id_fecha_desde" name="fecha_desde" class="form-control"
-                   value="{{ filtro.fecha_desde.value|default_if_none:'' }}">
+            {% include "retroalimentacion/campo_fecha.html" with campo=filtro.fecha_desde only %}
         </div>
         <div class="col-sm-6 col-xl">
-            <label class="form-label" for="id_fecha_hasta">Emisión hasta</label>
-            <input type="date" id="id_fecha_hasta" name="fecha_hasta" class="form-control"
-                   value="{{ filtro.fecha_hasta.value|default_if_none:'' }}">
+            {% include "retroalimentacion/campo_fecha.html" with campo=filtro.fecha_hasta only %}
         </div>
         <div class="col-sm-6 col-xl-auto d-flex align-items-end gap-2">
             <button type="submit" class="btn btn-primary">Filtrar</button>

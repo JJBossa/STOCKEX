@@ -54,18 +54,18 @@
 </div>
 
 <!-- Modal para ver texto OCR -->
-<div class="modal fade" id="textoModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
+<div class="modal fade" id="textoModal" tabindex="-1" aria-labelledby="textoModalLabel">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">Texto Extraído por OCR</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="textoModalLabel">Texto extraído de la factura</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
                 {% if factura.texto_extraido %}
                 <pre class="texto-extraido">{{ factura.texto_extraido }}</pre>
                 {% else %}
-                <p class="text-muted">No se extrajo texto de la factura. Verifica que Tesseract OCR esté instalado correctamente.</p>
+                <p class="text-muted">No hay texto detectado. Puedes revisar la factura original o agregar las líneas manualmente.</p>
                 {% endif %}
             </div>
             <div class="modal-footer">
@@ -76,13 +76,13 @@
 </div>
 
 <!-- Items de la factura -->
-<form method="post">
+<form method="post" data-procesando="Guardando cambios de la factura…">
     {% csrf_token %}
     <div class="card mb-4">
         <div class="card-header bg-warning text-dark d-flex justify-content-between align-items-center">
             <h5 class="mb-0"><i class="bi bi-list-ul"></i> Items de la Factura</h5>
-            <button type="submit" name="guardar_items" class="btn btn-sm btn-primary">
-                <i class="bi bi-save"></i> Guardar Cambios
+            <button type="submit" name="guardar_items" class="btn btn-sm btn-primary"{% if not lineas %} disabled{% endif %}>
+                <i class="bi bi-save"></i> Guardar líneas
             </button>
         </div>
         <div class="card-body">
@@ -99,36 +99,13 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {% if items %}
-                        {% for item in items %}
-                        <tr class="{% if not item.producto %}table-warning{% elif item.producto_coincidencia %}table-success{% endif %}">
-                            <td>
-                                <select name="producto_{{ item.id }}" class="form-select form-select-sm">
-                                    <option value="">-- Seleccionar --</option>
-                                    {% for producto in productos %}
-                                    <option value="{{ producto.id }}" {% if item.producto_id == producto.id %}selected{% endif %}>
-                                        {{ producto.nombre }}
-                                    </option>
-                                    {% endfor %}
-                                </select>
-                                {% if not item.producto %}
-                                <div class="form-check mt-2">
-                                    <input class="form-check-input" type="checkbox" name="crear_producto_{{ item.id }}" id="crear_{{ item.id }}">
-                                    <label class="form-check-label small" for="crear_{{ item.id }}">
-                                        <i class="bi bi-plus-circle"></i> Crear producto nuevo
-                                    </label>
-                                </div>
-                                {% endif %}
-                            </td>
-                            <td>
-                                <input type="text" name="nombre_producto_{{ item.id }}" value="{{ item.nombre_producto }}" class="form-control form-control-sm">
-                            </td>
-                            <td>
-                                <input type="number" name="cantidad_{{ item.id }}" value="{{ item.cantidad }}" min="1" class="form-control form-control-sm input-cantidad">
-                            </td>
-                            <td>
-                                <input type="number" name="precio_{{ item.id }}" value="{{ item.precio_unitario }}" min="0" class="form-control form-control-sm input-precio">
-                            </td>
+                        {% if lineas %}
+                        {% for item, linea in lineas %}
+                        <tr data-linea-factura class="{% if not item.producto_id %}table-warning{% elif item.producto_coincidencia %}table-success{% endif %}">
+                            <td>{% include "retroalimentacion/control.html" with campo=linea.producto only %}</td>
+                            <td>{% include "retroalimentacion/control.html" with campo=linea.nombre_producto only %}</td>
+                            <td>{% include "retroalimentacion/control.html" with campo=linea.cantidad only %}</td>
+                            <td>{% include "retroalimentacion/control.html" with campo=linea.precio_unitario only %}</td>
                             <td><strong>${{ item.subtotal|floatformat:0 }}</strong></td>
                             <td>
                                 {% if item.producto_coincidencia %}
@@ -165,23 +142,24 @@
         </div>
     </div>
 
+</form>
+
+<form method="post" data-procesando="Agregando línea a la factura…">
+    {% csrf_token %}
     <!-- Agregar nuevo item -->
     <div class="card mb-4">
         <div class="card-header">
             <h5 class="mb-0"><i class="bi bi-plus-circle"></i> Agregar Item Manualmente</h5>
         </div>
         <div class="card-body">
-            <div class="row g-3">
+            <div class="row g-3 align-items-end" data-linea-factura>
                 <div class="col-md-4">
-                    <input type="text" name="nombre_nuevo" class="form-control" placeholder="Nombre del producto" id="nombre_nuevo">
+                    <label class="form-label" for="{{ nueva.nombre_producto.id_for_label }}">Nombre del producto</label>
+                    {% include "retroalimentacion/control.html" with campo=nueva.nombre_producto only %}
                 </div>
-                <div class="col-md-2">
-                    <select name="producto_nuevo" class="form-select" id="producto_nuevo">
-                        <option value="">-- Producto --</option>
-                        {% for producto in productos %}
-                        <option value="{{ producto.id }}">{{ producto.nombre }}</option>
-                        {% endfor %}
-                    </select>
+                <div class="col-md-3">
+                    <label class="form-label" for="{{ nueva.producto.id_for_label }}">Vincular al catálogo</label>
+                    {% include "retroalimentacion/control.html" with campo=nueva.producto only %}
                 </div>
                 <div class="col-md-1">
                     <button type="button" class="btn btn-primary w-100" data-bs-toggle="modal" data-bs-target="#scannerModal" title="Escanear código de barras">
@@ -189,19 +167,23 @@
                     </button>
                 </div>
                 <div class="col-md-2">
-                    <input type="number" name="cantidad_nuevo" class="form-control" placeholder="Cantidad" min="1" value="1">
+                    <label class="form-label" for="{{ nueva.cantidad.id_for_label }}">Cantidad</label>
+                    {% include "retroalimentacion/control.html" with campo=nueva.cantidad only %}
                 </div>
                 <div class="col-md-2">
-                    <input type="number" name="precio_nuevo" class="form-control" placeholder="Precio" min="0">
+                    <label class="form-label" for="{{ nueva.precio_unitario.id_for_label }}">Precio (CLP)</label>
+                    {% include "retroalimentacion/control.html" with campo=nueva.precio_unitario only %}
                 </div>
-                <div class="col-md-2">
-                    <button type="submit" name="agregar_item" class="btn btn-primary w-100">
-                        <i class="bi bi-plus"></i> Agregar
+                <div class="col-12">
+                    <button type="submit" name="agregar_item" class="btn btn-primary">
+                        <i class="bi bi-plus"></i> Agregar línea
                     </button>
                 </div>
             </div>
         </div>
     </div>
+
+</form>
 
     <!-- Botones de acción -->
     {% if factura.estado == 'pendiente' %}
@@ -223,17 +205,15 @@
         </a>
     </div>
     {% endif %}
-</form>
-
 <!-- Modal Escáner de Código de Barras -->
 <div class="modal fade" id="scannerModal" tabindex="-1" aria-labelledby="scannerModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
         <div class="modal-content">
             <div class="modal-header bg-primary text-white">
                 <h5 class="modal-title" id="scannerModalLabel">
                     <i class="bi bi-upc-scan"></i> Escanear Código de Barras
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
                 <div class="alert alert-info">
@@ -268,8 +248,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const statusDiv = document.getElementById('scanner-status');
     const resultDiv = document.getElementById('scanner-result');
     const iniciarBtn = document.getElementById('iniciar-scanner');
-    const nombreInput = document.getElementById('nombre_nuevo');
-    const productoSelect = document.getElementById('producto_nuevo');
+    const nombreInput = document.getElementById('{{ nueva.nombre_producto.id_for_label }}');
+    const productoSelect = document.getElementById('{{ nueva.producto.id_for_label }}');
     
     let codeReader = null;
     let scanning = false;

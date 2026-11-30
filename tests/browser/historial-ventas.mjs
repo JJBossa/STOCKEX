@@ -168,9 +168,13 @@ try {
     await admin.getByLabel("Hasta").fill(ayer.slice(0, 10));
     await parcial(admin, () => admin.getByRole("button", {name: "Filtrar"}).click());
     assert.equal(await total(admin), "$725");
-    await admin.getByLabel("Hasta").fill("2000-01-01");
-    await parcial(admin, () => admin.getByRole("button", {name: "Filtrar"}).click());
-    assert.match(await admin.getByRole("alert").textContent(), /igual o posterior/);
+    const urlValida = admin.url();
+    const hasta = admin.getByLabel("Hasta");
+    await hasta.fill("2000-01-01");
+    await admin.getByRole("button", {name: "Filtrar"}).click();
+    assert.equal(admin.url(), urlValida);
+    assert.match(await admin.locator("#id_fecha_hasta-error-campo").textContent(), /igual o posterior/);
+    assert.equal(await hasta.inputValue(), "2000-01-01");
     console.log("OK rangos, actualización parcial, atrás del navegador y validación");
 
     await parcial(admin, () => admin.getByRole("link", {name: "Limpiar"}).click());

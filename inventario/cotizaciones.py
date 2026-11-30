@@ -6,6 +6,7 @@ from django import forms
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from .historial_ventas import SANTIAGO
 from .models import Cliente, Cotizacion, ItemCotizacion, Producto
 from .utils import es_administrador
 
@@ -124,7 +125,7 @@ def registrar(usuario, clave, datos, cantidades):
 
 
 def guardar(usuario, clave, huella, datos, cantidades):
-    if datos["fecha_vencimiento"] < timezone.localdate():
+    if datos["fecha_vencimiento"] < timezone.localdate(timezone=SANTIAGO):
         raise ErrorCotizacion("La vigencia debe terminar hoy o en una fecha futura.")
     descuento = datos["descuento"]
     if descuento and not usuario.has_perm(PERMISO_DESCUENTO):

@@ -37,10 +37,12 @@
                 <button type="submit" class="btn btn-primary">Revisar abono</button>
             </fieldset>
         </form>
-        <dialog class="stockex-confirmacion card shadow-sm p-3" id="abono-confirmacion" aria-labelledby="abono-titulo">
-            <h2 class="h5" id="abono-titulo">Confirmar abono</h2>
-            <p id="abono-revision"></p>
-            <div class="d-flex justify-content-end flex-wrap gap-2">
+        <dialog class="stockex-confirmacion" id="abono-confirmacion" aria-labelledby="abono-titulo" aria-describedby="abono-revision">
+            <h2 class="h5 stockex-dialogo-titulo" id="abono-titulo">Confirmar abono</h2>
+            <div class="stockex-dialogo-cuerpo">
+                <p id="abono-revision"></p>
+            </div>
+            <div class="stockex-dialogo-acciones">
                 <button class="btn btn-outline-secondary" type="button" id="abono-volver" autofocus>Volver</button>
                 <button class="btn btn-primary" type="button" id="abono-confirmar">Confirmar abono</button>
             </div>

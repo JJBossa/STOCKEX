@@ -1,5 +1,6 @@
 import {montarBuscador, PRECIO} from "./buscador-productos.js";
 import {uuidV4} from "./solicitud-financiera.js";
+import {mostrarErrorCampo, validarNumero, validarVencimiento} from "./validacion-formularios.js";
 
 const formulario = document.getElementById("cotizacion-formulario");
 const campos = document.getElementById("cotizacion-campos");
@@ -9,6 +10,8 @@ const recuperacion = document.getElementById("cotizacion-recuperacion");
 const recuperar = document.getElementById("cotizacion-recuperar");
 const lista = document.getElementById("cotizacion-items");
 const cliente = document.getElementById("cotizacion-cliente");
+const vencimiento = document.getElementById("cotizacion-vencimiento");
+const botonGuardar = formulario.querySelector('button[type="submit"]');
 const estadoCliente = document.getElementById("cotizacion-estado-cliente");
 const resultadosCliente = document.getElementById("cotizacion-resultados-cliente");
 const buscarCliente = document.getElementById("cotizacion-buscar-cliente");
@@ -16,6 +19,7 @@ const descuento = document.getElementById("cotizacion-descuento");
 const buscador = formulario.querySelector("[data-buscador-productos]");
 const maxCantidad = Number(formulario.dataset.maxCantidad);
 const maxLineas = Number(formulario.dataset.maxLineas);
+const maxSubtotalLinea = Number(formulario.dataset.maxSubtotalLinea);
 const cuenta = formulario.dataset.cuenta;
 const almacen = `stockex:cotizacion:${cuenta}`;
 const lineas = new Map();
@@ -35,27 +39,52 @@ function actualizarEstado() {
     campos.disabled = Boolean(pendiente) || enviando;
     recuperacion.hidden = !pendiente;
     recuperar.disabled = enviando;
+    botonGuardar.textContent = enviando ? "Guardando cotización…" : "Guardar cotización";
+    recuperar.textContent = enviando ? "Verificando cotización…" : "Recuperar cotización";
+    formulario.setAttribute("aria-busy", String(enviando));
 }
 
 function actualizarTotales() {
     let subtotal = 0;
+    let cantidadesValidas = true;
     for (const linea of lineas.values()) {
+        if (!linea.cantidad.validity.valid) {
+            linea.importe.textContent = "—";
+            cantidadesValidas = false;
+            continue;
+        }
         const importe = (Number(linea.cantidad.value) || 0) * linea.producto.precio;
         linea.importe.textContent = PRECIO.format(importe);
         subtotal += importe;
     }
-    if (descuento) descuento.max = String(subtotal);
-    document.getElementById("cotizacion-subtotal").textContent = PRECIO.format(subtotal);
-    document.getElementById("cotizacion-total").textContent = PRECIO.format(subtotal - (Number(descuento?.value) || 0));
+    if (descuento) {
+        if (cantidadesValidas) descuento.max = String(subtotal);
+        else descuento.removeAttribute("max");
+        validarNumero(descuento);
+    }
+    document.getElementById("cotizacion-subtotal").textContent = cantidadesValidas ? PRECIO.format(subtotal) : "—";
+    document.getElementById("cotizacion-total").textContent = cantidadesValidas && (!descuento || descuento.validity.valid)
+        ? PRECIO.format(subtotal - (Number(descuento?.value) || 0)) : "—";
     document.getElementById("cotizacion-sin-productos").hidden = lineas.size > 0;
 }
 
 montarBuscador(buscador, {enlaceDetalle: false, limpiarTrasElegir: true});
 buscador.addEventListener("producto-seleccionado", ({detail: producto}) => {
     informar();
+    if (!(producto.precio > 0 && producto.precio <= maxSubtotalLinea)) {
+        informar("Este producto requiere un precio válido en el catálogo. Elige otro producto o pide que corrijan el precio.");
+        return;
+    }
     if (lineas.has(producto.id)) {
         const {cantidad} = lineas.get(producto.id);
-        if (Number(cantidad.value) < maxCantidad) cantidad.value = Number(cantidad.value) + 1;
+        if (cantidad.validity.valid && Number(cantidad.value) < Number(cantidad.max)) cantidad.value = Number(cantidad.value) + 1;
+        else {
+            if (cantidad.validity.valid) mostrarErrorCampo(cantidad, `Puedes agregar hasta ${cantidad.max} unidades.`);
+            else validarNumero(cantidad, true);
+            cantidad.focus();
+            return;
+        }
+        validarNumero(cantidad);
         actualizarTotales();
         return;
     }
@@ -69,16 +98,19 @@ buscador.addEventListener("producto-seleccionado", ({detail: producto}) => {
     nombre.className = "flex-grow-1 text-break";
     nombre.textContent = `${producto.nombre} · ${PRECIO.format(producto.precio)} c/u`;
     const cantidad = document.createElement("input");
+    cantidad.id = `cotizacion-cantidad-${producto.id}`;
+    cantidad.dataset.validarNumero = "";
     cantidad.type = "number";
     cantidad.className = "form-control form-control-sm w-auto";
     cantidad.style.maxWidth = "6em";
     cantidad.min = "1";
-    cantidad.max = String(maxCantidad);
+    cantidad.max = String(Math.min(maxCantidad, Math.floor(maxSubtotalLinea / producto.precio)));
     cantidad.step = "1";
     cantidad.required = true;
     cantidad.value = "1";
     cantidad.setAttribute("aria-label", `Cantidad de ${producto.nombre}`);
     const importe = document.createElement("span");
+    const controles = document.createElement("div");
     const quitar = document.createElement("button");
     quitar.type = "button";
     quitar.className = "btn btn-outline-secondary btn-sm";
@@ -91,7 +123,8 @@ buscador.addEventListener("producto-seleccionado", ({detail: producto}) => {
         buscador.querySelector("[data-consulta]").focus();
     });
     cantidad.addEventListener("input", actualizarTotales);
-    fila.append(nombre, cantidad, importe, quitar);
+    controles.append(cantidad);
+    fila.append(nombre, controles, importe, quitar);
     lista.append(fila);
     lineas.set(producto.id, {producto, cantidad, importe});
     actualizarTotales();
@@ -99,6 +132,7 @@ buscador.addEventListener("producto-seleccionado", ({detail: producto}) => {
 descuento?.addEventListener("input", actualizarTotales);
 
 cliente.addEventListener("input", () => {
+    mostrarErrorCampo(cliente, cliente.value && !cliente.value.trim() ? "Escribe el nombre del cliente." : "");
     clienteId = null;
     resultadosCliente.replaceChildren();
     resultadosCliente.hidden = true;
@@ -192,7 +226,7 @@ async function guardar() {
             retirarIntento();
             informar(lineas.size ? datos.error : `${datos.error} Vuelve a ingresar la cotización.`);
         } else {
-            informar(datos.error || "No se confirmó la cotización. Usa Recuperar cotización.");
+            informar("El resultado está por verificar. Usa Recuperar cotización para consultar el mismo envío.");
         }
     } catch {
         informar("No se recibió confirmación. Usa Recuperar cotización para continuar.");
@@ -206,6 +240,15 @@ recuperar.addEventListener("click", guardar);
 formulario.addEventListener("submit", event => {
     event.preventDefault();
     if (pendiente || enviando) return;
+    if (!validarVencimiento(vencimiento, true)) {
+        vencimiento.focus();
+        return;
+    }
+    if (!cliente.value.trim() || cliente.value.includes("\0")) {
+        mostrarErrorCampo(cliente, "Escribe el nombre del cliente.");
+        cliente.focus();
+        return;
+    }
     confirmacion.hidden = true;
     if (!lineas.size) {
         informar("Agrega al menos un producto.");
@@ -225,6 +268,7 @@ formulario.addEventListener("submit", event => {
     }
     guardar();
 });
+cliente.addEventListener("invalid", () => mostrarErrorCampo(cliente, "Escribe el nombre del cliente."));
 
 try {
     pendiente = JSON.parse(sessionStorage.getItem(almacen));

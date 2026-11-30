@@ -381,6 +381,11 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
     --bs-modal-bg: var(--stockex-superficie);
 }
 .dropdown-menu { box-shadow: var(--stockex-sombra-elevada); }
+.modal-dialog-scrollable .modal-content > form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
 .dropdown-item:focus-visible { outline-offset: -2px; }
 .dropdown-item .bi { margin-inline-end: var(--stockex-espacio-1); }
 .page-link { min-width: 1.75rem; text-align: center; }
@@ -396,7 +401,47 @@ dialog {
 }
 dialog::backdrop { background: var(--stockex-overlay); }
 .stockex-confirmacion:not([open]) { display: none; }
-.stockex-confirmacion { width: min(34rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); margin: auto; overflow: auto; }
+.stockex-confirmacion[open] {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    width: min(34rem, calc(100% - 2rem));
+    height: fit-content;
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: clamp(.75rem, 3vw, 1.5rem);
+    gap: var(--stockex-espacio-2);
+    overflow: auto;
+    box-shadow: var(--stockex-sombra-elevada);
+}
+.stockex-confirmacion > form.stockex-dialogo-formulario {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    gap: var(--stockex-espacio-2);
+}
+.stockex-dialogo-titulo { flex: none; margin: 0; overflow-wrap: anywhere; }
+.stockex-dialogo-cuerpo { min-height: 0; overflow: auto; overflow-wrap: anywhere; }
+.stockex-dialogo-cuerpo > :last-child { margin-bottom: 0; }
+.stockex-dialogo-acciones {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--stockex-espacio-2);
+}
+.stockex-dialogo-acciones .btn, .modal-footer .btn { min-height: 2.75rem; }
+.stockex-cierre-importes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+    gap: var(--stockex-espacio-2);
+}
+.stockex-cierre-importes dd { margin: 0; }
+.stockex-campo-error { margin-top: .25rem; font-size: var(--stockex-texto-sm); color: var(--stockex-error); }
+.stockex-campo-error .errorlist { margin: 0; padding: 0; list-style: none; }
+:is(.form-control, .form-select)[aria-invalid="true"] { border-color: var(--stockex-error); }
 
 .text-primary { color: var(--stockex-enlace) !important; }
 .text-secondary { color: var(--stockex-texto-secundario) !important; }

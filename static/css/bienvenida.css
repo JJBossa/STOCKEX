@@ -38,7 +38,6 @@
 }
 .stockex-bienvenida-mensaje { font-size: var(--stockex-titulo-seccion); font-weight: 650; }
 .stockex-bienvenida-estado { color: #b5c6cf; }
-.stockex-bienvenida-dialogo .stockex-bienvenida { min-height: min(18rem, 60dvh); }
 
 @keyframes bienvenida-giro { to { transform: rotate(1turn); } }
 

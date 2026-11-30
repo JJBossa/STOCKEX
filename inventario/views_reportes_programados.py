@@ -2,36 +2,43 @@
 Vistas para reportes programados por email
 """
 
+import logging
+
 from django.core.exceptions import PermissionDenied
+from django.db import DatabaseError
 from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Q
+from .forms_reportes import FormularioReporte
 from .models import ReporteProgramado
-from .utils import es_administrador, logger
+from .utils import es_administrador
+
+logger = logging.getLogger(__name__)
 
 
 @login_required
 def listar_reportes_programados(request):
     """Lista todos los reportes programados"""
     if not es_administrador(request.user):
-        messages.error(request, 'No tienes permisos para acceder a esta sección.')
+        messages.error(request, "No tienes permisos para acceder a esta sección.")
         return redirect("inicio")
     if not request.user.has_perm("inventario.view_reporteprogramado"):
         raise PermissionDenied
 
-    reportes = ReporteProgramado.objects.all().select_related('creado_por').order_by('nombre')
+    reportes = (
+        ReporteProgramado.objects.all().select_related("creado_por").order_by("nombre")
+    )
 
     # Filtros
-    activo = request.GET.get('activo', '')
-    tipo = request.GET.get('tipo', '')
+    activo = request.GET.get("activo", "")
+    tipo = request.GET.get("tipo", "")
 
-    if activo == 'si':
+    if activo == "si":
         reportes = reportes.filter(activo=True)
-    elif activo == 'no':
+    elif activo == "no":
         reportes = reportes.filter(activo=False)
 
     if tipo:
@@ -39,148 +46,127 @@ def listar_reportes_programados(request):
 
     # Paginación
     paginator = Paginator(reportes, 20)
-    page_number = request.GET.get('page')
+    page_number = request.GET.get("page")
     page_obj = paginator.get_page(page_number)
 
     context = {
-        'page_obj': page_obj,
-        'activo': activo,
-        'tipo': tipo,
-        'es_admin': True,
+        "page_obj": page_obj,
+        "activo": activo,
+        "tipo": tipo,
+        "es_admin": True,
     }
-    return render(request, 'inventario/listar_reportes_programados.html', context)
+    return render(request, "inventario/listar_reportes_programados.html", context)
 
 
 @login_required
 def crear_reporte_programado(request):
     """Crear un nuevo reporte programado"""
     if not es_administrador(request.user):
-        messages.error(request, 'No tienes permisos para realizar esta acción.')
+        messages.error(request, "No tienes permisos para realizar esta acción.")
         return redirect("inicio")
     if not request.user.has_perm("inventario.add_reporteprogramado"):
         raise PermissionDenied
 
-    if request.method == 'POST':
-        nombre = request.POST.get('nombre', '').strip()
-        tipo_reporte = request.POST.get('tipo_reporte')
-        formato = request.POST.get('formato', 'pdf')
-        frecuencia = request.POST.get('frecuencia')
-        hora_envio = request.POST.get('hora_envio', '09:00')
-        destinatarios = request.POST.get('destinatarios', '').strip()
-
-        dia_semana = request.POST.get('dia_semana')
-        dia_mes = request.POST.get('dia_mes')
-
-        try:
-            reporte = ReporteProgramado.objects.create(
-                nombre=nombre,
-                tipo_reporte=tipo_reporte,
-                formato=formato,
-                frecuencia=frecuencia,
-                hora_envio=hora_envio,
-                destinatarios=destinatarios,
-                dia_semana=int(dia_semana) if dia_semana else None,
-                dia_mes=int(dia_mes) if dia_mes else None,
-                creado_por=request.user,
-                activo=True
-            )
-
-            messages.success(request, f'Reporte programado "{reporte.nombre}" creado exitosamente.')
-            return redirect('detalle_reporte_programado', reporte_id=reporte.id)
-
-        except Exception as e:
-            logger.error(f'Error al crear reporte programado: {str(e)}')
-            messages.error(request, f'Error al crear reporte programado: {str(e)}')
-
-    context = {
-        'es_admin': True,
-    }
-    return render(request, 'inventario/crear_reporte_programado.html', context)
+    return guardar_definicion(request)
 
 
 @login_required
 def detalle_reporte_programado(request, reporte_id):
     """Detalle de un reporte programado"""
     if not es_administrador(request.user):
-        messages.error(request, 'No tienes permisos para acceder a esta sección.')
+        messages.error(request, "No tienes permisos para acceder a esta sección.")
         return redirect("inicio")
     if not request.user.has_perm("inventario.view_reporteprogramado"):
         raise PermissionDenied
 
-    reporte = get_object_or_404(ReporteProgramado.objects.select_related('creado_por'), id=reporte_id)
+    reporte = get_object_or_404(
+        ReporteProgramado.objects.select_related("creado_por"), id=reporte_id
+    )
 
     context = {
-        'reporte': reporte,
-        'es_admin': True,
+        "reporte": reporte,
+        "es_admin": True,
     }
-    return render(request, 'inventario/detalle_reporte_programado.html', context)
+    return render(request, "inventario/detalle_reporte_programado.html", context)
 
 
 @login_required
 def editar_reporte_programado(request, reporte_id):
     """Editar un reporte programado"""
     if not es_administrador(request.user):
-        messages.error(request, 'No tienes permisos para realizar esta acción.')
+        messages.error(request, "No tienes permisos para realizar esta acción.")
         return redirect("inicio")
     if not request.user.has_perm("inventario.change_reporteprogramado"):
         raise PermissionDenied
 
     reporte = get_object_or_404(ReporteProgramado, id=reporte_id)
 
-    if request.method == 'POST':
-        reporte.nombre = request.POST.get('nombre', '').strip()
-        reporte.tipo_reporte = request.POST.get('tipo_reporte')
-        reporte.formato = request.POST.get('formato', 'pdf')
-        reporte.frecuencia = request.POST.get('frecuencia')
-        reporte.hora_envio = request.POST.get('hora_envio', '09:00')
-        reporte.destinatarios = request.POST.get('destinatarios', '').strip()
-        reporte.activo = request.POST.get('activo') == 'on'
+    return guardar_definicion(request, reporte)
 
-        dia_semana = request.POST.get('dia_semana')
-        dia_mes = request.POST.get('dia_mes')
-        reporte.dia_semana = int(dia_semana) if dia_semana else None
-        reporte.dia_mes = int(dia_mes) if dia_mes else None
 
-        # Recalcular próximo envío
-        reporte.proximo_envio = reporte.calcular_proximo_envio()
-
+def guardar_definicion(request, reporte=None):
+    editando = reporte is not None
+    formulario = FormularioReporte(
+        request.POST if request.method == "POST" else None, instance=reporte
+    )
+    if formulario.is_valid():
+        reporte = formulario.save(commit=False)
+        if not editando:
+            reporte.creado_por = request.user
         try:
-            reporte.save()
-            messages.success(request, f'Reporte programado "{reporte.nombre}" actualizado exitosamente.')
-            return redirect('detalle_reporte_programado', reporte_id=reporte.id)
-        except Exception as e:
-            logger.error(f'Error al actualizar reporte programado: {str(e)}')
-            messages.error(request, f'Error al actualizar reporte programado: {str(e)}')
+            reporte.proximo_envio = reporte.calcular_proximo_envio()
+        except ValueError:
+            formulario.add_error(
+                "dia_mes",
+                "La próxima fecha estimada no existe. Elige otro día del mes.",
+            )
+        else:
+            try:
+                reporte.save()
+            except DatabaseError:
+                logger.exception(
+                    "No se confirmó la escritura de la definición del reporte."
+                )
+                formulario.add_error(
+                    None,
+                    "No pudimos confirmar el guardado. Consulta el listado de reportes antes de reenviar.",
+                )
+            else:
+                messages.success(request, "Definición del reporte guardada.")
+                return redirect("detalle_reporte_programado", reporte_id=reporte.pk)
 
-    context = {
-        'reporte': reporte,
-        'es_admin': True,
-    }
-    return render(request, 'inventario/editar_reporte_programado.html', context)
+    plantilla = "editar_reporte_programado" if editando else "crear_reporte_programado"
+    return render(
+        request,
+        f"inventario/{plantilla}.html",
+        {"reporte": reporte, "formulario": formulario, "es_admin": True},
+    )
 
 
 @login_required
 def eliminar_reporte_programado(request, reporte_id):
     """Eliminar un reporte programado"""
     if not es_administrador(request.user):
-        messages.error(request, 'No tienes permisos para realizar esta acción.')
+        messages.error(request, "No tienes permisos para realizar esta acción.")
         return redirect("inicio")
     if not request.user.has_perm("inventario.delete_reporteprogramado"):
         raise PermissionDenied
 
     reporte = get_object_or_404(ReporteProgramado, id=reporte_id)
 
-    if request.method == 'POST':
+    if request.method == "POST":
         nombre = reporte.nombre
         reporte.delete()
-        messages.success(request, f'Reporte programado "{nombre}" eliminado exitosamente.')
-        return redirect('listar_reportes_programados')
+        messages.success(
+            request, f'Reporte programado "{nombre}" eliminado exitosamente.'
+        )
+        return redirect("listar_reportes_programados")
 
     context = {
-        'reporte': reporte,
-        'es_admin': True,
+        "reporte": reporte,
+        "es_admin": True,
     }
-    return render(request, 'inventario/eliminar_reporte_programado.html', context)
+    return render(request, "inventario/eliminar_reporte_programado.html", context)
 
 
 @login_required
@@ -188,7 +174,7 @@ def eliminar_reporte_programado(request, reporte_id):
 def ejecutar_reporte_ahora(request, reporte_id):
     """Ejecutar un reporte programado inmediatamente"""
     if not es_administrador(request.user):
-        messages.error(request, 'No tienes permisos para realizar esta acción.')
+        messages.error(request, "No tienes permisos para realizar esta acción.")
         return redirect("inicio")
     if not request.user.has_perm("inventario.view_reporteprogramado"):
         raise PermissionDenied

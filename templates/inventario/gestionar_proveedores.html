@@ -89,7 +89,7 @@
                                             {% csrf_token %}
                                             <input type="hidden" name="eliminar" value="1">
                                             <input type="hidden" name="proveedor_id" value="{{ proveedor.id }}">
-                                            <button type="submit" class="btn btn-danger" onclick="return confirm('¿Eliminar este proveedor?');">
+                                            <button type="submit" class="btn btn-danger" data-confirmar="Eliminar proveedor" data-consecuencia="Se eliminará la ficha de este proveedor." data-procesando="Eliminando proveedor…">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>
@@ -112,14 +112,14 @@
 
 <!-- Modales para editar -->
 {% for proveedor in proveedores %}
-<div class="modal fade" id="editarModal{{ proveedor.id }}" tabindex="-1">
-    <div class="modal-dialog">
+<div class="modal fade" id="editarModal{{ proveedor.id }}" tabindex="-1" aria-labelledby="tituloProveedor{{ proveedor.id }}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">Editar Proveedor</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="tituloProveedor{{ proveedor.id }}">Editar proveedor</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
-            <form method="post">
+            <form method="post" data-procesando="Guardando proveedor…">
                 {% csrf_token %}
                 <input type="hidden" name="editar" value="1">
                 <input type="hidden" name="proveedor_id" value="{{ proveedor.id }}">

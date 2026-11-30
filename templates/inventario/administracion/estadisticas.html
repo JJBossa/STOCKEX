@@ -15,7 +15,9 @@
     {% if error_consulta %}
     <p role="alert" class="alert alert-danger">No se pudieron consultar las estadísticas. Vuelve a cargar la página.</p>
     {% else %}
-    <form method="get" action="{% url 'estadisticas' %}" class="admin-tarjeta" aria-label="Filtros de estadísticas">
+    <form method="get" action="{% url 'estadisticas' %}" class="admin-tarjeta" aria-label="Filtros de estadísticas"
+          data-rango-fechas data-rango-control="periodo" data-rango-valor="personalizado" data-rango-completo
+          data-rango-dias="{{ max_dias|unlocalize }}" data-rango-fecha-maxima="{{ fecha_final_maxima|date:'Y-m-d' }}">
         <div class="admin-filtros">
             {% for campo in filtros %}
             <div>

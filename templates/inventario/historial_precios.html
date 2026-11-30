@@ -60,14 +60,12 @@
 <!-- Filtros -->
 <div class="card mb-4">
     <div class="card-body">
-        <form method="get" class="row g-3">
+        <form method="get" class="row g-3" data-rango-fechas>
             <div class="col-md-5">
-                <label class="form-label">Desde:</label>
-                <input type="date" name="fecha_desde" class="form-control" value="{{ fecha_desde }}">
+                {% include "retroalimentacion/campo_fecha.html" with campo=fechas.fecha_desde only %}
             </div>
             <div class="col-md-5">
-                <label class="form-label">Hasta:</label>
-                <input type="date" name="fecha_hasta" class="form-control" value="{{ fecha_hasta }}">
+                {% include "retroalimentacion/campo_fecha.html" with campo=fechas.fecha_hasta only %}
             </div>
             <div class="col-md-2 d-flex align-items-end">
                 <button type="submit" class="btn btn-primary w-100">
@@ -128,7 +126,7 @@
             <ul class="pagination justify-content-center">
                 {% if page_obj.has_previous %}
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if fecha_desde %}&fecha_desde={{ fecha_desde }}{% endif %}{% if fecha_hasta %}&fecha_hasta={{ fecha_hasta }}{% endif %}">Anterior</a>
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if fechas.fecha_desde.value %}&fecha_desde={{ fechas.fecha_desde.value|urlencode }}{% endif %}{% if fechas.fecha_hasta.value %}&fecha_hasta={{ fechas.fecha_hasta.value|urlencode }}{% endif %}">Anterior</a>
                 </li>
                 {% endif %}
                 <li class="page-item active">
@@ -136,7 +134,7 @@
                 </li>
                 {% if page_obj.has_next %}
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if fecha_desde %}&fecha_desde={{ fecha_desde }}{% endif %}{% if fecha_hasta %}&fecha_hasta={{ fecha_hasta }}{% endif %}">Siguiente</a>
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if fechas.fecha_desde.value %}&fecha_desde={{ fechas.fecha_desde.value|urlencode }}{% endif %}{% if fechas.fecha_hasta.value %}&fecha_hasta={{ fechas.fecha_hasta.value|urlencode }}{% endif %}">Siguiente</a>
                 </li>
                 {% endif %}
             </ul>

@@ -16,6 +16,8 @@ from . import cotizaciones
 from .access import operaciones_financieras_suspendidas, permiso_requerido
 from .busqueda_clientes import clientes_pos
 from .cotizaciones_pdf import generar_pdf
+from .filtros_fechas import RangoFechas
+from .historial_ventas import SANTIAGO
 from .models import Cotizacion
 from .peticion_financiera import ErrorJSON, comprobar_cuenta, leer_json, uuid_v4
 from .utils import es_administrador
@@ -30,7 +32,7 @@ def crear_cotizacion(request):
     if not request.user.has_perms(cotizaciones.PERMISOS_CREAR):
         raise PermissionDenied
     if request.method != "POST":
-        hoy = timezone.localdate()
+        hoy = timezone.localdate(timezone=SANTIAGO)
         return render(
             request,
             "inventario/crear_cotizacion.html",
@@ -39,6 +41,7 @@ def crear_cotizacion(request):
                 "fecha_vencimiento_default": hoy + timedelta(days=7),
                 "max_lineas": cotizaciones.MAX_LINEAS,
                 "max_cantidad": cotizaciones.MAX_CANTIDAD,
+                "max_subtotal_linea": cotizaciones.MAX_SUBTOTAL_LINEA,
             },
         )
 
@@ -95,21 +98,10 @@ def buscar_clientes_cotizacion(request):
     return JsonResponse({"clientes": clientes})
 
 
-class FiltrosCotizacion(forms.Form):
+class FiltrosCotizacion(RangoFechas):
     estado = forms.ChoiceField(required=False, choices=Cotizacion.ESTADO_CHOICES)
-    fecha_desde = forms.DateField(required=False, input_formats=["%Y-%m-%d"])
-    fecha_hasta = forms.DateField(required=False, input_formats=["%Y-%m-%d"])
     numero_cotizacion = forms.CharField(required=False, max_length=50)
     cliente = forms.CharField(required=False, max_length=200)
-
-    def clean(self):
-        datos = super().clean()
-        desde, hasta = datos.get("fecha_desde"), datos.get("fecha_hasta")
-        if desde and hasta and desde > hasta:
-            raise forms.ValidationError(
-                "La fecha final debe ser igual o posterior a la inicial."
-            )
-        return datos
 
 
 @permiso_requerido(PERMISO_VER)
@@ -127,16 +119,13 @@ def listar_cotizaciones(request):
         estado = datos["estado"]
         expirada = Q(
             estado__in=("pendiente", "aprobada"),
-            fecha_vencimiento__lt=timezone.localdate(),
+            fecha_vencimiento__lt=timezone.localdate(timezone=SANTIAGO),
         )
         if estado == "vencida":
             filas = filas.filter(Q(estado="vencida") | expirada)
         elif estado:
             filas = filas.filter(estado=estado).exclude(expirada)
-        if datos["fecha_desde"]:
-            filas = filas.filter(fecha_creacion__date__gte=datos["fecha_desde"])
-        if datos["fecha_hasta"]:
-            filas = filas.filter(fecha_creacion__date__lte=datos["fecha_hasta"])
+        filas = filtro.filtrar(filas, "fecha_creacion")
         if datos["numero_cotizacion"]:
             filas = filas.filter(
                 numero_cotizacion__icontains=datos["numero_cotizacion"]

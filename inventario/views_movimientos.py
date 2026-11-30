@@ -7,6 +7,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.db import transaction
 from datetime import timedelta
+from .filtros_fechas import RangoFechas
 from .models import Producto, MovimientoStock
 from .utils import es_administrador, registrar_cambio
 from .access import permiso_requerido
@@ -81,42 +82,47 @@ def registrar_movimiento_stock(request, producto_id):
 @permiso_requerido('inventario.view_movimientostock')
 def listar_movimientos(request):
     """Lista todos los movimientos de stock"""
-    movimientos = MovimientoStock.objects.select_related('producto', 'usuario').all()
-    
+    movimientos = MovimientoStock.objects.select_related("producto", "usuario").all()
+
     # Filtros
-    producto_id = request.GET.get('producto', '')
-    tipo = request.GET.get('tipo', '')
-    fecha_desde = request.GET.get('fecha_desde', '')
-    fecha_hasta = request.GET.get('fecha_hasta', '')
-    
+    producto_id = request.GET.get("producto", "")
+    tipo = request.GET.get("tipo", "")
+    fechas = RangoFechas(request.GET)
+
     if producto_id:
         movimientos = movimientos.filter(producto_id=producto_id)
     if tipo:
         movimientos = movimientos.filter(tipo=tipo)
-    if fecha_desde:
-        movimientos = movimientos.filter(fecha__gte=fecha_desde)
-    if fecha_hasta:
-        movimientos = movimientos.filter(fecha__lte=fecha_hasta)
-    
+    movimientos = fechas.filtrar(movimientos, "fecha")
+
     # Paginación
     paginator = Paginator(movimientos, 50)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
-    
+
     # Estadísticas
-    total_entradas = movimientos.filter(tipo='entrada').aggregate(Sum('cantidad'))['cantidad__sum'] or 0
-    total_salidas = movimientos.filter(tipo='salida').aggregate(Sum('cantidad'))['cantidad__sum'] or 0
-    
+    total_entradas = (
+        movimientos.filter(tipo="entrada").aggregate(Sum("cantidad"))["cantidad__sum"]
+        or 0
+    )
+    total_salidas = (
+        movimientos.filter(tipo="salida").aggregate(Sum("cantidad"))["cantidad__sum"]
+        or 0
+    )
+
     context = {
-        'movimientos': page_obj,
-        'productos': Producto.objects.filter(activo=True).order_by('nombre'),
-        'producto_id': producto_id,
-        'tipo': tipo,
-        'fecha_desde': fecha_desde,
-        'fecha_hasta': fecha_hasta,
-        'total_entradas': total_entradas,
-        'total_salidas': total_salidas,
-        'es_admin': True,
+        "movimientos": page_obj,
+        "productos": Producto.objects.filter(activo=True).order_by("nombre"),
+        "producto_id": producto_id,
+        "tipo": tipo,
+        "total_entradas": total_entradas,
+        "total_salidas": total_salidas,
+        "es_admin": True,
     }
-    
-    return render(request, 'inventario/movimientos_stock.html', context)
+
+    return render(
+        request,
+        "inventario/movimientos_stock.html",
+        {**context, "fechas": fechas},
+        status=200 if fechas.is_valid() else 400,
+    )

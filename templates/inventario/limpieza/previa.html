@@ -82,14 +82,16 @@
             <input type="hidden" name="sello" value="{{ sello }}">
             <div class="mb-3">
                 <label for="motivo-limpieza" class="form-label">Motivo de la eliminación</label>
-                <textarea name="motivo" id="motivo-limpieza" rows="2" maxlength="{{ max_motivo }}" class="form-control" required></textarea>
+                <textarea name="motivo" id="motivo-limpieza" rows="2" maxlength="{{ max_motivo }}" class="form-control" required
+                          data-validar-texto="Indica el motivo de la eliminación."></textarea>
             </div>
             <div class="form-check mb-3">
                 <input type="checkbox" id="datos-prueba" name="datos_prueba" value="1" required class="form-check-input">
                 <label for="datos-prueba" class="form-check-label">Confirmo que todos los registros seleccionados son datos de prueba.</label>
             </div>
             <label for="palabra-limpieza" class="form-label">Escribe ELIMINAR</label>
-            <input id="palabra-limpieza" name="confirmacion" class="form-control mb-3" pattern="ELIMINAR" maxlength="8" autocomplete="off" required>
+            <input id="palabra-limpieza" name="confirmacion" class="form-control mb-3" pattern="ELIMINAR" maxlength="8" autocomplete="off" required
+                   data-validar-texto="Escribe ELIMINAR para confirmar." data-error-patron="Escribe ELIMINAR en mayúsculas.">
             <button type="submit" class="btn btn-danger">Eliminar definitivamente</button>
         </form>
     </section>
