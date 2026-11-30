@@ -1,12 +1,13 @@
 from django.shortcuts import get_object_or_404, redirect, render
-from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
+from .access import permiso_requerido
 from .models import Producto, ProductoFavorito
 from .utils import es_administrador
 
-@login_required
+
+@permiso_requerido("inventario.view_producto")
 @require_POST
 def toggle_favorito(request, producto_id):
     """Agregar o quitar producto de favoritos"""
@@ -36,9 +37,10 @@ def toggle_favorito(request, producto_id):
             messages.success(request, f'"{producto.nombre}" agregado a favoritos')
         
         # Redirigir de donde vino
-        return redirect(request.META.get('HTTP_REFERER', 'inicio'))
+        return redirect(request.META.get("HTTP_REFERER", "inicio"))
 
-@login_required
+
+@permiso_requerido("inventario.view_producto")
 def mis_favoritos(request):
     """Lista los productos favoritos del usuario"""
     favoritos = ProductoFavorito.objects.filter(usuario=request.user).select_related('producto')

@@ -54,7 +54,7 @@ El backend común reserva en base de datos un cupo para el par de dirección obs
 
 - El límite por par atenúa intentos repetidos desde una fuente. Las fuentes distribuidas y las direcciones compartidas requieren controles complementarios en el borde. STK-11B debe verificar qué origen recibe la aplicación y cómo el proxy establece HTTPS.
 - Una página abierta que ya recibió información puede conservarla hasta que el navegador entregue un evento de reactivación o se haga otra solicitud. La verificación de pestañas complementa CSRF y permisos. Las operaciones pendientes conservan sus claves originales.
-- La matriz se verificó en las rutas sensibles y una muestra representativa de los módulos secundarios. Queda pendiente ampliar las pruebas navegador por navegador y por ruta secundaria, incluida la revocación de permisos durante cada flujo abierto.
+- La primera pasada cubrió las rutas sensibles y una muestra de las secundarias. La ampliación posterior se detalla en el cierre de cobertura.
 - Para STK-10D quedan la aceptación con vendedores, el lector físico y pruebas de jornada. Para STK-11B quedan TLS, orígenes CSRF, hosts permitidos, HSTS, rotación de claves, cadena de confianza del proxy, cifrado de PostgreSQL, copias, restauración y registros de producción. La revisión de despliegue utilizó configuración local sintética.
 
 ## Validación y rendimiento
@@ -73,4 +73,31 @@ El banco de STK-09C usó 30 mediciones por recorrido en PostgreSQL local. Se man
 
 En Chromium, la apertura inicial del POS pasó de 15 a 16 solicitudes por el script de sesión. El buscador conservó 9.479 bytes y cero solicitudes HTTP durante la búsqueda instantánea y el cambio de cantidades. El HTML creció 234 bytes. Las medianas observadas fueron 162,1 y 190,6 ms en carga y 16,7 y 16,8 ms en refresco visual. Se midieron en procesos locales con distinta carga. Son observaciones del entorno de prueba y no estimaciones del despliegue.
 
-Pasaron nueve guiones de Chromium 156 con Django real. Cubrieron login, POS, caja y fiados, anulación, historial, importación y avisos, mantenimiento, experiencia del vendedor y estadísticas. El cambio real de cuenta entre dos pestañas se ensayó en POS. Los demás módulos tienen sus propios recorridos y pruebas de servidor. Queda pendiente repetir el cambio de cuenta en Chromium de forma individual en todos los flujos sensibles. Los dos hallazgos P1 identificados quedaron corregidos en el alcance revisado.
+Pasaron nueve guiones de Chromium 156 con Django real. Cubrieron login, POS, caja y fiados, anulación, historial, importación y avisos, mantenimiento, experiencia del vendedor y estadísticas. En la primera pasada, el cambio real de cuenta entre dos pestañas se ensayó en POS. La ampliación posterior se registra en el cierre de cobertura. Los dos hallazgos P1 identificados quedaron corregidos en el alcance revisado.
+
+## Cierre de cobertura desde df34f29
+
+| Área | Escenario y evidencia | Resultado |
+| --- | --- | --- |
+| Sesión entre pestañas | Dos administradores con permisos equivalentes en dos pestañas del mismo contexto Chromium. Se capturaron cuerpos y referencias de la cuenta A desde las pantallas correspondientes. Se enviaron desde su pestaña anterior con la sesión de B, con la revalidación pendiente y tras HTTP 503. | Se denegaron los 14 envíos de apertura, ingreso, retiro, cierre, venta fiada, abono, alta rápida, anulación, alta y edición de cliente, consolidación, mantenimiento, alta de usuario y Excel. La instantánea de los modelos operativos y administrativos siguió idéntica. |
+| Identidad en servidor | Se enviaron operaciones JSON ligadas a A y formularios con referencias firmadas de A, esta vez con CSRF vigente de B. | El servidor denegó las operaciones JSON, el alta de cliente, la consolidación, el mantenimiento y la confirmación del Excel. La denegación no dependió de la pantalla. |
+| Expiración, revocación y recuperación | Se venció la sesión en la base, se retiró el permiso de editar clientes y se regresó a la cuenta original después del cambio A → B → A. | El servidor denegó los intentos sin sesión o permiso. A recuperó el mismo ingreso por su clave y pudo leer su comprobante de Excel. B recibió 404 al consultarlo. Se comprobó que no se duplicara la escritura. |
+| Revalidación visual | Desconexión inducida, fallo HTTP 503, restauración simulada con eventos de navegador, respuesta 204 retrasada y retorno de la conexión. | Antes del ajuste, el cuerpo podía quedar oculto sin orientación. Ahora hay estado visible y botón de reintento. El evento de reconexión permite retomar la comprobación. Al ocultar o suspender la pestaña se cancela la comprobación anterior y su respuesta tardía carece de efecto. |
+| Matriz secundaria | 29 lecturas prueban visitante, vendedor, administrador y sesión de una cuenta desactivada. 14 escrituras verifican CSRF. Los casos con objetos comprueban facturas, compras, cotizaciones HTML/REST, permisos revocados y escritura de favoritos. | Se corrigieron lecturas de facturas y compras con mero inicio de sesión. Proveedores exige rol administrativo y permisos por lectura y modificación. Escáner de facturas, impresión de precios, exportación de catálogo y favoritos exigen permiso de catálogo. Se conservaron los accesos compartidos de almacén y las escrituras financieras suspendidas. |
+| Cuota de autenticación | Se alternaron solicitudes reales de login web, Django Admin y obtención JWT hasta consumir una única cuota. Se probaron credenciales correctas durante el bloqueo y tras expirar. Se inyectó un error de base de datos en la reserva. | Los tres caminos respetaron el backend compartido y el backend legado no recibió los intentos denegados. Ante el fallo temporal no se obtuvo sesión ni credencial. Los accesos se recuperaron al restablecer la base. La prueba concurrente de PostgreSQL conserva su cobertura. |
+
+Los cambios de método y cuenta se comprobaron con solicitudes controladas de Chromium y con Django. Las pantallas de A se abrieron una por una y se reprodujeron sus envíos capturados desde la pestaña anterior. La prueba de restauración dispara eventos de forma determinista y no presupone que cada navegador use la misma caché. La muestra de revocación en una pestaña abierta cubre edición de cliente. Las restantes rutas secundarias mantienen sus reglas de rol o permiso ya documentadas. Esta matriz no equivale a probar cada combinación de acción y objeto.
+
+La cuota sigue dependiendo de la dirección observada y la identidad normalizada. Las redes compartidas pueden agotar temporalmente el cupo de un par. Las fuentes distribuidas y la configuración real del proxy y los límites en el borde quedan para STK-11B. La validación cruzada por dispositivos y la jornada de aceptación quedan para STK-10D. El cierre no requiere migraciones adicionales ni cambios en servicios financieros o entornos desplegados.
+
+### Validación del cierre
+
+| Suite del cierre | Aprobadas | Fallidas | Omitidas |
+| --- | ---: | ---: | ---: |
+| SQLite, memoria compartida, completa | 484 | 0 | 14 |
+| SQLite, archivo, completa | 484 | 0 | 14 |
+| PostgreSQL 15.20, completa | 497 | 0 | 1 |
+| SQLite, selección de seguridad, permisos, sesiones y concurrencia | 153 | 0 | 4 |
+| PostgreSQL 15.20, misma selección | 156 | 0 | 1 |
+
+Chromium con Django real aprobó los guiones de [sesiones entre pestañas](../../tests/browser/sesiones-stk10c.mjs), POS y Caja. Pasaron pip check, los controles de Django y de migraciones, check --deploy con ajustes sintéticos, collectstatic, lint, sintaxis JavaScript y git diff --check. Las omisiones corresponden a pruebas específicas del motor contrario. El guion de sesiones crea y elimina su propia base temporal y genera una clave Django sintética para la prueba.

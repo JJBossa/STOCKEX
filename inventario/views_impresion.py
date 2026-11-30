@@ -163,7 +163,8 @@ def generar_etiquetas_pdf(request):
     response['Content-Disposition'] = 'attachment; filename="etiquetas.pdf"'
     return response
 
-@login_required
+
+@permiso_requerido("inventario.view_producto")
 def imprimir_lista_precios(request):
     """Vista para generar lista de precios"""
     productos = Producto.objects.filter(activo=True).order_by('nombre')
@@ -188,10 +189,11 @@ def imprimir_lista_precios(request):
         'solo_con_stock': solo_con_stock,
         'es_admin': es_administrador(request.user),
     }
-    
-    return render(request, 'inventario/imprimir_lista_precios.html', context)
 
-@login_required
+    return render(request, "inventario/imprimir_lista_precios.html", context)
+
+
+@permiso_requerido("inventario.view_producto")
 def generar_lista_precios_pdf(request):
     """Genera PDF con lista de precios"""
     categoria_id = request.GET.get('categoria', '')
@@ -286,7 +288,8 @@ def imprimir_ticket_venta(request, venta_id):
     else:
         return imprimir_ticket_venta_termica(request, venta_id)
 
-@permiso_requerido('inventario.view_venta')
+
+@permiso_requerido("inventario.view_venta")
 def imprimir_ticket_venta_termica(request, venta_id):
     """Genera ticket de venta para impresión térmica 58mm"""
     venta = get_object_or_404(
@@ -433,7 +436,8 @@ def imprimir_ticket_venta_termica(request, venta_id):
     response['Content-Disposition'] = f'inline; filename="ticket_termico_{venta.numero_venta}.pdf"'
     return response
 
-@permiso_requerido('inventario.view_venta')
+
+@permiso_requerido("inventario.view_venta")
 def imprimir_ticket_venta_a4(request, venta_id):
     """Genera ticket de venta en formato A4 con formato similar a cotizaciones"""
     venta = get_object_or_404(

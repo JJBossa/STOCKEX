@@ -28,6 +28,17 @@ def permiso_requerido(permiso, *, administrativo=False):
     return decorator
 
 
+def administrador_requerido(vista):
+    @login_required
+    @wraps(vista)
+    def protegida(request, *args, **kwargs):
+        if not es_administrador(request.user):
+            raise PermissionDenied
+        return vista(request, *args, **kwargs)
+
+    return protegida
+
+
 def ventas_visibles(user):
     ventas = Venta.objects.all()
     if not user.has_perm("inventario.view_venta"):

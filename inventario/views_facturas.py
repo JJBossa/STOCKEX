@@ -4,13 +4,16 @@ from django.contrib import messages
 from django.db.models import Sum, Count, Q
 from django.core.paginator import Paginator
 from django.http import JsonResponse
+from .access import administrador_requerido, permiso_requerido
 from .models import Factura, ItemFactura, Proveedor, Producto, HistorialCambio, Categoria
 from .forms_facturas import FacturaForm, ItemFacturaForm, ProveedorForm
 from .utils_ocr import extraer_texto_ocr, extraer_items_factura
 from .utils import es_administrador, registrar_cambio
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 
-@login_required
+
+@administrador_requerido
 def listar_facturas(request):
     """Lista todas las facturas"""
     facturas = Factura.objects.all().order_by('-fecha_subida')
@@ -323,10 +326,11 @@ def editar_factura(request, factura_id):
         'productos': productos,
         'es_admin': True,
     }
-    
-    return render(request, 'inventario/editar_factura.html', context)
 
-@login_required
+    return render(request, "inventario/editar_factura.html", context)
+
+
+@administrador_requerido
 def detalle_factura(request, factura_id):
     """Vista de detalle de una factura"""
     factura = get_object_or_404(Factura, id=factura_id)
@@ -362,44 +366,51 @@ def eliminar_factura(request, factura_id):
                 pass
         
         factura.delete()
-        messages.success(request, 'Factura eliminada exitosamente.')
-        return redirect('listar_facturas')
-    
-    return render(request, 'inventario/eliminar_factura.html', {
-        'factura': factura,
-        'es_admin': True,
-    })
+        messages.success(request, "Factura eliminada exitosamente.")
+        return redirect("listar_facturas")
 
-@login_required
+    return render(
+        request,
+        "inventario/eliminar_factura.html",
+        {
+            "factura": factura,
+            "es_admin": True,
+        },
+    )
+
+
+@permiso_requerido("inventario.view_proveedor", administrativo=True)
 def gestionar_proveedores(request):
     """Gestionar proveedores"""
-    if not es_administrador(request.user):
-        messages.error(request, 'No tienes permisos para realizar esta acción.')
-        return redirect('inicio')
-    
-    proveedores = Proveedor.objects.all().order_by('nombre')
-    
-    if request.method == 'POST':
-        if 'agregar' in request.POST:
+    proveedores = Proveedor.objects.all().order_by("nombre")
+
+    if request.method == "POST":
+        if "agregar" in request.POST:
+            if not request.user.has_perm("inventario.add_proveedor"):
+                raise PermissionDenied
             form = ProveedorForm(request.POST)
             if form.is_valid():
                 form.save()
-                messages.success(request, 'Proveedor agregado exitosamente.')
-                return redirect('gestionar_proveedores')
-        elif 'editar' in request.POST:
-            proveedor_id = request.POST.get('proveedor_id')
+                messages.success(request, "Proveedor agregado exitosamente.")
+                return redirect("gestionar_proveedores")
+        elif "editar" in request.POST:
+            if not request.user.has_perm("inventario.change_proveedor"):
+                raise PermissionDenied
+            proveedor_id = request.POST.get("proveedor_id")
             proveedor = get_object_or_404(Proveedor, id=proveedor_id)
             form = ProveedorForm(request.POST, instance=proveedor)
             if form.is_valid():
                 form.save()
-                messages.success(request, 'Proveedor actualizado exitosamente.')
-                return redirect('gestionar_proveedores')
-        elif 'eliminar' in request.POST:
-            proveedor_id = request.POST.get('proveedor_id')
+                messages.success(request, "Proveedor actualizado exitosamente.")
+                return redirect("gestionar_proveedores")
+        elif "eliminar" in request.POST:
+            if not request.user.has_perm("inventario.delete_proveedor"):
+                raise PermissionDenied
+            proveedor_id = request.POST.get("proveedor_id")
             proveedor = get_object_or_404(Proveedor, id=proveedor_id)
             proveedor.delete()
-            messages.success(request, 'Proveedor eliminado exitosamente.')
-            return redirect('gestionar_proveedores')
+            messages.success(request, "Proveedor eliminado exitosamente.")
+            return redirect("gestionar_proveedores")
     else:
         form = ProveedorForm()
     
@@ -410,7 +421,7 @@ def gestionar_proveedores(request):
     })
 
 
-@login_required
+@permiso_requerido("inventario.view_producto")
 def buscar_producto_codigo_barras(request):
     """
     API endpoint para buscar producto por código de barras (SKU).
