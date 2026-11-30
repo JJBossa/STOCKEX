@@ -29,6 +29,8 @@ export function montarFiado(raiz, usuario, altaGuardada) {
     const etiquetaResultado = c => etiqueta(c)
         + (c.telefono_final ? ` · Tel. •••• ${c.telefono_final}` : "")
         + ({exacta: " · Exacta", parcial: " · Parcial", aproximada: " · Aproximada"}[c.coincidencia] ?? "");
+    const superaCredito = () => saldo?.limite_credito > 0
+        && BigInt(saldo.saldo) + BigInt(totalActual) > BigInt(saldo.limite_credito);
 
     function actualizar(total) {
         totalActual = total ?? 0;
@@ -38,10 +40,14 @@ export function montarFiado(raiz, usuario, altaGuardada) {
             texto = `Saldo anterior ${clp.format(saldo.saldo)} · Saldo proyectado ${clp.format(BigInt(saldo.saldo) + BigInt(totalActual))} · `
                 + (saldo.limite_credito === 0 ? "Sin tope de crédito."
                     : `Crédito disponible ${clp.format(Math.max(0, saldo.limite_credito - saldo.saldo))}.`);
+            if (superaCredito()) {
+                texto += " El total supera el límite de crédito. Ajusta la venta o actualiza el saldo.";
+            }
         }
         elemento("cliente-saldo").textContent = texto;
         elemento("fiado-revision-saldo").textContent = texto;
-        elemento("fiado-confirmar").disabled = Boolean(buscandoSaldo);
+        elemento("fiado-confirmar").disabled = Boolean(buscandoSaldo) || superaCredito();
+        elemento("fiado-actualizar-saldo").hidden = !superaCredito();
     }
 
     function cancelarBusqueda() {
@@ -179,6 +185,10 @@ export function montarFiado(raiz, usuario, altaGuardada) {
         altaGuardada.clienteElegido(null);
         campo.focus();
     });
+    elemento("fiado-actualizar-saldo")?.addEventListener("click", () => {
+        seleccionar(cliente);
+        elemento("quitar-cliente").focus();
+    });
     vencimiento.addEventListener("change", () => altaGuardada.guardarBorrador());
     notas.addEventListener("input", () => altaGuardada.guardarBorrador());
     elemento("fiado-volver").addEventListener("click", () => dialogo.close());
@@ -206,6 +216,9 @@ export function montarFiado(raiz, usuario, altaGuardada) {
         campos(invalidar) {
             if (!cliente) return invalidar("Selecciona un cliente activo para registrar el fiado.", campo);
             if (!vencimiento.validity.valid) return invalidar("Revisa la fecha de vencimiento.", vencimiento);
+            if (superaCredito()) return invalidar(
+                "El total supera el límite de crédito. Ajusta la venta o actualiza el saldo."
+            );
             return {cliente_id: cliente.id, fecha_vencimiento: vencimiento.value || null, notas: recortar(notas.value)};
         },
         restaurar(datos, guardado, consultar = false) {
@@ -213,6 +226,7 @@ export function montarFiado(raiz, usuario, altaGuardada) {
                 ? guardado : datos.cliente_id ? {id: datos.cliente_id, nombre: "Cliente", rut: null} : null;
             seleccionar(elegido, consultar);
             vencimiento.value = datos.fecha_vencimiento ?? "";
+            vencimiento.dispatchEvent(new Event("input"));
             notas.value = datos.notas;
         },
         revisar(datos, total, registrar) {
@@ -227,6 +241,7 @@ export function montarFiado(raiz, usuario, altaGuardada) {
         limpiar() {
             seleccionar(null);
             vencimiento.value = notas.value = "";
+            vencimiento.dispatchEvent(new Event("input"));
         },
     };
 }

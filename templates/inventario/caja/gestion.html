@@ -102,13 +102,22 @@
                 </form>
             </div></section>
         </div>
-        <dialog id="caja-confirmacion" class="stockex-confirmacion card shadow-sm p-3 p-sm-4 mx-auto" aria-labelledby="caja-titulo-confirmacion">
-            <h2 class="h5" id="caja-titulo-confirmacion">Confirmar cierre</h2>
-            <p id="caja-confirmacion-importes"></p>
-            <p>El cierre es permanente y no admite reapertura. Las ventas de la sesión ya no podrán anularse y no se podrán agregar movimientos.</p>
-            <div class="d-flex justify-content-end flex-wrap gap-2">
-                <button class="btn btn-outline-secondary" type="button" id="caja-volver" autofocus>Volver</button>
-                <button class="btn btn-danger" type="button" id="caja-confirmar">Confirmar cierre</button>
+        <dialog id="caja-confirmacion" class="stockex-confirmacion" aria-labelledby="caja-titulo-confirmacion"
+                aria-describedby="caja-consecuencia-cierre">
+            <h2 class="h5 stockex-dialogo-titulo" id="caja-titulo-confirmacion">Cerrar caja</h2>
+            <div class="stockex-dialogo-cuerpo" tabindex="0">
+                <dl id="caja-confirmacion-importes" class="stockex-cierre-importes stockex-numero">
+                    <div><dt>Sesión</dt><dd id="caja-revision-sesion"></dd></div>
+                    <div><dt>Efectivo contado</dt><dd id="caja-revision-contado"></dd></div>
+                    <div><dt>Efectivo esperado</dt><dd id="caja-revision-esperado"></dd></div>
+                    <div><dt>Diferencia</dt><dd id="caja-revision-diferencia"></dd></div>
+                    <div><dt>Conciliación</dt><dd id="caja-revision-conciliacion"></dd></div>
+                </dl>
+                <p id="caja-consecuencia-cierre">El cierre es permanente. Después de cerrar esta sesión, sus ventas ya no se podrán anular y no se podrán agregar movimientos.</p>
+            </div>
+            <div class="stockex-dialogo-acciones">
+                <button class="btn btn-outline-secondary" type="button" id="caja-volver" autofocus>Cancelar</button>
+                <button class="btn btn-danger" type="button" id="caja-confirmar">Cerrar caja</button>
             </div>
         </dialog>
         {% endif %}

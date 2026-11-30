@@ -53,7 +53,7 @@
 <!-- Filtros -->
 <div class="card mb-4">
     <div class="card-body">
-        <form method="get" class="row g-3">
+        <form method="get" class="row g-3" data-rango-fechas>
             <div class="col-md-3">
                 <label class="form-label">Estado:</label>
                 <select name="estado" class="form-select">
@@ -73,12 +73,10 @@
                 </select>
             </div>
             <div class="col-md-2">
-                <label class="form-label">Desde:</label>
-                <input type="date" name="fecha_desde" class="form-control" value="{{ fecha_desde }}">
+                {% include "retroalimentacion/campo_fecha.html" with campo=fechas.fecha_desde only %}
             </div>
             <div class="col-md-2">
-                <label class="form-label">Hasta:</label>
-                <input type="date" name="fecha_hasta" class="form-control" value="{{ fecha_hasta }}">
+                {% include "retroalimentacion/campo_fecha.html" with campo=fechas.fecha_hasta only %}
             </div>
             <div class="col-md-2 d-flex align-items-end">
                 <button type="submit" class="btn btn-primary w-100">

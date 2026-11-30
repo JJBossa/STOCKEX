@@ -128,14 +128,14 @@
         </form>
     </div>
 </section>
-<dialog class="stockex-confirmacion stockex-bienvenida-dialogo p-0" id="bienvenida-vista-previa" aria-labelledby="bienvenida-vista-previa-titulo">
-    <form method="dialog" class="d-flex justify-content-between align-items-center gap-2 p-3">
-        <h2 class="m-0" id="bienvenida-vista-previa-titulo">Vista previa de bienvenida</h2>
-        <button class="btn btn-outline-secondary btn-sm" autofocus>Cerrar</button>
-    </form>
-    <div class="stockex-bienvenida">
+<dialog class="stockex-confirmacion" id="bienvenida-vista-previa" aria-labelledby="bienvenida-vista-previa-titulo">
+    <h2 class="h5 stockex-dialogo-titulo" id="bienvenida-vista-previa-titulo">Vista previa de bienvenida</h2>
+    <div class="stockex-bienvenida stockex-dialogo-cuerpo">
         {% include "navegacion/bienvenida.html" with mensaje=saludo_predeterminado only %}
     </div>
+    <form method="dialog" class="stockex-dialogo-acciones">
+        <button class="btn btn-outline-secondary" autofocus>Cerrar vista previa</button>
+    </form>
 </dialog>
 {% endblock %}
 

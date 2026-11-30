@@ -56,7 +56,7 @@
             </dl>
             <label for="motivo-anulacion" class="form-label">Motivo de la anulación</label>
             <textarea id="motivo-anulacion" name="motivo" class="form-control mb-3" rows="3"
-                      required maxlength="{{ max_motivo }}">{{ motivo }}</textarea>
+                      required maxlength="{{ max_motivo }}" data-validar-texto="Indica el motivo de la anulación.">{{ motivo }}</textarea>
             <p role="status" class="mb-2" data-estado-anulacion>{{ error_anulacion|default_if_none:"" }}</p>
             <div class="d-flex flex-wrap gap-2">
                 <button type="submit" class="btn btn-danger">Confirmar anulación</button>
@@ -112,7 +112,7 @@
     <form method="post" action="{{ url_previa }}" class="mt-3">
         {% csrf_token %}
         <input type="hidden" name="pagina" value="{{ sello_limpieza }}">
-        <button type="submit" class="btn btn-outline-danger" name="ids" value="{{ venta.pk }}">Eliminar definitivamente</button>
+        <button type="submit" class="btn btn-outline-danger" name="ids" value="{{ venta.pk }}">Revisar eliminación</button>
     </form>
     {% elif venta.bloqueos_limpieza %}
     <section class="hist-panel mt-3" aria-label="Bloqueos de eliminación">

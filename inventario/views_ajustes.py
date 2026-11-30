@@ -11,6 +11,7 @@ from django.core.paginator import Paginator
 from django.db.models import Q
 from django.utils import timezone
 from django.db import transaction
+from .filtros_fechas import RangoFechas
 from .models import Producto, AjusteInventario
 from .utils import es_administrador, logger
 
@@ -27,19 +28,15 @@ def listar_ajustes(request):
     ajustes = AjusteInventario.objects.all().select_related('producto', 'solicitado_por', 'aprobado_por').order_by('-fecha_solicitud')
 
     # Filtros
-    estado = request.GET.get('estado', '')
-    producto_id = request.GET.get('producto_id', '')
-    fecha_desde = request.GET.get('fecha_desde', '')
-    fecha_hasta = request.GET.get('fecha_hasta', '')
+    estado = request.GET.get("estado", "")
+    producto_id = request.GET.get("producto_id", "")
+    fechas = RangoFechas(request.GET)
 
     if estado:
         ajustes = ajustes.filter(estado=estado)
     if producto_id:
         ajustes = ajustes.filter(producto_id=producto_id)
-    if fecha_desde:
-        ajustes = ajustes.filter(fecha_solicitud__date__gte=fecha_desde)
-    if fecha_hasta:
-        ajustes = ajustes.filter(fecha_solicitud__date__lte=fecha_hasta)
+    ajustes = fechas.filtrar(ajustes, "fecha_solicitud")
 
     # Paginación
     paginator = Paginator(ajustes, 20)
@@ -55,18 +52,21 @@ def listar_ajustes(request):
     productos = Producto.objects.filter(activo=True).order_by('nombre')[:100]
 
     context = {
-        'page_obj': page_obj,
-        'productos': productos,
-        'estado': estado,
-        'producto_id': producto_id,
-        'fecha_desde': fecha_desde,
-        'fecha_hasta': fecha_hasta,
-        'total_ajustes': total_ajustes,
-        'pendientes': pendientes,
-        'aprobados': aprobados,
-        'es_admin': True,
+        "page_obj": page_obj,
+        "productos": productos,
+        "estado": estado,
+        "producto_id": producto_id,
+        "total_ajustes": total_ajustes,
+        "pendientes": pendientes,
+        "aprobados": aprobados,
+        "es_admin": True,
     }
-    return render(request, 'inventario/listar_ajustes.html', context)
+    return render(
+        request,
+        "inventario/listar_ajustes.html",
+        {**context, "fechas": fechas},
+        status=200 if fechas.is_valid() else 400,
+    )
 
 
 @login_required

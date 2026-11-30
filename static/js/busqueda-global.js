@@ -15,20 +15,21 @@
     // Crear modal de búsqueda rápida
     function createSearchModal() {
         const modalHTML = `
-            <div class="modal fade" id="searchModal" tabindex="-1" aria-hidden="true">
-                <div class="modal-dialog modal-lg">
+            <div class="modal fade" id="searchModal" tabindex="-1" aria-labelledby="searchModalTitulo" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
                     <div class="modal-content">
                         <div class="modal-header">
-                            <h5 class="modal-title">
+                            <h5 class="modal-title" id="searchModalTitulo">
                                 <i class="bi bi-search"></i> Búsqueda Global
                             </h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                         </div>
                         <div class="modal-body">
                             <div class="mb-3">
                                 <input type="text" 
                                        class="form-control form-control-lg" 
                                        id="quickSearchInput" 
+                                       aria-label="Buscar en STOCKEX"
                                        placeholder="Buscar productos, clientes, ventas, cotizaciones..."
                                        autocomplete="off">
                                 <small class="text-muted">Escribe para buscar en todos los módulos</small>

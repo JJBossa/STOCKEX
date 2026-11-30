@@ -9,7 +9,7 @@ function escaparTextoHTML(valor) {
 
 // ===== ATAJOS DE TECLADO GLOBALES =====
 document.addEventListener('keydown', function(e) {
-    if (e.target.closest('[role="dialog"], .dropdown-menu, [contenteditable="true"]')) return;
+    if (e.target.closest('dialog, [role="dialog"], .dropdown-menu, [contenteditable="true"]')) return;
     // Solo si no estamos escribiendo en un input/textarea
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') {
         // Permitir algunos atajos incluso en inputs
@@ -166,7 +166,7 @@ function initAutocompletado() {
                     // Disparar búsqueda si hay un formulario
                     const form = input.closest('form');
                     if (form) {
-                        form.submit();
+                        form.requestSubmit();
                     }
                 });
                 
@@ -296,6 +296,47 @@ document.addEventListener('DOMContentLoaded', () => {
     initLazyLoading();
     initInfiniteScroll();
 });
+
+document.addEventListener('shown.bs.modal', evento => {
+    evento.target.querySelector('[data-foco-seguro]')?.focus();
+});
+
+const scriptMejoras = document.currentScript;
+if (document.querySelector('[data-rango-fechas], [data-reporte-programado], [data-linea-factura], [data-validar-texto]')) {
+    import(new URL('./validacion-formularios.js', scriptMejoras.src));
+}
+
+function stockexConfirmar({titulo, detalle, accion}) {
+    const dialogo = document.getElementById('stockex-confirmacion-accion');
+    if (!dialogo || dialogo.open) return Promise.resolve(false);
+    dialogo.querySelector('h2').textContent = titulo;
+    dialogo.querySelector('p').textContent = detalle;
+    dialogo.querySelector('[data-aceptar]').textContent = accion;
+    dialogo.returnValue = '';
+    dialogo.showModal();
+    return new Promise(resolve => {
+        dialogo.addEventListener('close', () => resolve(dialogo.returnValue === 'confirmar'), {once: true});
+    });
+}
+
+const confirmacionesStockex = new WeakSet();
+document.addEventListener('submit', async evento => {
+    const formulario = evento.target;
+    const boton = evento.submitter;
+    const datos = boton?.dataset.confirmar ? boton.dataset : formulario.dataset;
+    if (!datos.confirmar || evento.defaultPrevented || confirmacionesStockex.has(formulario)) return;
+    evento.preventDefault();
+    const aceptada = await stockexConfirmar({
+        titulo: datos.confirmar, detalle: datos.consecuencia, accion: datos.confirmar,
+    });
+    if (!aceptada || !formulario.isConnected || (boton && (boton.form !== formulario || boton.disabled))) return;
+    confirmacionesStockex.add(formulario);
+    try {
+        formulario.requestSubmit(boton || undefined);
+    } finally {
+        confirmacionesStockex.delete(formulario);
+    }
+}, true);
 
 // Los formularios HTML conservan el nombre y el valor del botón que se envía.
 const enviosStockex = new Map();

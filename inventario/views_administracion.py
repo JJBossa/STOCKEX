@@ -241,7 +241,7 @@ def contexto_estadisticas(request, hoy, contexto):
 @require_safe
 def estadisticas(request):
     hoy = timezone.localdate(timezone=SANTIAGO)
-    contexto = {"max_dias": MAX_DIAS}
+    contexto = {"max_dias": MAX_DIAS, "fecha_final_maxima": FECHA_FINAL_MAXIMA}
     try:
         estado = contexto_estadisticas(request, hoy, contexto)
     except DatabaseError:

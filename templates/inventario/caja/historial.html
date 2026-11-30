@@ -9,7 +9,7 @@
         <a class="btn btn-outline-secondary" href="{% url 'caja_gestion' %}">Caja actual</a>
         {% endif %}
     </header>
-    <form method="get" class="row g-2 align-items-end mb-3">
+    <form method="get" class="row g-2 align-items-end mb-3" data-rango-fechas data-rango-inicio="desde" data-rango-fin="hasta">
         {% for campo in filtros %}
         <div class="col-sm-4 col-lg-2">
             <label class="form-label" for="{{ campo.id_for_label }}">{{ campo.label }}</label>

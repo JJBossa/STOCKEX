@@ -18,7 +18,8 @@
 </div>
 <form id="cotizacion-formulario" method="post" data-cliente-url="{% url 'buscar_clientes_cotizacion' %}"
       data-cuenta="{{ user.pk }}" data-detalle="{% url 'detalle_cotizacion' 0 %}"
-      data-max-lineas="{{ max_lineas }}" data-max-cantidad="{{ max_cantidad }}" data-buscador-manual>
+      data-max-lineas="{{ max_lineas|stringformat:'d' }}" data-max-cantidad="{{ max_cantidad|stringformat:'d' }}"
+      data-max-subtotal-linea="{{ max_subtotal_linea|stringformat:'d' }}" data-buscador-manual>
     {% csrf_token %}
     <fieldset id="cotizacion-campos" disabled>
         <section class="card card-body mb-3" aria-labelledby="cotizacion-datos">
@@ -37,7 +38,8 @@
                 <div class="col-md-6">
                     <label for="cotizacion-vencimiento" class="form-label">Válida hasta</label>
                     <input id="cotizacion-vencimiento" type="date" name="fecha_vencimiento" class="form-control" required
-                           value="{{ fecha_vencimiento_default|date:'Y-m-d' }}" min="{{ fecha_minima|date:'Y-m-d' }}">
+                           value="{{ fecha_vencimiento_default|date:'Y-m-d' }}" min="{{ fecha_minima|date:'Y-m-d' }}"
+                           max="9999-12-31" data-vencimiento-vigente>
                 </div>
             </div>
             <details class="mt-3">
@@ -72,7 +74,8 @@
             <p class="mb-2">Subtotal estimado <output id="cotizacion-subtotal">$0</output></p>
             {% if perms.inventario.aplicar_descuento_cotizacion %}
             <label for="cotizacion-descuento" class="form-label">Descuento autorizado en CLP</label>
-            <input id="cotizacion-descuento" name="descuento" type="number" class="form-control mb-2" step="1" min="0" value="0">
+            <input id="cotizacion-descuento" name="descuento" type="number" class="form-control mb-2" step="1" min="0" max="0" value="0"
+                   data-validar-numero data-error-maximo="El descuento no puede superar el subtotal.">
             {% endif %}
             <p>Total estimado <output id="cotizacion-total">$0</output></p>
             <label for="cotizacion-notas" class="form-label">Notas</label>

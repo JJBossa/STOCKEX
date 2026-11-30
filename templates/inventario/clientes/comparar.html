@@ -46,7 +46,8 @@
     <input type="hidden" name="limite" value="{{ resumen.limite|unlocalize }}">
     {% endif %}
     <label for="motivo" class="form-label">Motivo de la consolidación</label>
-    <textarea id="motivo" name="motivo" class="form-control mb-3" rows="2" maxlength="500" required>{{ motivo }}</textarea>
+    <textarea id="motivo" name="motivo" class="form-control mb-3" rows="2" maxlength="500" required
+              data-validar-texto="Indica el motivo de la consolidación.">{{ motivo }}</textarea>
     <div class="form-check mb-3">
         <input type="checkbox" name="confirmar" value="si" class="form-check-input" id="confirmar" required>
         <label class="form-check-label" for="confirmar">Confirmo que las fichas pertenecen a la misma persona y revisé el saldo y el límite.</label>

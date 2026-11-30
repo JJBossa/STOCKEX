@@ -1,3 +1,5 @@
+import logging
+
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -11,6 +13,8 @@ from .utils_ocr import extraer_texto_ocr, extraer_items_factura
 from .utils import es_administrador
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
+
+logger = logging.getLogger(__name__)
 
 
 @permiso_requerido("inventario.view_factura", administrativo=True)
@@ -60,112 +64,60 @@ def subir_factura(request):
             factura = form.save(commit=False)
             factura.save()  # Guardar primero para tener el archivo disponible
 
-            # =====================
-            # PROCESAR OCR (ASÍNCRONO CON CELERY SI ESTÁ DISPONIBLE)
-            # =====================
             texto_extraido = ""
-            usar_celery = not getattr(settings, 'CELERY_TASK_ALWAYS_EAGER', False)
-
-            try:
-                # Intentar usar Celery si está disponible
-                if usar_celery:
-                    try:
-                        from .tasks import procesar_factura_ocr_async
-                        # Procesar de forma asíncrona
-                        task = procesar_factura_ocr_async.delay(factura.id)
-                        messages.info(
-                            request,
-                            f'Factura subida exitosamente. El procesamiento OCR está en curso. '
-                            f'ID de tarea: {task.id}. La factura se actualizará automáticamente cuando termine.'
-                        )
-                        # No esperamos el resultado, se procesará en background
-                        texto_extraido = ""  # Se procesará después
-                    except Exception as celery_error:
-                        # Si Celery falla, procesar de forma síncrona
-                        usar_celery = False
-                        messages.warning(
-                            request,
-                            f'Celery no disponible ({str(celery_error)}). Procesando OCR de forma síncrona...'
-                        )
-
-                # Procesar de forma síncrona si Celery no está disponible o falló
-                if not usar_celery:
-                    ruta_imagen = factura.archivo.path
-
-                    # Verificar que el archivo existe
-                    import os
-                    if not os.path.exists(ruta_imagen):
-                        messages.error(request, f'El archivo no se encontró en: {ruta_imagen}')
-                    else:
-                        texto_extraido = extraer_texto_ocr(ruta_imagen)
-                        factura.texto_extraido = texto_extraido
-                        factura.save()
-
-                        # Debug: mostrar longitud del texto extraído
-                        if texto_extraido:
-                            messages.success(
-                                request, 
-                                f'OCR completado exitosamente. Se extrajeron {len(texto_extraido)} caracteres de texto.'
-                            )
-                        else:
-                            messages.warning(
-                                request,
-                                'OCR completado pero no se extrajo texto. '
-                                'Verifica que la imagen sea legible y tenga buena calidad.'
-                            )
-
-            except Exception as e:
-                import traceback
-                error_detalle = traceback.format_exc()
-                messages.error(
-                    request, 
-                    f'Error al procesar OCR: {str(e)}. '
-                    'Verifica la consola del servidor para más detalles.'
-                )
-                print(f"Error detallado en OCR:\n{error_detalle}")
-
-            # =====================
-            # EXTRAER ITEMS DE LA FACTURA
-            # =====================
-            items_detectados = []
-            if texto_extraido:
+            usar_celery = not getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False)
+            if usar_celery:
                 try:
-                    items_detectados = extraer_items_factura(texto_extraido)
-                except Exception as e:
-                    messages.warning(
-                        request, 
-                        f'Error al extraer items automáticamente: {str(e)}. '
-                        'Puedes agregarlos manualmente.'
-                    )
+                    from .tasks import procesar_factura_ocr_async
 
-            # Crear items detectados en la base de datos
-            for item in items_detectados:
-                try:
-                    ItemFactura.objects.create(
-                        factura=factura,
-                        nombre_producto=item['nombre'],
-                        cantidad=item['cantidad'],
-                        precio_unitario=item['precio'],
-                        subtotal=item['cantidad'] * item['precio']
+                    procesar_factura_ocr_async.delay(factura.id)
+                except Exception:
+                    logger.exception(
+                        "No se pudo poner en cola la lectura de la factura."
                     )
-                except Exception as e:
-                    messages.warning(
-                        request, 
-                        f'Error al guardar item "{item.get("nombre", "desconocido")}": {str(e)}'
-                    )
-
-            # Mensajes de resultado
-            if not items_detectados:
+                    usar_celery = False
+            if usar_celery:
                 messages.info(
                     request,
-                    "Factura subida correctamente. No se detectaron items automáticamente. "
-                    "La factura queda guardada como borrador.",
+                    "Factura guardada como borrador. La lectura automática está en curso.",
                 )
             else:
-                messages.success(
-                    request,
-                    f'Factura procesada exitosamente. Se detectaron {len(items_detectados)} item(s).'
-                )
+                try:
+                    texto_extraido = extraer_texto_ocr(factura.archivo.path)
+                    factura.texto_extraido = texto_extraido
+                    factura.save()
+                    items_detectados = (
+                        extraer_items_factura(texto_extraido) if texto_extraido else []
+                    )
+                except Exception:
+                    logger.exception("Falló la lectura de la factura guardada.")
+                    items_detectados = []
+
+                guardadas = 0
+                for item in items_detectados:
+                    try:
+                        ItemFactura.objects.create(
+                            factura=factura,
+                            nombre_producto=item["nombre"],
+                            cantidad=item["cantidad"],
+                            precio_unitario=item["precio"],
+                            subtotal=item["cantidad"] * item["precio"],
+                        )
+                        guardadas += 1
+                    except Exception:
+                        logger.exception(
+                            "No se pudo guardar una línea detectada en la factura."
+                        )
+                if guardadas:
+                    messages.success(
+                        request,
+                        f"Factura guardada como borrador. Revisa las líneas detectadas ({guardadas}).",
+                    )
+                if not guardadas or guardadas < len(items_detectados):
+                    messages.info(
+                        request,
+                        "Puedes revisar la factura y completar las líneas manualmente.",
+                    )
 
             if request.user.has_perm("inventario.change_factura"):
                 return redirect("editar_factura", factura_id=factura.id)
@@ -190,77 +142,53 @@ def editar_factura(request, factura_id):
         raise PermissionDenied
 
     factura = get_object_or_404(Factura, id=factura_id)
-    items = factura.items.all()
-    productos = Producto.objects.filter(activo=True).order_by('nombre')
+    items = factura.items.select_related("producto")
+    productos = list(
+        Producto.objects.filter(activo=True)
+        .order_by("nombre")
+        .values_list("pk", "nombre")
+    )
+    post = request.POST if request.method == "POST" else {}
+    if "confirmar" in post:
+        return operaciones_financieras_suspendidas()
 
-    if request.method == 'POST':
-        if "confirmar" in request.POST:
-            return operaciones_financieras_suspendidas()
+    guardar = "guardar_items" in post
+    agregar = "agregar_item" in post
+    lineas = [
+        (
+            item,
+            ItemFacturaForm(
+                post if guardar else None,
+                instance=item,
+                prefix=str(item.pk),
+                opciones_productos=productos,
+            ),
+        )
+        for item in items
+    ]
+    nueva = ItemFacturaForm(
+        post if agregar else None, prefix="nuevo", opciones_productos=productos
+    )
+    if guardar and all([linea.is_valid() for _, linea in lineas]):
+        for _, linea in lineas:
+            linea.save()
+        factura.total = items.aggregate(total=Sum("subtotal"))["total"] or 0
+        factura.save()
+        messages.success(request, "Cambios de la factura guardados.")
+        return redirect("editar_factura", factura_id=factura.pk)
+    if agregar and nueva.is_valid():
+        item = nueva.save(commit=False)
+        item.factura = factura
+        item.save()
+        messages.success(request, "Línea agregada a la factura.")
+        return redirect("editar_factura", factura_id=factura.pk)
 
-        elif "guardar_items" in request.POST:
-            # Guardar cambios en items
-            for item in items:
-                producto_id = request.POST.get(f'producto_{item.id}')
-                nombre_producto = request.POST.get(f'nombre_producto_{item.id}')
-                cantidad = request.POST.get(f'cantidad_{item.id}')
-                precio = request.POST.get(f'precio_{item.id}')
-
-                if producto_id:
-                    item.producto_id = producto_id if producto_id != '' else None
-                if nombre_producto:
-                    item.nombre_producto = nombre_producto
-                if cantidad:
-                    try:
-                        item.cantidad = int(cantidad)
-                    except:
-                        pass
-                if precio:
-                    try:
-                        precio_limpio = str(precio).replace('.', '').replace(',', '').replace('$', '').strip()
-                        item.precio_unitario = int(precio_limpio) if precio_limpio else 0
-                    except:
-                        pass
-
-                item.save()
-
-            # Recalcular total
-            factura.total = items.aggregate(total=Sum('subtotal'))['total'] or 0
-            factura.save()
-
-            messages.success(request, 'Items actualizados correctamente.')
-            return redirect('editar_factura', factura_id=factura.id)
-
-        elif 'agregar_item' in request.POST:
-            # Agregar nuevo item
-            nombre = request.POST.get('nombre_nuevo')
-            cantidad = int(request.POST.get('cantidad_nuevo', 1))
-            precio_str = request.POST.get('precio_nuevo', '0').replace('.', '').replace(',', '').replace('$', '').strip()
-            try:
-                precio = int(precio_str) if precio_str else 0
-            except:
-                precio = 0
-            producto_id = request.POST.get('producto_nuevo')
-
-            ItemFactura.objects.create(
-                factura=factura,
-                producto_id=producto_id if producto_id else None,
-                nombre_producto=nombre,
-                cantidad=cantidad,
-                precio_unitario=precio,
-                subtotal=cantidad * precio
-            )
-
-            messages.success(request, 'Item agregado correctamente.')
-            return redirect('editar_factura', factura_id=factura.id)
-
-    context = {
-        'factura': factura,
-        'items': items,
-        'productos': productos,
-        'es_admin': True,
-    }
-
-    return render(request, "inventario/editar_factura.html", context)
+    return render(
+        request,
+        "inventario/editar_factura.html",
+        {"factura": factura, "lineas": lineas, "nueva": nueva, "es_admin": True},
+        status=400 if guardar or agregar else 200,
+    )
 
 
 @permiso_requerido("inventario.view_factura", administrativo=True)

@@ -245,7 +245,7 @@ try {
 
         await otraCaja.reload();
         await revisar(otraCaja, 0);
-        await btn(otraCaja, "Confirmar cierre").click();
+        await btn(otraCaja, "Cerrar caja").click();
         await otraCaja.waitForURL(/\/caja\/historial\/\d+\/$/);
         await texto(otraCaja.locator("main"), "Caja cuadrada");
         primerCierre = new URL(otraCaja.url()).pathname;
@@ -329,7 +329,7 @@ try {
         assert.equal(await gestion.getByRole("dialog").isVisible(), false);
         await texto(el(gestion, "diferencia").locator(".."), /Sobrante/);
         await revisar(gestion, 2150, "Conteo de turno");
-        await gestion.getByRole("dialog", {name: "Confirmar cierre"}).waitFor();
+        await gestion.getByRole("dialog", {name: "Cerrar caja"}).waitFor();
         assert.equal(await gestion.locator(":focus").getAttribute("id"), "caja-volver");
         assert.equal(cierres.length, 0);
         await gestion.keyboard.press("Escape");
@@ -340,7 +340,7 @@ try {
         assert.equal((await escribir(otraCaja, `/caja/${sesion.id}/movimientos/`, {
             tipo: "ingreso", importe: 100, motivo: "Cambio durante la conciliación",
         })).status(), 201);
-        const rechazo = await postUI(gestion, /\/caja\/\d+\/cerrar\/$/, () => btn(gestion, "Confirmar cierre").click());
+        const rechazo = await postUI(gestion, /\/caja\/\d+\/cerrar\/$/, () => btn(gestion, "Cerrar caja").click());
         assert.equal(rechazo.status(), 409);
         assert.equal((await rechazo.json()).error, "resumen_cambiado");
         await texto(el(gestion, "cambios"), /Efectivo esperado pasó de .* a /);
@@ -351,7 +351,7 @@ try {
         assert.equal(await gestion.getByRole("dialog").isVisible(), false);
         await btn(gestion, "Revisar cierre").click();
         await perderTrasGuardar(gestion, rutaCerrar);
-        await btn(gestion, "Confirmar cierre").click();
+        await btn(gestion, "Cerrar caja").click();
         await texto(el(gestion, "error"), /Resultado sin confirmar/);
         assert.notEqual(JSON.parse(cierres[0].cuerpo).huella, JSON.parse(cierres[1].cuerpo).huella);
         await gestion.reload();
@@ -411,7 +411,7 @@ try {
 
     await prueba("cierre sobrante y consultas nativas sin JavaScript", async () => {
         await revisar(gestion, 340, "Sobrante contado");
-        await btn(gestion, "Confirmar cierre").click();
+        await btn(gestion, "Cerrar caja").click();
         await gestion.waitForURL(/\/caja\/historial\/\d+\/$/);
         await texto(gestion.locator("main"), "Sobrante");
         const sinJs = await (await contexto({javaScriptEnabled: false})).newPage();
@@ -455,8 +455,8 @@ try {
         assert.equal((await pendiente("retiro")).conflicto, true);
         await gestion.reload();
         await texto(el(gestion, "pendientes"), /Clave en conflicto/);
-        gestion.once("dialog", dialogo => dialogo.accept());
         await btn(gestion, "Resolver tras revisar").click();
+        await btn(gestion, "Confirmar revisión").click();
         await el(gestion, "pendientes").waitFor({state: "hidden"});
         assert.equal(await pendiente("retiro"), null);
         await el(gestion, "contado").fill("9007199254740991");
@@ -478,12 +478,12 @@ try {
             importe: 120, metodo_pago: "efectivo",
         });
         assert.equal(abono.status(), 201);
-        const rechazo = await postUI(gestion, /\/caja\/\d+\/cerrar\/$/, () => btn(gestion, "Confirmar cierre").click());
+        const rechazo = await postUI(gestion, /\/caja\/\d+\/cerrar\/$/, () => btn(gestion, "Cerrar caja").click());
         assert.equal((await rechazo.json()).error, "resumen_cambiado");
         await texto(el(gestion, "cambios"), /Abonos recibidos pasó de \$0 a \$120/);
         await texto(el(gestion, "diferencia").locator(".."), /Caja cuadrada/);
         await btn(gestion, "Revisar cierre").click();
-        await btn(gestion, "Confirmar cierre").click();
+        await btn(gestion, "Cerrar caja").click();
         await gestion.waitForURL(/\/caja\/historial\/\d+\/$/);
         await texto(gestion.locator("main"), /Abonos \$120/);
         await texto(gestion.locator("main"), "1 venta vigente");
@@ -591,7 +591,7 @@ try {
         assert.deepEqual((await inactivo.json()).clientes, []);
         await otraCaja.locator("#abono-importe").fill("1001");
         await btn(otraCaja, "Revisar abono").click();
-        await texto(otraCaja.locator("#abono-error"), /dentro del saldo pendiente/);
+        await texto(otraCaja.locator("#abono-importe-error-campo"), /no puede superar el saldo pendiente/);
         assert.equal(abonos.length, 0);
         await otraCaja.locator("#abono-importe").fill("350");
         await otraCaja.locator("#abono-referencia").fill("<img src=x>");
@@ -621,7 +621,7 @@ try {
         await texto(el(controlCaja, "resumen"), /Abonos \$1\.000/);
         await texto(el(controlCaja, "resumen"), "1 venta vigente");
         await revisar(controlCaja, 350);
-        await btn(controlCaja, "Confirmar cierre").click();
+        await btn(controlCaja, "Cerrar caja").click();
         await controlCaja.waitForURL(/\/caja\/historial\/\d+\/$/);
         await texto(controlCaja.locator("main"), "Caja cuadrada");
         await otraCaja.reload();
@@ -647,8 +647,9 @@ try {
         await posCampo("cliente-buscar").fill("Alta fiado");
         await gestion.getByRole("option").filter({hasText: "Alta fiado"}).click();
         await gestion.locator("[data-cantidad]").fill("1201");
+        await texto(posCampo("cliente-saldo"), /supera el límite de crédito/);
         await posCampo("registrar").click();
-        await btn(gestion, "Confirmar fiado").click();
+        assert.equal(await btn(gestion, "Confirmar fiado").isVisible(), false);
         await texto(posCampo("error"), /supera el límite de crédito/);
         await gestion.locator("[data-cantidad]").fill("10");
         await posCampo("registrar").click();
@@ -910,7 +911,7 @@ try {
         await texto(pos.locator("#abono-estado"), "Abono confirmado.");
         await pos.goto(origen + "/caja/");
         await revisar(pos, 2395, "Diferencia sintética");
-        await btn(pos, "Confirmar cierre").click();
+        await btn(pos, "Cerrar caja").click();
         await texto(el(pos, "confirmado"), /Cierre de caja #/);
         await verificarPantalla("cierre-vendedor", "#caja-confirmado");
         assert.equal((await pos.request.get(origen + "/caja/historial/")).status(), 403);
@@ -984,7 +985,7 @@ try {
         await texto(abonoA.getByRole("dialog"), new RegExp(`Mi caja #${sa}`));
 
         await revisar(cajaA, 1100);
-        await btn(cajaA, "Confirmar cierre").click();
+        await btn(cajaA, "Cerrar caja").click();
         await texto(el(cajaA, "confirmado"), /Cierre de caja #/);
         const siguiente = await abrir(cajaA, 3300);
         assert.notEqual(siguiente, sa);

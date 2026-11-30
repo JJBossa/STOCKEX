@@ -115,7 +115,7 @@
             <div class="card-body">
                 <form method="post" action="{% url 'aprobar_ajuste' ajuste.id %}" class="mb-3">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-success w-100" onclick="return confirm('¿Estás seguro de aprobar este ajuste? El stock se actualizará inmediatamente.')">
+                    <button type="submit" class="btn btn-success w-100" data-confirmar="Aprobar ajuste" data-consecuencia="El stock se actualizará de inmediato." data-procesando="Aprobando ajuste…">
                         <i class="bi bi-check-circle"></i> Aprobar Ajuste
                     </button>
                 </form>
@@ -147,14 +147,14 @@
 </div>
 
 <!-- Modal para Rechazar -->
-<div class="modal fade" id="modalRechazar" tabindex="-1">
-    <div class="modal-dialog">
+<div class="modal fade" id="modalRechazar" tabindex="-1" aria-labelledby="tituloRechazarAjuste">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">Rechazar Ajuste</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="tituloRechazarAjuste">Rechazar ajuste</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
-            <form method="post" action="{% url 'rechazar_ajuste' ajuste.id %}">
+            <form method="post" action="{% url 'rechazar_ajuste' ajuste.id %}" data-procesando="Rechazando ajuste…">
                 {% csrf_token %}
                 <div class="modal-body">
                     <div class="mb-3">
@@ -163,7 +163,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-foco-seguro>Cancelar</button>
                     <button type="submit" class="btn btn-danger">Rechazar Ajuste</button>
                 </div>
             </form>

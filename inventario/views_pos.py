@@ -17,7 +17,7 @@ from .anulacion_ventas import (
 )
 from .bloqueo_caja import id_sesion_activa
 from .fiados import CONSULTAR_CUENTAS
-from .filtros_ventas import url_con_filtros
+from .filtros_ventas import FECHA_FINAL_MAXIMA, url_con_filtros
 from .historial_ventas import FiltrosHistorialVentas, resumir_ventas
 from .models import Producto
 from .peticion_financiera import comprobar_cuenta
@@ -134,6 +134,7 @@ def listar_ventas(request):
         "resumen": resumen,
         "es_admin": es_admin,
         "filtros_url": formulario.parametros(incluir_pagina=False),
+        "fecha_final_maxima": FECHA_FINAL_MAXIMA,
     }
     contexto.update(contexto_ventas(request.user, pagina))
     origen = request.GET.get("desde_estadisticas", "")

@@ -370,7 +370,7 @@ assert Producto.objects.get(sku='000020').stock == 5`);
     await page.goto(origen + "/caja/");
     await page.getByLabel("Efectivo contado (CLP)").fill("0");
     await page.getByRole("button", {name: "Revisar cierre"}).click();
-    await page.getByRole("dialog", {name: "Confirmar cierre"}).getByRole("button", {name: "Confirmar cierre"}).click();
+    await page.getByRole("dialog", {name: "Cerrar caja"}).getByRole("button", {name: "Cerrar caja"}).click();
     await page.getByText(/El cierre quedó registrado/).waitFor();
     await page.getByText("Envío deshabilitado").waitFor();
     gestionar("shell", "-c", "from inventario.models import SesionCaja; assert SesionCaja.objects.get(abierta_por__username='pos-administrador', cerrada_en__isnull=False).efectivo_contado == 0");

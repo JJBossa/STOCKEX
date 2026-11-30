@@ -13,8 +13,10 @@ from django.utils import timezone
 from datetime import timedelta
 import json
 import csv
+from .filtros_fechas import RangoFechas
 from .models import LogAccion
 from .utils import es_administrador, logger
+
 
 @login_required
 def listar_logs(request):
@@ -26,12 +28,11 @@ def listar_logs(request):
         raise PermissionDenied
 
     # Filtros
-    modulo = request.GET.get('modulo', '')
-    tipo_accion = request.GET.get('tipo_accion', '')
-    usuario_id = request.GET.get('usuario', '')
-    fecha_desde = request.GET.get('fecha_desde', '')
-    fecha_hasta = request.GET.get('fecha_hasta', '')
-    busqueda = request.GET.get('q', '')
+    modulo = request.GET.get("modulo", "")
+    tipo_accion = request.GET.get("tipo_accion", "")
+    usuario_id = request.GET.get("usuario", "")
+    fechas = RangoFechas(request.GET)
+    busqueda = request.GET.get("q", "")
 
     logs = LogAccion.objects.all().select_related('usuario').order_by('-fecha')
 
@@ -42,10 +43,7 @@ def listar_logs(request):
         logs = logs.filter(tipo_accion=tipo_accion)
     if usuario_id:
         logs = logs.filter(usuario_id=usuario_id)
-    if fecha_desde:
-        logs = logs.filter(fecha__date__gte=fecha_desde)
-    if fecha_hasta:
-        logs = logs.filter(fecha__date__lte=fecha_hasta)
+    logs = fechas.filtrar(logs, "fecha")
     if busqueda:
         logs = logs.filter(
             Q(descripcion__icontains=busqueda) |
@@ -67,24 +65,27 @@ def listar_logs(request):
     tipos_accion = LogAccion.TIPO_ACCION
 
     context = {
-        'page_obj': page_obj,
-        'total_logs': total_logs,
-        'logs_hoy': logs_hoy,
-        'logs_semana': logs_semana,
-        'modulos': modulos,
-        'tipos_accion': tipos_accion,
-        'filtros': {
-            'modulo': modulo,
-            'tipo_accion': tipo_accion,
-            'usuario_id': usuario_id,
-            'fecha_desde': fecha_desde,
-            'fecha_hasta': fecha_hasta,
-            'busqueda': busqueda,
+        "page_obj": page_obj,
+        "total_logs": total_logs,
+        "logs_hoy": logs_hoy,
+        "logs_semana": logs_semana,
+        "modulos": modulos,
+        "tipos_accion": tipos_accion,
+        "filtros": {
+            "modulo": modulo,
+            "tipo_accion": tipo_accion,
+            "usuario_id": usuario_id,
+            "busqueda": busqueda,
         },
-        'es_admin': True
+        "es_admin": True,
     }
 
-    return render(request, 'inventario/listar_logs.html', context)
+    return render(
+        request,
+        "inventario/listar_logs.html",
+        {**context, "fechas": fechas},
+        status=200 if fechas.is_valid() else 400,
+    )
 
 @login_required
 def detalle_log(request, log_id):

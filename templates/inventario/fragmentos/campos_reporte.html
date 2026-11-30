@@ -1,0 +1,12 @@
+{% include "retroalimentacion/errores_formulario.html" with form=formulario only %}
+{% for campo in formulario %}
+<div class="mb-3{% if campo.name == 'activo' %} form-check{% endif %}"{% if campo.name == 'dia_semana' %} data-frecuencia="semanal"{% elif campo.name == 'dia_mes' %} data-frecuencia="mensual"{% endif %}>
+    {% if campo.name == "activo" %}
+    {{ campo }}<label class="form-check-label" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+    {% else %}
+    <label class="form-label" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+    {% include "retroalimentacion/control.html" with campo=campo only %}
+    {% endif %}
+    {% if campo.help_text %}<div class="form-text" id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</div>{% endif %}
+</div>
+{% endfor %}
