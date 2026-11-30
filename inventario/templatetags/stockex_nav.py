@@ -97,3 +97,10 @@ def bienvenida_stockex(request):
         request.session.pop(CLAVE_BIENVENIDA)
         return bienvenida
     return None
+
+
+@register.simple_tag
+def referencia_sesion_web(request):
+    from inventario.sesion_web import referencia_sesion
+
+    return referencia_sesion(request)

@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+from importlib.util import find_spec
 from pathlib import Path
 import os
 
@@ -76,13 +77,11 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+MIDDLEWARE.append("inventario.sesion_web.CachePrivadaWeb")
 
 # Agregar WhiteNoise middleware solo si está disponible (para producción en Render)
-try:
-    import whitenoise
-    MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')
-except ImportError:
-    pass
+if find_spec("whitenoise") is not None:
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 
 ROOT_URLCONF = 'control_stock.urls'
 
@@ -184,9 +183,16 @@ LANGUAGE_COOKIE_NAME = 'django_language'
 LANGUAGE_COOKIE_AGE = 60 * 60 * 24 * 365  # 1 año
 LANGUAGE_COOKIE_PATH = '/'
 LANGUAGE_COOKIE_DOMAIN = None
-LANGUAGE_COOKIE_SECURE = False  # True en producción con HTTPS
+LANGUAGE_COOKIE_SECURE = not DEBUG
 LANGUAGE_COOKIE_HTTPONLY = False
 LANGUAGE_COOKIE_SAMESITE = 'Lax'
+
+
+AUTHENTICATION_BACKENDS = [
+    "inventario.autenticacion.AutenticacionStockex",
+    # Conserva las sesiones emitidas antes de activar el límite de acceso.
+    "django.contrib.auth.backends.ModelBackend",
+]
 
 # Login URL
 LOGIN_URL = '/login/'
@@ -201,23 +207,25 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Configuración de WhiteNoise para servir archivos estáticos (solo si está disponible)
 # En desarrollo local no es necesario, Django sirve los estáticos automáticamente
-try:
-    import whitenoise
-    STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
-except ImportError:
-    # En desarrollo local sin WhiteNoise, usar el storage por defecto
-    pass
+if find_spec("whitenoise") is not None:
+    STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 
 # Media files (Uploaded by users)
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-# CSRF trusted origins para red local
+# Los orígenes de producción se declaran en el entorno de despliegue.
 CSRF_TRUSTED_ORIGINS = [
-    'http://192.168.18.13:8000',
-    'http://localhost:8000',
-    'http://127.0.0.1:8000',
+    origen.strip()
+    for origen in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origen.strip()
 ]
+if DEBUG:
+    CSRF_TRUSTED_ORIGINS += [
+        "http://192.168.18.13:8000",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+    ]
 
 # Configuración de seguridad
 # En desarrollo local (DEBUG=True): Configuraciones relajadas para facilitar el uso
@@ -371,28 +379,28 @@ else:
 
 # Django REST Framework Configuration
 REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.SessionAuthentication',
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
-    'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticated',
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
     ],
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-    'PAGE_SIZE': 20,
-    'DEFAULT_FILTER_BACKENDS': [
-        'django_filters.rest_framework.DjangoFilterBackend',
-        'rest_framework.filters.SearchFilter',
-        'rest_framework.filters.OrderingFilter',
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 20,
+    "DEFAULT_FILTER_BACKENDS": [
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
     ],
     # Throttling para prevenir abuso de la API
-    'DEFAULT_THROTTLE_CLASSES': [
-        'rest_framework.throttling.AnonRateThrottle',
-        'rest_framework.throttling.UserRateThrottle',
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
     ],
-    'DEFAULT_THROTTLE_RATES': {
-        'anon': '100/hour',  # Usuarios no autenticados: 100 requests/hora
-        'user': '1000/hour',  # Usuarios autenticados: 1000 requests/hora
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "100/hour",  # Usuarios no autenticados: 100 requests/hora
+        "user": "1000/hour",  # Usuarios autenticados: 1000 requests/hora
     },
     # Configuración de renderizado
     'DEFAULT_RENDERER_CLASSES': [

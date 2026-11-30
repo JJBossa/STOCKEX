@@ -2202,3 +2202,12 @@ class ImportacionProductos(models.Model):
                 name="importacion_responsable_fecha",
             )
         ]
+
+
+class IntentoAutenticacion(models.Model):
+    clave = models.CharField(max_length=64, primary_key=True)
+    vence_en = models.DateTimeField(db_index=True)
+    cantidad = models.PositiveSmallIntegerField(default=1)
+
+    class Meta:
+        default_permissions = ()
