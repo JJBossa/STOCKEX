@@ -1,4 +1,5 @@
-from uuid import uuid4
+from datetime import timedelta
+from uuid import UUID
 
 from django.core import signing
 from django.core.exceptions import PermissionDenied, RequestDataTooBig
@@ -6,17 +7,24 @@ from django.core.files.uploadhandler import FileUploadHandler
 from django.http import HttpResponseRedirect, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_http_methods
 
 from .access import permiso_requerido
-from .importacion_productos import ConflictoImportacion, importar, planificar
+from .importacion_productos import (
+    ConflictoImportacion,
+    ImportacionOcupada,
+    confirmar_importacion,
+    planificar,
+)
 from .lectura_productos_excel import MAX_ARCHIVO, ExcelInvalido, leer_excel
+from .models import ImportacionProductos
 
 PLANTILLA = "inventario/importar_productos_excel.html"
-SALT = "inventario.importar_productos_excel.v1"
-VIGENCIA = 15 * 60
+SALT = "inventario.importar_productos_excel.v2"
+VIGENCIA = timedelta(minutes=15)
 COMPROBANTE = "importacion_productos_comprobante"
 
 
@@ -65,13 +73,7 @@ def importar_productos_excel(request):
 @csrf_protect
 def procesar_formulario(request):
     if request.method == "GET":
-        clave = request.GET.get("comprobante")
-        ultimo = request.session.get(COMPROBANTE, {})
-        if clave and clave == ultimo.get("clave"):
-            return render(
-                request, PLANTILLA, {"resumen": ultimo["resumen"], "importado": True}
-            )
-        return render(request, PLANTILLA, {"comprobante_no_disponible": bool(clave)})
+        return consultar_comprobante(request)
     archivo = request.FILES.get("archivo")
     token = request.POST.get("vista_previa")
     confirmar_importacion = request.POST.get("accion") == "confirmar"
@@ -87,9 +89,14 @@ def procesar_formulario(request):
             "filas_invalidas": len({error.fila for error in plan.resumen.errores}),
         }
         if not plan.resumen.errores:
-            contexto["vista_previa"] = signing.dumps(
-                [request.user.pk, catalogo.huella, plan.version], salt=SALT
+            operacion = ImportacionProductos.objects.create(
+                responsable=request.user, vence_en=timezone.now() + VIGENCIA
             )
+            contexto["vista_previa"] = signing.dumps(
+                [request.user.pk, str(operacion.pk), catalogo.huella, plan.version],
+                salt=SALT,
+            )
+            contexto["url_comprobante"] = url_comprobante(operacion.pk)
         return render(request, PLANTILLA, contexto)
     except ExcelInvalido as error:
         if (
@@ -99,8 +106,20 @@ def procesar_formulario(request):
             return JsonResponse({"error": str(error)}, status=400)
         contexto = {"error": str(error)}
         if token and confirmar_importacion:
-            contexto["vista_previa"] = token
+            try:
+                operacion_id, _, _ = leer_token(request, token)
+            except ConflictoImportacion:
+                pass
+            else:
+                contexto.update(
+                    vista_previa=token, url_comprobante=url_comprobante(operacion_id)
+                )
         return render(request, PLANTILLA, contexto, status=400)
+    except ImportacionOcupada as error:
+        if request.headers.get("Accept") == "application/json":
+            return JsonResponse({"error": str(error)}, status=503)
+        operacion_id, _, _ = leer_token(request, token)
+        return HttpResponseRedirect(url_comprobante(operacion_id), status=303)
     except ConflictoImportacion as error:
         if (
             confirmar_importacion
@@ -110,39 +129,89 @@ def procesar_formulario(request):
         return render(request, PLANTILLA, {"error": str(error)}, status=409)
 
 
-def confirmar(request, catalogo, token):
-    try:
-        usuario, huella, version = signing.loads(
-            token or "", salt=SALT, max_age=VIGENCIA
+def url_comprobante(clave):
+    return f"{reverse('importar_productos_excel')}?comprobante={clave}"
+
+
+def consultar_comprobante(request):
+    clave = request.GET.get("comprobante")
+    propias = ImportacionProductos.objects.filter(responsable=request.user)
+    ahora = timezone.now()
+    if not clave:
+        recientes = propias.order_by("-creada_en")[:20]
+        return render(
+            request,
+            PLANTILLA,
+            {"recientes": [(op, op.vence_en <= ahora) for op in recientes]},
         )
+
+    # Los comprobantes abiertos antes de la actualización aún se pueden leer.
+    ultimo = request.session.get(COMPROBANTE, {})
+    if clave == ultimo.get("clave"):
+        return render(
+            request, PLANTILLA, {"resumen": ultimo["resumen"], "importado": True}
+        )
+    try:
+        operacion = propias.filter(pk=UUID(clave)).first()
+    except ValueError:
+        operacion = None
+    if operacion is None:
+        return render(
+            request, PLANTILLA, {"comprobante_no_disponible": True}, status=404
+        )
+    pendiente = operacion.resumen is None and not operacion.rechazo
+    return render(
+        request,
+        PLANTILLA,
+        {
+            "operacion": operacion,
+            "resumen": operacion.resumen,
+            "importado": operacion.resumen is not None,
+            "rechazo": operacion.rechazo,
+            "pendiente": pendiente,
+            "vencida": pendiente and operacion.vence_en <= ahora,
+        },
+    )
+
+
+def leer_token(request, token):
+    try:
+        usuario, operacion_id, huella, version = signing.loads(token or "", salt=SALT)
     except signing.BadSignature as error:
         raise ConflictoImportacion(
-            "La vista previa no es válida o venció. Genera una nueva."
+            "La vista previa no es válida. Genera una nueva."
         ) from error
     if usuario != request.user.pk:
         raise PermissionDenied
+    return operacion_id, huella, version
+
+
+def confirmar(request, catalogo, token):
+    operacion_id, huella, version = leer_token(request, token)
     if huella != catalogo.huella:
         raise ConflictoImportacion(
             "El archivo difiere de la vista previa. Genera una nueva."
         )
-    resumen = importar(catalogo, version=version, usuario=request.user)
-    clave = uuid4().hex
-    request.session[COMPROBANTE] = {
-        "clave": clave,
-        "resumen": {
-            "validas": resumen.validas,
-            "nuevos": resumen.nuevos,
-            "actualizados": resumen.actualizados,
-            "sin_cambios": resumen.sin_cambios,
-            "precio_un_peso_total": len(resumen.precio_un_peso),
-            "precio_un_peso": [
-                {"sku": fila.sku, "fila": fila.fila, "nombre": fila.nombre}
-                for fila in resumen.precio_un_peso[:20]
-            ],
-            "sin_categoria": resumen.sin_categoria,
-        },
-    }
-    url = f"{reverse('importar_productos_excel')}?comprobante={clave}"
-    if request.headers.get("Accept") == "application/json":
+    try:
+        operacion = confirmar_importacion(
+            catalogo, version=version, usuario=request.user, operacion_id=operacion_id
+        )
+    except ImportacionProductos.DoesNotExist as error:
+        raise ConflictoImportacion(
+            "La vista previa ya no está disponible. Genera una nueva."
+        ) from error
+    url = url_comprobante(operacion.pk)
+    rechazo = operacion.rechazo
+    acepta_json = request.headers.get("Accept") == "application/json"
+    if rechazo:
+        if acepta_json:
+            return JsonResponse({"error": rechazo, "comprobante": url}, status=409)
+        return render(
+            request,
+            PLANTILLA,
+            {"operacion": operacion, "rechazo": rechazo, "error": rechazo},
+            status=409,
+        )
+    if acepta_json:
         return JsonResponse({"comprobante": url})
     return HttpResponseRedirect(url, status=303)

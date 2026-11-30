@@ -130,14 +130,23 @@ def editar_cliente(request, cliente_id):
                         "La ficha vinculada es de solo lectura.",
                         estado=409,
                     )
-                limite = Cliente._meta.get_field("limite_credito").clean(
-                    request.POST.get("limite_credito") or "0", cliente
-                )
-                fiados.validar_limite_credito(cliente, limite)
+                try:
+                    limite = Cliente._meta.get_field("limite_credito").clean(
+                        request.POST.get("limite_credito") or "0", cliente
+                    )
+                    fiados.validar_limite_credito(cliente, limite)
+                except ValidationError as error:
+                    raise ValidationError({"limite_credito": error}) from error
+                except ErrorCaja as error:
+                    if error.datos["error"] != "limite_inferior_al_saldo":
+                        raise
+                    raise ValidationError(
+                        {"limite_credito": error.datos["mensaje"]}
+                    ) from error
                 cliente.limite_credito = limite
                 cliente.nombre = request.POST.get("nombre", "").strip()
                 if not cliente.nombre:
-                    raise ValidationError("El nombre es requerido.")
+                    raise ValidationError({"nombre": "Ingresa el nombre del cliente."})
                 cliente.tipo_cliente = request.POST.get("tipo_cliente", "natural")
                 for campo in (
                     "rut",

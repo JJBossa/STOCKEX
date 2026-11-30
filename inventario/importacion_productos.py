@@ -1,16 +1,22 @@
 import hashlib
 import json
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from django.core.cache import cache
 from django.db import IntegrityError, OperationalError, connection, transaction
 from django.db.models import F
+from django.utils import timezone
 
 from .lectura_productos_excel import CatalogoExcel, ErrorFila, FilaProducto
-from .models import Categoria, Producto
+from .models import Categoria, ImportacionProductos, Producto
 
 
 class ConflictoImportacion(Exception):
+    pass
+
+
+class ImportacionOcupada(ConflictoImportacion):
     pass
 
 
@@ -97,39 +103,88 @@ def bloquear_catalogo():
         raise ConflictoImportacion("Este motor no está admitido para la importación.")
 
 
-def importar(catalogo: CatalogoExcel, *, version=None, usuario=None):
-    if catalogo.errores:
-        raise ConflictoImportacion("Corrige las filas con errores antes de confirmar.")
+@contextmanager
+def transaccion_importacion():
     try:
         with transaction.atomic():
             bloquear_catalogo()
-            plan = planificar(catalogo, bloquear=True)
-            if version is not None and version != plan.version and plan.pendientes:
-                raise ConflictoImportacion(
-                    "El catálogo cambió. Genera una vista previa nueva."
-                )
-            if plan.pendientes:
-                guardar_productos(plan, usuario)
-                transaction.on_commit(
-                    lambda: cache.delete_many(
-                        ["categorias_list", "stats_inicio_global"]
-                    ),
-                    robust=True,
-                )
-            return plan.resumen
+            yield
     except IntegrityError as error:
         raise ConflictoImportacion(
-            "Un conflicto de integridad impidió importar. Revisa el catálogo y vuelve a previsualizar."
+            "Un conflicto de integridad impidió importar. Revisa el catálogo."
         ) from error
     except OperationalError as error:
         causa = error.__cause__
         if getattr(causa, "sqlite_errorname", "").startswith(
             ("SQLITE_BUSY", "SQLITE_LOCKED")
         ) or (getattr(causa, "pgcode", None) in {"40001", "40P01", "55P03"}):
-            raise ConflictoImportacion(
-                "El catálogo está ocupado. Vuelve a generar la vista previa o inténtalo de nuevo."
+            raise ImportacionOcupada(
+                "El catálogo está ocupado. Consulta el comprobante antes de volver a confirmar."
             ) from error
         raise
+
+
+def aplicar_plan(plan, usuario):
+    if plan.pendientes:
+        guardar_productos(plan, usuario)
+        transaction.on_commit(
+            lambda: cache.delete_many(["categorias_list", "stats_inicio_global"]),
+            robust=True,
+        )
+
+
+def preparar_confirmacion(catalogo, version):
+    if catalogo.errores:
+        raise ConflictoImportacion("Corrige las filas con errores antes de confirmar.")
+    plan = planificar(catalogo, bloquear=True)
+    if version is not None and version != plan.version and plan.pendientes:
+        raise ConflictoImportacion("El catálogo cambió. Genera una vista previa nueva.")
+    return plan
+
+
+def importar(catalogo: CatalogoExcel, *, version=None, usuario=None):
+    with transaccion_importacion():
+        plan = preparar_confirmacion(catalogo, version)
+        aplicar_plan(plan, usuario)
+        return plan.resumen
+
+
+def confirmar_importacion(catalogo, *, version, usuario, operacion_id):
+    with transaccion_importacion():
+        operacion = ImportacionProductos.objects.get(
+            pk=operacion_id, responsable=usuario
+        )
+        if operacion.resumen is not None or operacion.rechazo:
+            return operacion
+        if operacion.vence_en <= timezone.now():
+            operacion.rechazo = (
+                "La vista previa venció. Genera una nueva antes de importar."
+            )
+            operacion.save(update_fields=["rechazo"])
+            return operacion
+        try:
+            plan = preparar_confirmacion(catalogo, version)
+        except ConflictoImportacion as error:
+            operacion.rechazo = str(error)
+            operacion.save(update_fields=["rechazo"])
+            return operacion
+
+        aplicar_plan(plan, usuario)
+        resumen = plan.resumen
+        operacion.resumen = {
+            "validas": resumen.validas,
+            "nuevos": resumen.nuevos,
+            "actualizados": resumen.actualizados,
+            "sin_cambios": resumen.sin_cambios,
+            "precio_un_peso_total": len(resumen.precio_un_peso),
+            "precio_un_peso": [
+                {"sku": fila.sku, "fila": fila.fila}
+                for fila in resumen.precio_un_peso[:20]
+            ],
+            "sin_categoria": resumen.sin_categoria,
+        }
+        operacion.save(update_fields=["resumen"])
+        return operacion
 
 
 def guardar_productos(plan, usuario):

@@ -8,6 +8,7 @@ from django.db.models import Sum
 from PIL import Image
 import os
 import uuid
+import re
 import logging
 from typing import Optional
 
@@ -37,6 +38,13 @@ class Categoria(models.Model):
         verbose_name = "Categoría"
         verbose_name_plural = "Categorías"
         ordering = ['nombre']
+
+    def clean(self):
+        super().clean()
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", self.color or ""):
+            raise ValidationError(
+                {"color": "Elige un color hexadecimal, por ejemplo #667eea."}
+            )
 
     def __str__(self):
         return self.nombre
@@ -665,8 +673,30 @@ class Cliente(models.Model):
         for campo, valor in claves_identidad(self).items():
             setattr(self, campo, valor)
 
+    def validar_rut(self):
+        if not self.rut:
+            self.rut = None
+            return
+        otras = Cliente.objects.exclude(pk=self.pk)
+        if (
+            not self._state.adding
+            and Cliente.objects.filter(pk=self.pk, rut=self.rut).exists()
+        ):
+            # Una edición ajena al RUT conserva el dato histórico tal como estaba.
+            return
+        rut = normalizar_rut(self.rut)
+        if not rut:
+            raise ValidationError("Revisa el dígito verificador del RUT.")
+        if otras.filter(rut_busqueda=rut).exists():
+            raise ValidationError("El RUT ya está registrado para otro cliente.")
+        self.rut = rut
+
     def clean(self):
         super().clean()
+        try:
+            self.validar_rut()
+        except ValidationError as error:
+            raise ValidationError({"rut": error}) from error
         if self.pk and (rut := normalizar_rut(self.rut)):
             if self.fichas_vinculadas.exclude(rut_busqueda__in=("", rut)).exists():
                 raise ValidationError(
@@ -2155,3 +2185,20 @@ class OperacionFinancieraRetirada(models.Model):
 
     class Meta:
         default_permissions = ()
+
+
+class ImportacionProductos(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    responsable = models.ForeignKey(User, on_delete=models.CASCADE)
+    creada_en = models.DateTimeField(auto_now_add=True)
+    vence_en = models.DateTimeField()
+    resumen = models.JSONField(null=True)
+    rechazo = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["responsable", "-creada_en"],
+                name="importacion_responsable_fecha",
+            )
+        ]

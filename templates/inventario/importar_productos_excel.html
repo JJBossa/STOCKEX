@@ -5,6 +5,9 @@
 
 {% block content %}
 <h1 class="mb-3">{% if importado %}Importación completada{% else %}Importar Excel{% endif %}</h1>
+{% if operacion %}
+    <p class="text-body-secondary text-break">Referencia <code>{{ operacion.pk }}</code> · {{ operacion.creada_en|date:"d/m/Y H:i" }}</p>
+{% endif %}
 {% if importado %}
     {% include "retroalimentacion/aviso.html" with nivel="success" texto="Los cambios ya están guardados en el catálogo. Puedes revisar este resultado sin volver a importar el archivo." only %}
     {% if resumen.precio_un_peso_total or resumen.sin_categoria %}
@@ -17,11 +20,36 @@
 {% else %}
     <a href="{% url 'productos' %}" class="btn btn-outline-secondary mb-3">Volver al catálogo</a>
     {% if comprobante_no_disponible %}
-        {% include "retroalimentacion/aviso.html" with nivel="warning" titulo="Comprobante no disponible." texto="Busca los productos por SKU en el catálogo para verificar el resultado antes de intentar otra importación." only %}
+        {% include "retroalimentacion/aviso.html" with nivel="warning" titulo="Comprobante no disponible." texto="Revisa las importaciones recientes de tu cuenta." only %}
     {% endif %}
-    {% if error %}
+    {% if pendiente %}
+        {% if vencida %}
+            {% include "retroalimentacion/aviso.html" with nivel="warning" titulo="Resultado por verificar." texto="El plazo de la vista previa terminó. Si ya enviaste el archivo, la importación todavía puede completarse. Vuelve a consultar este comprobante." only %}
+        {% else %}
+            {% include "retroalimentacion/aviso.html" with nivel="warning" titulo="Importación pendiente." texto="Todavía no hay un resultado confirmado. Si ya enviaste el archivo, espera y vuelve a consultar este comprobante." only %}
+        {% endif %}
+        <a class="btn btn-primary mb-3" href="?comprobante={{ operacion.pk }}">Volver a consultar</a>
+    {% elif rechazo %}
+        {% include "retroalimentacion/aviso.html" with nivel="error" titulo="Importación rechazada." texto=rechazo only %}
+    {% elif error %}
         {% include "retroalimentacion/aviso.html" with nivel="error" titulo="No se pudo importar." texto=error only %}
     {% endif %}
+{% endif %}
+
+{% if recientes %}
+<section class="card card-body my-3" aria-labelledby="importaciones-recientes">
+    <h2 class="h5" id="importaciones-recientes">Tus importaciones recientes</h2>
+    <ul class="mb-0">
+        {% for reciente, vencida in recientes %}
+        <li class="text-break">
+            <a href="?comprobante={{ reciente.pk }}">
+                {{ reciente.creada_en|date:"d/m/Y H:i" }} · {% if reciente.resumen %}Completada{% elif reciente.rechazo %}Rechazada{% elif vencida %}Por verificar{% else %}Pendiente{% endif %}
+                <span class="visually-hidden">· {{ reciente.pk }}</span>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+</section>
 {% endif %}
 
 {% if resumen %}
@@ -51,7 +79,7 @@
             <summary>Revisar filas con precio de $1</summary>
             <ul class="mb-0">
                 {% for fila in resumen.precio_un_peso %}
-                <li>Fila {{ fila.fila }} · SKU {{ fila.sku }} · {{ fila.nombre }}</li>
+                <li>Fila {{ fila.fila }} · SKU {{ fila.sku }}{% if fila.nombre %} · {{ fila.nombre }}{% endif %}</li>
                 {% endfor %}
             </ul>
             {% if importado and resumen.precio_un_peso_total > resumen.precio_un_peso|length %}
@@ -70,12 +98,16 @@
 </section>
 {% endif %}
 
-{% if not importado %}
+{% if operacion and not importado or comprobante_no_disponible %}
+    <a href="{% url 'importar_productos_excel' %}" class="btn btn-outline-primary">Ver importaciones recientes</a>
+{% elif not importado %}
     <div class="card card-body">
         {% include "retroalimentacion/aviso.html" with nivel="procesamiento" aviso_id="importacion-procesando" only %}
         {% include "retroalimentacion/aviso.html" with nivel="error" aviso_id="importacion-error" only %}
-        {% include "retroalimentacion/aviso.html" with nivel="warning" aviso_id="importacion-incierta" titulo="Resultado por verificar." texto="No pudimos recibir la confirmación. Busca los productos por SKU en el catálogo antes de volver a importar." only %}
-        <p id="importacion-verificar" hidden><a href="{% url 'productos' %}" class="btn btn-primary">Ver productos</a></p>
+        {% include "retroalimentacion/aviso.html" with nivel="warning" aviso_id="importacion-incierta" titulo="Resultado por verificar." texto="No pudimos recibir la confirmación. Consulta el comprobante antes de volver a importar." only %}
+        {% if url_comprobante %}
+        <p id="importacion-verificar"><a href="{{ url_comprobante }}" class="btn btn-outline-primary">Consultar comprobante</a></p>
+        {% endif %}
         <form method="post" enctype="multipart/form-data" id="importacion-formulario" data-aviso-procesando="importacion-procesando">
             {% csrf_token %}
             {% if vista_previa %}

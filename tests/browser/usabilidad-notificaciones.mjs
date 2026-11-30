@@ -132,14 +132,14 @@ async function vistaPrevia(page, origen, nombre, valida = true) {
 }
 
 function comprobarBD(codigo) {
-    gestionar("shell", "-c", "from inventario.models import HistorialPrecio, Producto; " + codigo);
+    gestionar("shell", "-c", "from inventario.models import Cliente, HistorialPrecio, ImportacionProductos, Producto; " + codigo);
 }
 
 try {
     const origen = await iniciar();
     browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"]});
     const admin = await contexto();
-    const page = await admin.newPage();
+    let page = await admin.newPage();
     await entrar(page, origen, usuario, "clave incorrecta");
     await page.getByText(/usuario o la contraseña son incorrectos/i).first().waitFor();
     assert.equal(await page.locator("#id_username").inputValue(), usuario);
@@ -165,6 +165,10 @@ try {
     await recibida;
     assert.equal(await page.getByRole("button", {name: "Importando productos…"}).isDisabled(), true);
     await page.getByText(/Estamos importando los productos/).waitFor();
+    const seguimiento = await page.getByRole("link", {name: "Consultar comprobante"}).getAttribute("href");
+    const otraPestana = await admin.newPage();
+    await otraPestana.goto(origen + seguimiento);
+    await otraPestana.getByText("Importación pendiente.", {exact: true}).waitFor();
     assert.equal(await page.getByRole("heading", {name: "Importación completada"}).count(), 0);
     await page.locator("#importacion-formulario").evaluate(formulario => formulario.requestSubmit());
     continuar();
@@ -176,6 +180,9 @@ try {
 assert Producto.objects.get(sku='000019').precio == 1900;
 assert Producto.objects.get(sku='000020').stock == 5`);
     const comprobante = page.url();
+    await otraPestana.reload();
+    await otraPestana.getByRole("heading", {name: "Importación completada"}).waitFor();
+    await otraPestana.close();
     await captura(page, "01-importacion-completada");
     await page.reload();
     await page.getByRole("heading", {name: "Importación completada"}).waitFor();
@@ -251,6 +258,22 @@ assert Producto.objects.get(sku='000020').stock == 5`);
     await page.getByText("Resultado por verificar.").waitFor();
     assert.equal(estadoServidor, 200);
     assert.equal(await page.getByRole("button", {name: confirmacion}).count(), 0);
+    assert.equal(await page.locator(":focus").textContent(), "Consultar comprobante");
+    const urlPerdida = await page.locator(":focus").getAttribute("href");
+    // Cerrar Chromium después del envío y recuperar el resultado desde una sesión nueva.
+    await browser.close();
+    browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"]});
+    const recuperacion = await contexto({viewport: {width: 390, height: 844}});
+    page = await recuperacion.newPage();
+    await entrar(page, origen);
+    await page.goto(origen + rutaImportacion);
+    const lista = page.getByRole("region", {name: "Tus importaciones recientes"});
+    await lista.getByRole("link", {name: /Completada/}).first().press("Enter");
+    await page.getByRole("heading", {name: "Importación completada"}).waitFor();
+    assert.equal(new URL(page.url()).search, new URL(urlPerdida, origen).search);
+    await sinDesborde(page);
+    await captura(page, "10b-comprobante-recuperado");
+    await page.setViewportSize({width: 1366, height: 950});
     await page.getByRole("link", {name: "Ver productos", exact: true}).click();
     await page.getByLabel("Buscar productos").fill("STK10A-PERDIDO");
     await page.getByRole("link", {name: "Respuesta perdida"}).waitFor();
@@ -281,6 +304,31 @@ assert Producto.objects.get(sku='000020').stock == 5`);
     await page.getByText(/Producto "Producto manual editado" actualizado exitosamente/).waitFor();
     comprobarBD("assert Producto.objects.get(sku='STK10A-MANUAL').nombre == 'Producto manual editado'");
     console.log("OK creación, edición, SKU duplicado y asociación del error");
+
+    for (const [width, tema] of [[390, "dark"], [1366, "light"]]) {
+        await page.setViewportSize({width, height: 900});
+        await page.goto(origen + "/clientes/crear/");
+        if (await page.locator("html").getAttribute("data-bs-theme") !== tema) {
+            await page.locator("#dark-mode-toggle").click();
+        }
+        await page.getByLabel("Nombre", {exact: true}).fill("Cliente sintético");
+        await page.getByLabel("Teléfono (opcional)").fill("911112222");
+        await page.getByLabel("RUT (opcional)").fill("12.345.678-0");
+        await page.getByRole("button", {name: "Crear cliente"}).press("Enter");
+        const rut = page.getByLabel("RUT (opcional)");
+        assert.equal(await rut.getAttribute("aria-invalid"), "true");
+        assert.equal(await rut.getAttribute("aria-describedby"), "alta-rut-error");
+        assert.match(await page.locator("#alta-rut-error").textContent(), /dígito verificador/);
+        assert.equal(await page.getByLabel("Teléfono (opcional)").inputValue(), "911112222");
+        assert.equal(await page.locator("html").getAttribute("data-bs-theme"), tema);
+        await sinDesborde(page);
+        if (tema === "dark") await captura(page, "10b-rut-invalido-movil");
+    }
+    await page.getByLabel("RUT (opcional)").fill("1.000.005-k");
+    await page.getByRole("button", {name: "Crear cliente"}).press("Enter");
+    await page.getByText("Cliente registrado.").waitFor();
+    comprobarBD("assert Cliente.objects.get(rut='1000005-K').telefono == '911112222'");
+    console.log("OK RUT administrativo, corrección por teclado, tema claro y oscuro");
 
     await page.goto(origen + "/categorias/");
     const editar = page.getByRole("button", {name: "Editar Bebidas frías"});

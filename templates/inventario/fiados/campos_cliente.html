@@ -1,28 +1,34 @@
 <div class="row g-2">
     <div class="col-12">
         <label class="form-label" for="alta-nombre">Nombre</label>
-        <input class="form-control" id="alta-nombre" name="nombre" required maxlength="200" value="{{ datos.nombre }}">
+        <input class="form-control" id="alta-nombre" name="nombre"{% if error_campo.nombre %} aria-invalid="true" aria-describedby="alta-nombre-error"{% endif %} required maxlength="200" value="{{ datos.nombre }}">
+        {% if error_campo.nombre %}<div class="invalid-feedback d-block" id="alta-nombre-error">{{ error_campo.nombre }}</div>{% endif %}
     </div>
     <div class="col-sm-6">
         <label class="form-label" for="alta-rut">RUT (opcional)</label>
-        <input class="form-control" id="alta-rut" name="rut" maxlength="20" value="{{ datos.rut }}">
+        <input class="form-control" id="alta-rut" name="rut"{% if error_campo.rut %} aria-invalid="true" aria-describedby="alta-rut-error"{% endif %} maxlength="20" value="{{ datos.rut }}">
+        {% if error_campo.rut %}<div class="invalid-feedback d-block" id="alta-rut-error">{{ error_campo.rut }}</div>{% endif %}
     </div>
     <div class="col-sm-6">
         <label class="form-label" for="alta-telefono">Teléfono (opcional)</label>
-        <input class="form-control" id="alta-telefono" name="telefono" type="tel" maxlength="50" value="{{ datos.telefono }}">
+        <input class="form-control" id="alta-telefono" name="telefono"{% if error_campo.telefono %} aria-invalid="true" aria-describedby="alta-telefono-error"{% endif %} type="tel" maxlength="50" value="{{ datos.telefono }}">
+        {% if error_campo.telefono %}<div class="invalid-feedback d-block" id="alta-telefono-error">{{ error_campo.telefono }}</div>{% endif %}
     </div>
     <div class="col-sm-6">
         <label class="form-label" for="alta-email">Correo (opcional)</label>
-        <input class="form-control" id="alta-email" name="email" type="email" value="{{ datos.email }}">
+        <input class="form-control" id="alta-email" name="email"{% if error_campo.email %} aria-invalid="true" aria-describedby="alta-email-error"{% endif %} type="email" value="{{ datos.email }}">
+        {% if error_campo.email %}<div class="invalid-feedback d-block" id="alta-email-error">{{ error_campo.email }}</div>{% endif %}
     </div>
     <div class="col-sm-6">
         <label class="form-label" for="alta-limite">Límite de crédito (CLP)</label>
-        <input class="form-control" id="alta-limite" name="limite_credito" type="number" min="0" max="999999999999" step="1"
-               value="{{ datos.limite_credito }}" aria-describedby="alta-limite-ayuda">
+        <input class="form-control" id="alta-limite" name="limite_credito"{% if error_campo.limite_credito %} aria-invalid="true"{% endif %} type="number" min="0" max="999999999999" step="1"
+               value="{{ datos.limite_credito }}" aria-describedby="alta-limite-ayuda{% if error_campo.limite_credito %} alta-limite-error{% endif %}">
+        {% if error_campo.limite_credito %}<div class="invalid-feedback d-block" id="alta-limite-error">{{ error_campo.limite_credito }}</div>{% endif %}
         <small id="alta-limite-ayuda">En blanco o $0 para crédito sin tope.</small>
     </div>
     <div class="col-12">
         <label class="form-label" for="alta-notas">Observaciones (opcional)</label>
-        <textarea class="form-control" id="alta-notas" name="notas" maxlength="500" rows="2">{{ datos.notas }}</textarea>
+        <textarea class="form-control" id="alta-notas" name="notas"{% if error_campo.notas %} aria-invalid="true" aria-describedby="alta-notas-error"{% endif %} maxlength="500" rows="2">{{ datos.notas }}</textarea>
+        {% if error_campo.notas %}<div class="invalid-feedback d-block" id="alta-notas-error">{{ error_campo.notas }}</div>{% endif %}
     </div>
 </div>
