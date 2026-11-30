@@ -23,6 +23,13 @@
     {% block extra_css %}{% endblock %}
 </head>
 <body class="light-mode">
+    {% if referencia_sesion %}
+    <section id="stockex-verificacion-sesion" class="container py-4" hidden>
+        {% include "retroalimentacion/aviso.html" with nivel="procesamiento" aviso_id="stockex-sesion-comprobando" texto="Comprobando tu sesión…" only %}
+        {% include "retroalimentacion/aviso.html" with nivel="warning" aviso_id="stockex-sesion-sin-conexion" texto="No pudimos comprobar tu sesión. Revisa la conexión y vuelve a intentar." only %}
+        <button type="button" class="btn btn-primary" hidden>Volver a intentar</button>
+    </section>
+    {% endif %}
     {% if bienvenida %}
         <div id="stockex-bienvenida" class="stockex-bienvenida stockex-bienvenida-entrada" role="status" hidden>
             {% include "navegacion/bienvenida.html" with mensaje=bienvenida.mensaje only %}

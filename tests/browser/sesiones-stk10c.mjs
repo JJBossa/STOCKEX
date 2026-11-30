@@ -1,0 +1,266 @@
+import assert from "node:assert/strict";
+import {randomBytes} from "node:crypto";
+import {spawn, spawnSync} from "node:child_process";
+import {mkdtemp, readFile, rm} from "node:fs/promises";
+import {createRequire} from "node:module";
+import {createServer} from "node:net";
+import {tmpdir} from "node:os";
+import {basename, join} from "node:path";
+import {fileURLToPath} from "node:url";
+import {setTimeout as esperar} from "node:timers/promises";
+
+const raiz = fileURLToPath(new URL("../../", import.meta.url));
+const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || "playwright");
+const python = process.env.PYTHON || "python";
+const temporal = await mkdtemp(join(tmpdir(), "stockex-sesiones-"));
+const env = {...process.env, DEBUG: "True", ALLOWED_HOSTS: "127.0.0.1",
+    SECRET_KEY: randomBytes(48).toString("hex"),
+    DATABASE_URL: "sqlite:///" + join(temporal, "prueba.sqlite3"),
+    LIMPIEZA_DATOS_PRUEBA_HABILITADA: "true", CIERRE_CORREO_HABILITADO: "false"};
+const verificar = "**/sesion/vigente/";
+const meta = 'meta[name="csrf-token"]';
+const password = "Prueba-local-STK04B!";
+let navegador, django, origen;
+const registro = [];
+
+function gestionar(...args) {
+    const resultado = spawnSync(python, ["manage.py", ...args], {cwd: raiz, env, encoding: "utf8"});
+    assert.equal(resultado.status, 0, resultado.stderr || resultado.stdout);
+    return resultado.stdout.trim().split("\n").at(-1);
+}
+const bd = codigo => gestionar("shell", "-c", codigo);
+const estado = () => bd("import json; from tests.browser.sesiones_stk10c_django import instantanea; print(json.dumps(instantanea()))");
+
+async function iniciar() {
+    gestionar("migrate", "--noinput", "--verbosity", "0");
+    bd("from tests.browser.sesiones_stk10c_django import preparar_escenarios; preparar_escenarios(" + JSON.stringify(temporal) + ")");
+    const puerto = createServer();
+    await new Promise(resolve => puerto.listen(0, "127.0.0.1", resolve));
+    const direccion = "127.0.0.1:" + puerto.address().port;
+    await new Promise(resolve => puerto.close(resolve));
+    origen = "http://" + direccion;
+    django = spawn(python, ["manage.py", "runserver", "--noreload", direccion], {cwd: raiz, env});
+    django.stderr.on("data", datos => registro.push(datos.toString()));
+    for (let intento = 0; intento < 100; intento++) {
+        if (await fetch(origen + "/login/").then(r => r.ok).catch(() => false)) return;
+        await esperar(100);
+    }
+    throw new Error("Django no inició");
+}
+
+async function entrar(tab, username) {
+    await tab.goto(origen + "/login/");
+    const csrfmiddlewaretoken = await tab.locator(meta).getAttribute("content");
+    const resp = await tab.request.post(origen + "/login/", {
+        form: {username, password, csrfmiddlewaretoken}, maxRedirects: 0,
+    });
+    assert.equal(resp.status(), 302);
+}
+
+async function salir(tab) {
+    await tab.goto(origen + "/");
+    const respuesta = await tab.request.post(origen + "/logout/", {
+        headers: {"X-CSRFToken": await tab.locator(meta).getAttribute("content")}, maxRedirects: 0,
+    });
+    assert.equal(respuesta.status(), 302);
+}
+
+async function preparar(tab, caso, cuenta) {
+    const documento = await tab.goto(origen + caso.vista);
+    assert.equal(documento.status(), 200, caso.nombre);
+    const datos = {...caso.datos};
+    for (const nombre of caso.campos || []) {
+        datos[nombre] = await tab.locator(`main [name="${nombre}"]`).first().inputValue();
+    }
+    return {...caso, datos, cuenta: String(cuenta), token: await tab.locator(meta).getAttribute("content")};
+}
+
+async function enviar(tab, caso) {
+    return tab.evaluate(async ({destino, datos, clave, cuenta, token, excel}) => {
+        const headers = {"X-CSRFToken": token};
+        let body;
+        if (clave) {
+            Object.assign(headers, {
+                "Content-Type": "application/json", "Idempotency-Key": clave, "X-Stockex-Account": cuenta,
+            });
+            body = JSON.stringify(datos);
+        } else {
+            body = new FormData();
+            for (const [nombre, dato] of Object.entries(datos)) body.set(nombre, dato);
+            if (excel) body.set("archivo", new File([Uint8Array.from(excel)], "sintetico.xlsx"));
+        }
+        const respuesta = await fetch(destino, {method: "POST", body, headers, redirect: "manual"});
+        const json = respuesta.headers.get("Content-Type")?.includes("application/json");
+        return {estado: respuesta.status, datos: json ? await respuesta.json() : null};
+    }, caso);
+}
+
+const cambioVisibilidad = (tab, hidden) => tab.evaluate(valor => {
+    Object.defineProperty(document, "hidden", {value: valor, configurable: true});
+    document.dispatchEvent(new Event("visibilitychange"));
+}, hidden);
+
+try {
+    await iniciar();
+    const cfg = JSON.parse(await readFile(join(temporal, "config.json"), "utf8"));
+    const excel = Array.from(await readFile(join(temporal, "excel.xlsx")));
+    navegador = await chromium.launch({executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"]});
+    const contexto = await navegador.newContext();
+    if (process.env.POS_CDN_LOCAL) {
+        await contexto.route("https://cdn.jsdelivr.net/**", route => {
+            const archivo = basename(new URL(route.request().url()).pathname);
+            const path = join(process.env.POS_CDN_LOCAL, archivo);
+            const contentType = archivo.endsWith(".css") ? "text/css" : archivo.endsWith(".js")
+                ? "application/javascript" : "font/woff2";
+            return route.fulfill({path, contentType, headers: {"Access-Control-Allow-Origin": "*"}});
+        });
+    }
+    const anterior = await contexto.newPage();
+    const actual = await contexto.newPage();
+    const [a, b] = cfg.cuentas;
+    await entrar(actual, a);
+    const pendientes = [];
+    let urlRecibo;
+    for (const caso of cfg.casos) {
+        if (caso.nombre === "importación Excel") {
+            await anterior.goto(origen + caso.vista);
+            await anterior.locator("#archivo").setInputFiles(join(temporal, "excel.xlsx"));
+            await anterior.getByRole("button", {name: "Ver vista previa"}).click();
+            const enlace = anterior.getByRole("link", {name: "Consultar comprobante"});
+            urlRecibo = origen + await enlace.getAttribute("href");
+            pendientes.push({...caso, excel, datos: {
+                ...caso.datos, vista_previa: await anterior.locator('[name="vista_previa"]').inputValue(),
+            }, token: await anterior.locator(meta).getAttribute("content")});
+        } else {
+            pendientes.push(await preparar(anterior, caso, cfg.ids[0]));
+        }
+    }
+    const inicial = estado();
+
+    await salir(actual);
+    await entrar(actual, b);
+    await actual.goto(origen + "/");
+    const tokenB = await actual.locator(meta).getAttribute("content");
+    assert.notEqual(tokenB, pendientes.at(-1).token);
+    // Prueba un envío mientras la comprobación sigue pendiente y los demás tras un 503.
+    let liberarFallo, solicitudEnCurso;
+    const enCurso = new Promise(resolve => { solicitudEnCurso = resolve; });
+    const fallo = new Promise(resolve => { liberarFallo = resolve; });
+    await anterior.route(verificar, async route => {
+        solicitudEnCurso();
+        await fallo;
+        await route.fulfill({status: 503});
+    }, {times: 1});
+    await cambioVisibilidad(anterior, true);
+    await cambioVisibilidad(anterior, false);
+    await enCurso;
+    try {
+        assert.equal((await enviar(anterior, pendientes[0])).estado, 403);
+    } finally {
+        liberarFallo();
+    }
+    await anterior.locator("#stockex-sesion-sin-conexion").waitFor();
+    assert.equal(await anterior.locator("main").isVisible(), false);
+    for (const caso of pendientes) {
+        const respuesta = await enviar(anterior, caso);
+        assert.equal(respuesta.estado, 403, caso.nombre);
+        const firmados = {"alta de cliente": 0, "consolidación": 409,
+            "mantenimiento": 403, "importación Excel": 403};
+        const esperado = caso.clave ? 403 : firmados[caso.nombre];
+        if (esperado !== undefined) {
+            // El servidor coteja la cuenta del intento incluso con CSRF vigente.
+            const actualizada = await enviar(anterior, {...caso, token: tokenB});
+            assert.equal(actualizada.estado, esperado, caso.nombre);
+        }
+        console.log("OK cambio de cuenta y rechazo de escritura · " + caso.nombre);
+    }
+    assert.equal(estado(), inicial);
+    assert.equal((await actual.request.get(urlRecibo)).status(), 404);
+
+    await salir(actual);
+    await entrar(actual, a);
+    assert.equal((await actual.request.get(urlRecibo)).status(), 200);
+    await anterior.unroute(verificar);
+    await anterior.goto(origen + "/");
+    const ingreso = pendientes.find(caso => caso.nombre === "ingreso");
+    const vigente = await anterior.locator(meta).getAttribute("content");
+    const respuesta = await enviar(anterior, {...ingreso, token: vigente});
+    assert.equal(respuesta.estado, 200);
+    assert.equal(respuesta.datos.id, cfg.movimiento);
+    assert.equal(respuesta.datos.repetida, true);
+    assert.equal(estado(), inicial);
+    console.log("OK recuperación del ingreso y aislamiento del comprobante de Excel");
+
+    const edicion = pendientes.find(caso => caso.nombre === "edición de cliente");
+    bd(`from django.contrib.auth.models import Group, Permission; Group.objects.get(pk=${cfg.permisos}).permissions.remove(Permission.objects.get(codename="change_cliente"))`);
+    assert.equal((await enviar(anterior, {...edicion, token: vigente})).estado, 403);
+    bd("from django.contrib.sessions.models import Session; from django.utils import timezone; Session.objects.update(expire_date=timezone.now())");
+    const vencida = await enviar(anterior, {...ingreso, token: vigente});
+    assert.ok([0, 403].includes(vencida.estado), "Una sesión vencida debe redirigir o denegar");
+    assert.equal(estado(), inicial);
+    console.log("OK permiso revocado y sesión vencida sin escrituras");
+
+    await entrar(actual, a);
+    await anterior.goto(origen + "/");
+    await anterior.evaluate(() => {
+        const abierto = document.createElement("div");
+        abierto.id = "contenido-sintetico-visible";
+        abierto.style.visibility = "visible";
+        abierto.textContent = "Contenido autorizado durante la sesión";
+        document.body.append(abierto);
+    });
+    await anterior.route(verificar, route => route.abort("internetdisconnected"), {times: 1});
+    await cambioVisibilidad(anterior, true);
+    await cambioVisibilidad(anterior, false);
+    const aviso = anterior.locator("#stockex-sesion-sin-conexion");
+    const reintentar = anterior.getByRole("button", {name: "Volver a intentar"});
+    await aviso.waitFor();
+    assert.equal(await anterior.locator("main").isVisible(), false);
+    assert.equal(await anterior.locator("#contenido-sintetico-visible").isVisible(), false);
+    await anterior.route(verificar, route => route.fulfill({status: 503}), {times: 1});
+    await reintentar.click();
+    await aviso.waitFor();
+    await anterior.evaluate(() => window.dispatchEvent(new Event("online")));
+    await anterior.locator("main").waitFor();
+    console.log("OK desconexión, HTTP 503 y recuperación sin mostrar datos privados");
+
+    let soltar, confirmarSolicitud;
+    const demorada = new Promise(resolve => { confirmarSolicitud = resolve; });
+    const continuar = new Promise(resolve => { soltar = resolve; });
+    let indicarEntrega;
+    const entrega = new Promise(resolve => { indicarEntrega = resolve; });
+    await anterior.route(verificar, async route => {
+        const respuesta = await route.fetch();
+        assert.equal(respuesta.status(), 204);
+        confirmarSolicitud();
+        await continuar;
+        await route.fulfill({response: respuesta}).catch(() => {});
+        indicarEntrega();
+    }, {times: 1});
+    await anterior.evaluate(() => {
+        window.dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true}));
+        window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+    });
+    await demorada;
+    await cambioVisibilidad(anterior, true);
+    await salir(actual);
+    await entrar(actual, b);
+    soltar();
+    await entrega;
+    assert.equal(await anterior.locator("main").isVisible(), false);
+    await Promise.all([
+        anterior.waitForResponse(r => r.url().endsWith("/sesion/vigente/") && r.status() === 403),
+        cambioVisibilidad(anterior, false),
+    ]);
+    console.log("OK restauración y respuesta tardía de una sesión anterior descartada");
+} catch (error) {
+    console.error(registro.slice(-18).join(""));
+    throw error;
+} finally {
+    await navegador?.close();
+    if (django && django.exitCode === null) {
+        django.kill();
+        await new Promise(resolve => django.once("exit", resolve));
+    }
+    await rm(temporal, {recursive: true, force: true});
+}

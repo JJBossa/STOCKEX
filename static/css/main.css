@@ -796,3 +796,8 @@ dialog::backdrop { background: var(--stockex-overlay); }
 
 .primer-uso-mensaje { border-inline-start: 4px solid var(--stockex-info); }
 .spin { display: inline-block; animation: stockex-giro 1s linear infinite; }
+
+/* Mantiene privada la página mientras se comprueba la sesión. */
+body[data-stockex-sesion-pendiente] > :not(#stockex-verificacion-sesion) {
+    display: none !important;
+}
