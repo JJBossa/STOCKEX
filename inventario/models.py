@@ -510,7 +510,7 @@ class Cotizacion(models.Model):
         ('rechazada', 'Rechazada'),
         ('vencida', 'Vencida'),
     ]
-    
+
     numero_cotizacion = models.CharField(max_length=50, unique=True, verbose_name="Número de Cotización")
     cliente = models.ForeignKey('Cliente', on_delete=models.SET_NULL, null=True, blank=True, related_name='cotizaciones', verbose_name="Cliente")
     usuario = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, verbose_name="Vendedor")
@@ -528,25 +528,47 @@ class Cotizacion(models.Model):
     notas = models.TextField(blank=True, null=True, verbose_name="Notas")
     convertida_en_venta = models.ForeignKey('Venta', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Convertida en Venta")
 
+    clave_solicitud = models.UUIDField(null=True, editable=False)
+    huella_solicitud = models.CharField(max_length=64, blank=True, editable=False)
+
     class Meta:
+        permissions = (
+            (
+                "aplicar_descuento_cotizacion",
+                "Puede aplicar descuentos en cotizaciones",
+            ),
+        )
+        constraints = [
+            models.UniqueConstraint(
+                fields=["usuario", "clave_solicitud"],
+                name="cotizacion_clave_unica_por_usuario",
+            )
+        ]
         verbose_name = "Cotización"
         verbose_name_plural = "Cotizaciones"
         ordering = ['-fecha_creacion']
 
     def __str__(self):
         return f"Cotización #{self.numero_cotizacion} - {self.cliente_nombre} - ${self.total:,.0f}"
-    
+
     def save(self, *args, **kwargs):
         if not self.numero_cotizacion:
-            from datetime import datetime
-            timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
-            self.numero_cotizacion = f"COT-{timestamp}"
+            self.numero_cotizacion = f"COT-{uuid.uuid4().hex}"
         super().save(*args, **kwargs)
-    
+
     @property
     def esta_vencida(self):
         from django.utils import timezone
-        return timezone.now().date() > self.fecha_vencimiento and self.estado == 'pendiente'
+
+        return self.estado == "vencida" or (
+            self.estado in ("pendiente", "aprobada")
+            and timezone.localdate() > self.fecha_vencimiento
+        )
+
+    @property
+    def estado_visible(self):
+        return "Vencida" if self.esta_vencida else self.get_estado_display()
+
 
 class ItemCotizacion(models.Model):
     """Items de una cotización"""

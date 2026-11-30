@@ -10,12 +10,12 @@
             <i class="bi bi-arrow-left"></i> Volver al Inicio
         </a>
         {% if es_admin %}
-        <a href="{% url 'crear_transferencia' %}" class="btn btn-success">
+        {% if perms.inventario.add_transferencia %}<a href="{% url 'crear_transferencia' %}" class="btn btn-success">
             <i class="bi bi-arrow-left-right"></i> Nueva Transferencia
-        </a>
-        <a href="{% url 'crear_almacen' %}" class="btn btn-primary">
+        </a>{% endif %}
+        {% if perms.inventario.add_almacen %}<a href="{% url 'crear_almacen' %}" class="btn btn-primary">
             <i class="bi bi-plus-circle"></i> Nuevo Almacén
-        </a>
+        </a>{% endif %}
         {% endif %}
     </div>
 </div>
@@ -76,9 +76,9 @@
                         <i class="bi bi-eye"></i> Ver Stock
                     </a>
                     {% if es_admin %}
-                    <a href="{% url 'editar_almacen' almacen.id %}" class="btn btn-sm btn-outline-secondary">
+                    {% if perms.inventario.change_almacen %}<a href="{% url 'editar_almacen' almacen.id %}" class="btn btn-sm btn-outline-secondary">
                         <i class="bi bi-pencil"></i>
-                    </a>
+                    </a>{% endif %}
                     {% endif %}
                 </div>
             </div>
@@ -90,7 +90,7 @@
 <div class="alert alert-info">
     <i class="bi bi-info-circle"></i> No hay almacenes registrados.
     {% if es_admin %}
-    <a href="{% url 'crear_almacen' %}" class="alert-link">Crear el primer almacén</a>
+    {% if perms.inventario.add_almacen %}<a href="{% url 'crear_almacen' %}" class="alert-link">Crear el primer almacén</a>{% endif %}
     {% endif %}
 </div>
 {% endif %}

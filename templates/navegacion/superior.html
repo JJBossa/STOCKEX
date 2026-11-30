@@ -27,16 +27,11 @@
                 {% if not es_administrador_nav %}
                 <li><a class="dropdown-item" href="{% url 'dashboard_usuario' %}"><i class="bi bi-speedometer2" aria-hidden="true"></i> {{ t.Dashboard|default:'Dashboard' }}</a></li>
                 {% endif %}
+                <li><a class="dropdown-item" href="{% url 'centro_notificaciones' %}"><i class="bi bi-bell" aria-hidden="true"></i> Notificaciones</a></li>
                 <li><a class="dropdown-item" href="{% url 'mis_favoritos' %}"><i class="bi bi-star" aria-hidden="true"></i> Mis favoritos</a></li>
                 <li><a class="dropdown-item" href="{% url 'inicio' %}#ayuda-flotante"><i class="bi bi-question-circle" aria-hidden="true"></i> Ayuda</a></li>
                 <li><hr class="dropdown-divider"></li>
                 <li><h2 class="dropdown-header">Configuración</h2></li>
-                {% if es_administrador_nav %}
-                {% if perms.inventario.eliminar_ventas_definitivamente and perms.inventario.view_venta or perms.inventario.limpiar_sesiones_prueba and perms.inventario.view_venta and perms.inventario.consultar_cierres_caja and perms.inventario.consultar_cuentas_por_cobrar and perms.inventario.consultar_correo_cierre %}
-                <li><a class="dropdown-item" href="{% url 'mantenimiento_financiero' %}"><i class="bi bi-tools" aria-hidden="true"></i> Mantenimiento financiero</a></li>
-                {% endif %}
-                <li><a class="dropdown-item" href="{% url 'gestionar_backups' %}"><i class="bi bi-database" aria-hidden="true"></i> Copias de seguridad</a></li>
-                {% endif %}
                 <li>
                     <form class="stockex-account-settings" action="{% url 'cambiar_idioma' %}" method="post">
                         {% csrf_token %}

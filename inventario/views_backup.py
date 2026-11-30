@@ -1,136 +1,143 @@
-import logging
-
-from django.shortcuts import render, redirect
-from django.contrib.auth.decorators import login_required
-from django.contrib import messages
-from django.http import HttpResponse, JsonResponse
-from django.core import serializers
-from django.core.management import call_command
-from django.conf import settings
-from io import StringIO
 import json
-import os
+import logging
+import re
 from datetime import datetime
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from uuid import uuid4
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core import serializers
+from django.core.exceptions import PermissionDenied
+from django.http import FileResponse, Http404, JsonResponse
+from django.shortcuts import redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST, require_safe
+
+from .models import (
+    Categoria,
+    Factura,
+    ItemFactura,
+    MovimientoStock,
+    Producto,
+    Proveedor,
+)
 from .utils import es_administrador
 
 logger = logging.getLogger(__name__)
+NOMBRE_COPIA = re.compile(r"backup_[0-9]{8}_[0-9]{6}(?:_[0-9a-f]{32})?\.json")
+
+
+def directorio_backups():
+    return Path(__file__).resolve().parent.parent.parent / "backups"
 
 
 @login_required
+@require_POST
 def crear_backup(request):
-    """Crea un backup de la base de datos desde la interfaz web"""
-    if not es_administrador(request.user):
-        messages.error(request, 'No tienes permisos para realizar esta acción.')
-        return redirect('inicio')
-    
-    if request.method == 'POST':
-        try:
-            BASE_DIR = Path(__file__).resolve().parent.parent.parent
-            backup_dir = BASE_DIR / 'backups'
-            backup_dir.mkdir(exist_ok=True)
-            
-            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-            backup_file = backup_dir / f'backup_{timestamp}.json'
-            
-            # Exportar datos
-            from inventario.models import Producto, Categoria, Proveedor, Factura, ItemFactura, MovimientoStock
-            
-            datos = {}
-            datos['categorias'] = serializers.serialize('json', Categoria.objects.all())
-            datos['productos'] = serializers.serialize('json', Producto.objects.all())
-            datos['proveedores'] = serializers.serialize('json', Proveedor.objects.all())
-            datos['facturas'] = serializers.serialize('json', Factura.objects.all())
-            datos['items_factura'] = serializers.serialize('json', ItemFactura.objects.all())
-            datos['movimientos_stock'] = serializers.serialize('json', MovimientoStock.objects.all())
-            datos['metadata'] = {
-                'fecha_backup': datetime.now().isoformat(),
-                'usuario': request.user.username,
-                'total_productos': Producto.objects.count(),
-                'total_categorias': Categoria.objects.count(),
-            }
-            
-            with open(backup_file, 'w', encoding='utf-8') as f:
-                json.dump(datos, f, indent=2, ensure_ascii=False)
-            
-            file_size = backup_file.stat().st_size / 1024  # KB
-            
-            messages.success(request, f'Backup creado exitosamente: {backup_file.name} ({file_size:.2f} KB)')
-            return redirect('gestionar_backups')
-        except Exception:
-            logger.exception("No se pudo crear la copia de seguridad.")
-            messages.error(
-                request,
-                "No se pudo crear la copia de seguridad. "
-                "Vuelve a intentarlo y avisa al administrador si el problema continúa.",
-            )
-            return redirect("gestionar_backups")
+    if not request.user.is_superuser:
+        raise PermissionDenied
 
+    temporal = None
+    try:
+        directorio = directorio_backups()
+        directorio.mkdir(exist_ok=True)
+        fecha = timezone.localtime()
+        destino = directorio / f"backup_{fecha:%Y%m%d_%H%M%S}_{uuid4().hex}.json"
+        datos = {
+            nombre: serializers.serialize("json", modelo.objects.all())
+            for nombre, modelo in (
+                ("categorias", Categoria),
+                ("productos", Producto),
+                ("proveedores", Proveedor),
+                ("facturas", Factura),
+                ("items_factura", ItemFactura),
+                ("movimientos_stock", MovimientoStock),
+            )
+        }
+        datos["metadata"] = {
+            "fecha_backup": fecha.isoformat(),
+            "usuario": request.user.username,
+            "total_productos": Producto.objects.count(),
+            "total_categorias": Categoria.objects.count(),
+        }
+        with NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=directorio, delete=False
+        ) as archivo:
+            temporal = Path(archivo.name)
+            json.dump(datos, archivo, indent=2, ensure_ascii=False)
+        temporal.replace(destino)
+        messages.success(request, f"Copia de catálogo creada: {destino.name}.")
+    except Exception:
+        logger.exception("No se pudo crear la copia de catálogo.")
+        messages.error(
+            request, "No se pudo crear la copia de catálogo. Vuelve a intentarlo."
+        )
+    finally:
+        if temporal:
+            try:
+                temporal.unlink(missing_ok=True)
+            except OSError:
+                logger.exception("No se pudo retirar el archivo temporal de copia.")
     return redirect("gestionar_backups")
 
 
 @login_required
+@require_safe
 def gestionar_backups(request):
-    """Gestiona los backups creados"""
     if not es_administrador(request.user):
-        messages.error(request, 'No tienes permisos para acceder a esta sección.')
-        return redirect('inicio')
-    
-    BASE_DIR = Path(__file__).resolve().parent.parent.parent
-    backup_dir = BASE_DIR / 'backups'
-    backup_dir.mkdir(exist_ok=True)
-    
+        return redirect("inicio")
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
     backups = []
-    for file in sorted(backup_dir.glob('backup_*.json'), reverse=True):
-        stat = file.stat()
-        backups.append({
-            'nombre': file.name,
-            'ruta': str(file),
-            'tamaño': stat.st_size / 1024,  # KB
-            'fecha': datetime.fromtimestamp(stat.st_mtime)
-        })
-    
-    context = {
-        'backups': backups,
-        'es_admin': True,
-    }
-    
-    return render(request, 'inventario/gestionar_backups.html', context)
+    for archivo in sorted(directorio_backups().glob("backup_*.json"), reverse=True):
+        if (
+            not NOMBRE_COPIA.fullmatch(archivo.name)
+            or archivo.is_symlink()
+            or not archivo.is_file()
+        ):
+            continue
+        try:
+            datos = archivo.stat()
+        except FileNotFoundError:
+            continue
+        backups.append(
+            {
+                "nombre": archivo.name,
+                "tamaño": datos.st_size / 1024,
+                "fecha": datetime.fromtimestamp(
+                    datos.st_mtime, tz=timezone.get_current_timezone()
+                ),
+            }
+        )
+    return render(request, "inventario/gestionar_backups.html", {"backups": backups})
+
 
 @login_required
+@require_safe
 def descargar_backup(request, nombre_archivo):
-    """Descarga un archivo de backup"""
-    if not es_administrador(request.user):
-        messages.error(request, 'No tienes permisos para realizar esta acción.')
-        return redirect('inicio')
-    
-    BASE_DIR = Path(__file__).resolve().parent.parent.parent
-    backup_file = BASE_DIR / 'backups' / nombre_archivo
-    
-    if not backup_file.exists():
-        messages.error(request, 'El archivo de backup no existe.')
-        return redirect('gestionar_backups')
-    
-    with open(backup_file, 'rb') as f:
-        response = HttpResponse(f.read(), content_type='application/json')
-        response['Content-Disposition'] = f'attachment; filename="{nombre_archivo}"'
-        return response
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    if not NOMBRE_COPIA.fullmatch(nombre_archivo):
+        raise Http404
+    backup = directorio_backups() / nombre_archivo
+    if backup.is_symlink() or not backup.is_file():
+        raise Http404
+    try:
+        return FileResponse(
+            backup.open("rb"), as_attachment=True, filename=nombre_archivo
+        )
+    except FileNotFoundError as error:
+        raise Http404 from error
+
 
 @login_required
+@require_POST
 def eliminar_backup(request, nombre_archivo):
-    """Elimina un archivo de backup"""
-    if not es_administrador(request.user):
-        messages.error(request, 'No tienes permisos para realizar esta acción.')
-        return redirect('inicio')
-    
-    if request.method == 'POST':
-        BASE_DIR = Path(__file__).resolve().parent.parent.parent
-        backup_file = BASE_DIR / 'backups' / nombre_archivo
-        
-        if backup_file.exists():
-            backup_file.unlink()
-            messages.success(request, f'Backup "{nombre_archivo}" eliminado exitosamente.')
-        else:
-            messages.error(request, 'El archivo de backup no existe.')
-    
-    return redirect('gestionar_backups')
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    return JsonResponse(
+        {"error": "La eliminación de copias está suspendida."}, status=423
+    )

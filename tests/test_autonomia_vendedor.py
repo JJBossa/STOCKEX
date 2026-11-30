@@ -9,8 +9,8 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
-from inventario.management.commands.crear_grupos_permisos import VENDEDOR
 from inventario.models import (
     Cliente,
     CuentaPorCobrar,
@@ -124,6 +124,28 @@ def test_jornada_y_trazabilidad_de_vendedor(client, vendedor, admin_user, produc
     assert PagoCliente.objects.filter(sesion_caja=sesion, usuario=vendedor).count() == 3
     assert Venta.objects.filter(sesion_caja=sesion, usuario=vendedor).count() == 5
 
+    cotizacion = post(
+        client,
+        "crear_cotizacion",
+        {
+            "cliente_id": cliente.pk,
+            "fecha_vencimiento": timezone.localdate().isoformat(),
+            "items": [{"producto_id": producto.pk, "cantidad": 2}],
+        },
+        **{"X-Stockex-Account": str(vendedor.pk)},
+    )
+    assert cotizacion.status_code == 201
+    datos_cotizacion = cotizacion.json()
+    assert datos_cotizacion["total"] == 20_000
+    assert client.get(datos_cotizacion["detalle"]).status_code == 200
+    assert (
+        client.get(
+            reverse("imprimir_cotizacion", args=[datos_cotizacion["cotizacion_id"]]),
+            {"tipo": "a4"},
+        )["Content-Type"]
+        == "application/pdf"
+    )
+
     sesion.refresh_from_db()
     cierre = post(
         client,
@@ -153,6 +175,8 @@ def test_jornada_y_trazabilidad_de_vendedor(client, vendedor, admin_user, produc
     )
     assert client.get(reverse("detalle_venta", args=[externa.pk])).status_code == 404
     assert b"EXTERNA-STK" not in client.get(reverse("listar_ventas")).content
+    assert client.post(reverse("logout")).status_code == 302
+    assert client.get(reverse("inicio")).status_code == 302
 
 
 def test_alta_pos_restringida_csrf_identidad_y_revocacion(vendedor, admin_user):
@@ -337,18 +361,24 @@ def test_migracion_aditiva_repetible_y_permiso_antes_de_post_migrate():
         assert vendedor.permissions.filter(codename="crear_cliente_pos").exists()
         assert administrador.permissions.filter(codename="crear_cliente_pos").exists()
         permisos = set(vendedor.permissions.values_list("codename", flat=True))
-        assert VENDEDOR["inventario"] <= permisos and otro.codename in permisos
+        historicos = {
+            permiso
+            for permisos_modelo in migracion.PERMISOS_VENDEDOR.values()
+            for permiso in permisos_modelo
+        }
+        assert historicos <= permisos and otro.codename in permisos
         with connection.schema_editor() as editor:
             migracion.asignar_permisos(estado.apps, editor)
         call_command("migrate", "inventario", verbosity=0)
         call_command("crear_grupos_permisos", stdout=StringIO())
-        assert set(vendedor.permissions.values_list("codename", flat=True)) == permisos
+        esperados = permisos | {"view_cotizacion", "add_cotizacion"}
+        assert set(vendedor.permissions.values_list("codename", flat=True)) == esperados
         assert administrador.permissions.filter(pk=otro.pk).exists()
         assert User.objects.get(pk=usuario.pk).groups.get() == vendedor
         assert Cliente.objects.get(pk=existente.pk).limite_credito == 300
 
         MigrationExecutor(connection).migrate(anterior)
-        assert set(vendedor.permissions.values_list("codename", flat=True)) == permisos
+        assert set(vendedor.permissions.values_list("codename", flat=True)) == esperados
     finally:
         ejecutor = MigrationExecutor(connection)
         ejecutor.migrate(ejecutor.loader.graph.leaf_nodes())

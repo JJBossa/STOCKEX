@@ -21,6 +21,9 @@ SECCIONES = {
             "eliminar_producto",
             "detalle_producto",
             "importar_productos_excel",
+            "historial_precios",
+            "imprimir_etiquetas",
+            "imprimir_lista_precios",
         ),
     ),
     "clientes": (
@@ -36,19 +39,19 @@ SECCIONES = {
         ),
     ),
     "movimientos": (
-        "Movimientos",
+        "Movimientos de stock",
         ("listar_movimientos", "registrar_movimiento_stock"),
     ),
     "almacenes": ("Almacenes", ("almacen", "transferencia")),
     "compras": (
-        "Compras",
+        "Órdenes de compra",
         ("listar_ordenes_compra", "orden_compra", "recibir_mercancia"),
     ),
     "cotizaciones": ("Cotizaciones", ("cotizacion",)),
     "proveedores": ("Proveedores", ("gestionar_proveedores",)),
     "facturas": ("Facturas", ("factura",)),
     "reportes": (
-        "Reportes",
+        "Reportes programados",
         (
             "reportes_avanzados",
             "graficos_ventas",
@@ -56,6 +59,21 @@ SECCIONES = {
             "listar_reportes_programados",
         ),
     ),
+    "ajustes": ("Ajustes de inventario", ("ajuste",)),
+    "devoluciones": ("Devoluciones", ("devolucion",)),
+    "exportaciones": (
+        "Exportación avanzada",
+        ("exportacion_avanzada", "exportar_datos_avanzado"),
+    ),
+    "auditoria": (
+        "Registros de auditoría",
+        ("listar_logs", "detalle_log", "exportar_logs"),
+    ),
+    "mantenimiento": (
+        "Mantenimiento financiero",
+        ("mantenimiento_financiero", "limpieza_"),
+    ),
+    "notificaciones": ("Notificaciones", ("centro_notificaciones",)),
     "dashboard": ("Dashboard", ("dashboard",)),
     "usuarios": (
         "Usuarios",
@@ -67,9 +85,17 @@ SECCIONES = {
             "eliminar_usuario",
         ),
     ),
-    "categorias": ("Categorías", ("gestionar_categorias",)),
-    "backups": ("Copias de seguridad", ("gestionar_backups",)),
+    "categorias": ("Categorías", ("gestionar_categorias", "editar_categoria_ajax")),
+    "backups": ("Copias de seguridad", ("backup",)),
     "favoritos": ("Mis favoritos", ("mis_favoritos",)),
+}
+
+
+GRUPOS = {
+    "gestion": {"productos", "categorias", "clientes", "usuarios"},
+    "inventario": {"almacenes", "movimientos", "ajustes"},
+    "comercial": {"proveedores", "facturas", "compras", "devoluciones"},
+    "avanzada": {"reportes", "exportaciones", "auditoria", "backups", "mantenimiento"},
 }
 
 
@@ -80,7 +106,10 @@ def seccion_stockex(resolver_match, es_administrador=False):
         if any(nombre in ruta for nombre in nombres):
             if clave == "ventas" and not es_administrador:
                 titulo = "Mis ventas"
-            return {"clave": clave, "titulo": titulo, "ruta": ruta}
+            grupo = next(
+                (grupo for grupo, claves in GRUPOS.items() if clave in claves), ""
+            )
+            return {"clave": clave, "titulo": titulo, "ruta": ruta, "grupo": grupo}
     return {"clave": "", "titulo": "STOCKEX", "ruta": ruta}
 
 

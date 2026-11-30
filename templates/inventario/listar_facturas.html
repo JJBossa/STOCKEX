@@ -11,9 +11,9 @@
             <i class="bi bi-arrow-left"></i> Volver al Inicio
         </a>
         {% if es_admin %}
-        <a href="{% url 'subir_factura' %}" class="btn btn-primary">
+        {% if perms.inventario.add_factura %}<a href="{% url 'subir_factura' %}" class="btn btn-primary">
             <i class="bi bi-upload"></i> Subir Factura
-        </a>
+        </a>{% endif %}
         {% endif %}
     </div>
 </div>
@@ -91,13 +91,13 @@
                         </a>
                         {% if es_admin %}
                         {% if factura.estado == 'pendiente' %}
-                        <a href="{% url 'editar_factura' factura.id %}" class="btn btn-warning">
+                        {% if perms.inventario.change_factura %}<a href="{% url 'editar_factura' factura.id %}" class="btn btn-warning">
                             <i class="bi bi-pencil"></i>
-                        </a>
+                        </a>{% endif %}
                         {% endif %}
-                        <a href="{% url 'eliminar_factura' factura.id %}" class="btn btn-danger">
+                        {% if perms.inventario.delete_factura %}<a href="{% url 'eliminar_factura' factura.id %}" class="btn btn-danger">
                             <i class="bi bi-trash"></i>
-                        </a>
+                        </a>{% endif %}
                         {% endif %}
                     </div>
                 </td>

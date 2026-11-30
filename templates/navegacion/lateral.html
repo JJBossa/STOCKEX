@@ -33,13 +33,16 @@
             {% if perms.inventario.view_producto %}
                 {% include "navegacion/enlace.html" with clave="productos" ruta="productos" icono="boxes" etiqueta="Productos" %}
             {% endif %}
+
+    {% if perms.inventario.view_cotizacion %}
+        {% include "navegacion/enlace.html" with clave="cotizaciones" ruta="listar_cotizaciones" icono="file-earmark-text" etiqueta="Cotizaciones" %}
+    {% elif perms.inventario.add_cotizacion and perms.inventario.view_producto %}
+        {% include "navegacion/enlace.html" with clave="cotizaciones" ruta="crear_cotizacion" icono="file-earmark-text" etiqueta="Nueva cotización" %}
+    {% endif %}
         </ul>
-        {% if perms.auth.view_user or perms.inventario.view_cotizacion or perms.inventario.view_movimientostock %}
+        {% if perms.auth.view_user or perms.inventario.view_movimientostock %}
         <h2 class="stockex-nav-group" id="stockex-nav-gestion">Gestión</h2>
         <ul aria-labelledby="stockex-nav-gestion">
-            {% if perms.inventario.view_cotizacion %}
-                {% include "navegacion/enlace.html" with clave="cotizaciones" ruta="listar_cotizaciones" icono="file-earmark-text" etiqueta="Cotizaciones" %}
-            {% endif %}
             {% if perms.inventario.view_movimientostock %}
                 {% include "navegacion/enlace.html" with clave="movimientos" ruta="listar_movimientos" icono="arrow-left-right" etiqueta="Movimientos" %}
             {% endif %}

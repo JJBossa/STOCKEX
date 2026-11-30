@@ -4,36 +4,36 @@ from django.contrib import messages
 from django.db.models import Sum, Count, Q
 from django.core.paginator import Paginator
 from django.http import JsonResponse
-from .access import administrador_requerido, permiso_requerido
-from .models import Factura, ItemFactura, Proveedor, Producto, HistorialCambio, Categoria
+from .access import operaciones_financieras_suspendidas, permiso_requerido
+from .models import Factura, ItemFactura, Proveedor, Producto
 from .forms_facturas import FacturaForm, ItemFacturaForm, ProveedorForm
 from .utils_ocr import extraer_texto_ocr, extraer_items_factura
-from .utils import es_administrador, registrar_cambio
+from .utils import es_administrador
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 
 
-@administrador_requerido
+@permiso_requerido("inventario.view_factura", administrativo=True)
 def listar_facturas(request):
     """Lista todas las facturas"""
     facturas = Factura.objects.all().order_by('-fecha_subida')
-    
+
     # Filtros
     estado = request.GET.get('estado', '')
     if estado:
         facturas = facturas.filter(estado=estado)
-    
-    proveedor_id = request.GET.get('proveedor', '')
-    if proveedor_id:
+
+    proveedor_id = request.GET.get("proveedor", "")
+    if proveedor_id.isascii() and proveedor_id.isdecimal() and len(proveedor_id) <= 10:
         facturas = facturas.filter(proveedor_id=proveedor_id)
-    
+
     # Paginación
     paginator = Paginator(facturas, 20)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
-    
+
     proveedores = Proveedor.objects.all().order_by('nombre')
-    
+
     context = {
         'facturas': page_obj,
         'proveedores': proveedores,
@@ -41,15 +41,18 @@ def listar_facturas(request):
         'proveedor_filtro': proveedor_id,
         'es_admin': es_administrador(request.user),
     }
-    
+
     return render(request, 'inventario/listar_facturas.html', context)
+
 
 @login_required
 def subir_factura(request):
     """Vista para subir una nueva factura"""
     if not es_administrador(request.user):
         messages.error(request, 'No tienes permisos para realizar esta acción.')
-        return redirect('inicio')
+        return redirect("inicio")
+    if not request.user.has_perm("inventario.add_factura"):
+        raise PermissionDenied
 
     if request.method == 'POST':
         form = FacturaForm(request.POST, request.FILES)
@@ -62,7 +65,7 @@ def subir_factura(request):
             # =====================
             texto_extraido = ""
             usar_celery = not getattr(settings, 'CELERY_TASK_ALWAYS_EAGER', False)
-            
+
             try:
                 # Intentar usar Celery si está disponible
                 if usar_celery:
@@ -84,11 +87,11 @@ def subir_factura(request):
                             request,
                             f'Celery no disponible ({str(celery_error)}). Procesando OCR de forma síncrona...'
                         )
-                
+
                 # Procesar de forma síncrona si Celery no está disponible o falló
                 if not usar_celery:
                     ruta_imagen = factura.archivo.path
-                    
+
                     # Verificar que el archivo existe
                     import os
                     if not os.path.exists(ruta_imagen):
@@ -97,7 +100,7 @@ def subir_factura(request):
                         texto_extraido = extraer_texto_ocr(ruta_imagen)
                         factura.texto_extraido = texto_extraido
                         factura.save()
-                        
+
                         # Debug: mostrar longitud del texto extraído
                         if texto_extraido:
                             messages.success(
@@ -110,7 +113,7 @@ def subir_factura(request):
                                 'OCR completado pero no se extrajo texto. '
                                 'Verifica que la imagen sea legible y tenga buena calidad.'
                             )
-                        
+
             except Exception as e:
                 import traceback
                 error_detalle = traceback.format_exc()
@@ -155,8 +158,8 @@ def subir_factura(request):
             if not items_detectados:
                 messages.info(
                     request,
-                    'Factura subida correctamente. No se detectaron items automáticamente. '
-                    'Puedes agregarlos manualmente en la siguiente pantalla.'
+                    "Factura subida correctamente. No se detectaron items automáticamente. "
+                    "La factura queda guardada como borrador.",
                 )
             else:
                 messages.success(
@@ -164,7 +167,11 @@ def subir_factura(request):
                     f'Factura procesada exitosamente. Se detectaron {len(items_detectados)} item(s).'
                 )
 
-            return redirect('editar_factura', factura_id=factura.id)
+            if request.user.has_perm("inventario.change_factura"):
+                return redirect("editar_factura", factura_id=factura.id)
+            if request.user.has_perm("inventario.view_factura"):
+                return redirect("detalle_factura", factura_id=factura.id)
+            return redirect("inicio")
     else:
         form = FacturaForm()
 
@@ -178,100 +185,26 @@ def editar_factura(request, factura_id):
     """Vista para editar y confirmar items de una factura"""
     if not es_administrador(request.user):
         messages.error(request, 'No tienes permisos para realizar esta acción.')
-        return redirect('inicio')
-    
+        return redirect("inicio")
+    if not request.user.has_perm("inventario.change_factura"):
+        raise PermissionDenied
+
     factura = get_object_or_404(Factura, id=factura_id)
     items = factura.items.all()
     productos = Producto.objects.filter(activo=True).order_by('nombre')
-    
+
     if request.method == 'POST':
-        if 'confirmar' in request.POST:
-            # Procesar creación de productos y actualización de stock
-            productos_creados = 0
-            items_actualizados = 0
-            
-            for item in items:
-                # Verificar si se debe crear un nuevo producto
-                crear_producto = request.POST.get(f'crear_producto_{item.id}', '') == 'on'
-                
-                if crear_producto and not item.producto:
-                    # Crear nuevo producto desde el item
-                    try:
-                        # Obtener categoría por defecto o primera disponible
-                        categoria = Categoria.objects.first()
-                        
-                        nuevo_producto = Producto.objects.create(
-                            nombre=item.nombre_producto,
-                            precio=item.precio_unitario,
-                            stock=item.cantidad,
-                            categoria=categoria,
-                            activo=True
-                        )
-                        
-                        item.producto = nuevo_producto
-                        item.save()
-                        
-                        # Registrar creación
-                        registrar_cambio(
-                            nuevo_producto,
-                            request.user,
-                            'crear',
-                            descripcion=f'Producto creado desde factura {factura.numero_factura or factura.id}'
-                        )
-                        
-                        productos_creados += 1
-                        items_actualizados += 1
-                        
-                    except Exception as e:
-                        messages.error(request, f'Error al crear producto {item.nombre_producto}: {str(e)}')
-                
-                elif item.producto and not item.stock_actualizado:
-                    # Actualizar stock de producto existente
-                    stock_anterior = item.producto.stock
-                    item.producto.stock += item.cantidad
-                    
-                    # Actualizar precio si es diferente
-                    if item.producto.precio != item.precio_unitario:
-                        item.producto.precio = item.precio_unitario
-                    
-                    item.producto.save()
-                    
-                    # Registrar cambio
-                    registrar_cambio(
-                        item.producto,
-                        request.user,
-                        'stock',
-                        'stock',
-                        stock_anterior,
-                        item.producto.stock,
-                        f'Actualizado desde factura {factura.numero_factura or factura.id}'
-                    )
-                    
-                    item.stock_actualizado = True
-                    item.save()
-                    items_actualizados += 1
-            
-            factura.estado = 'procesada'
-            factura.procesado_por = request.user
-            factura.save()
-            
-            mensaje = f'Factura procesada exitosamente. '
-            if productos_creados > 0:
-                mensaje += f'Se crearon {productos_creados} producto(s) nuevo(s). '
-            if items_actualizados > 0:
-                mensaje += f'Stock actualizado para {items_actualizados} item(s).'
-            
-            messages.success(request, mensaje)
-            return redirect('detalle_factura', factura_id=factura.id)
-        
-        elif 'guardar_items' in request.POST:
+        if "confirmar" in request.POST:
+            return operaciones_financieras_suspendidas()
+
+        elif "guardar_items" in request.POST:
             # Guardar cambios en items
             for item in items:
                 producto_id = request.POST.get(f'producto_{item.id}')
                 nombre_producto = request.POST.get(f'nombre_producto_{item.id}')
                 cantidad = request.POST.get(f'cantidad_{item.id}')
                 precio = request.POST.get(f'precio_{item.id}')
-                
+
                 if producto_id:
                     item.producto_id = producto_id if producto_id != '' else None
                 if nombre_producto:
@@ -287,16 +220,16 @@ def editar_factura(request, factura_id):
                         item.precio_unitario = int(precio_limpio) if precio_limpio else 0
                     except:
                         pass
-                
+
                 item.save()
-            
+
             # Recalcular total
             factura.total = items.aggregate(total=Sum('subtotal'))['total'] or 0
             factura.save()
-            
+
             messages.success(request, 'Items actualizados correctamente.')
             return redirect('editar_factura', factura_id=factura.id)
-        
+
         elif 'agregar_item' in request.POST:
             # Agregar nuevo item
             nombre = request.POST.get('nombre_nuevo')
@@ -307,7 +240,7 @@ def editar_factura(request, factura_id):
             except:
                 precio = 0
             producto_id = request.POST.get('producto_nuevo')
-            
+
             ItemFactura.objects.create(
                 factura=factura,
                 producto_id=producto_id if producto_id else None,
@@ -316,10 +249,10 @@ def editar_factura(request, factura_id):
                 precio_unitario=precio,
                 subtotal=cantidad * precio
             )
-            
+
             messages.success(request, 'Item agregado correctamente.')
             return redirect('editar_factura', factura_id=factura.id)
-    
+
     context = {
         'factura': factura,
         'items': items,
@@ -330,29 +263,32 @@ def editar_factura(request, factura_id):
     return render(request, "inventario/editar_factura.html", context)
 
 
-@administrador_requerido
+@permiso_requerido("inventario.view_factura", administrativo=True)
 def detalle_factura(request, factura_id):
     """Vista de detalle de una factura"""
     factura = get_object_or_404(Factura, id=factura_id)
     items = factura.items.all()
-    
+
     context = {
         'factura': factura,
         'items': items,
         'es_admin': es_administrador(request.user),
     }
-    
+
     return render(request, 'inventario/detalle_factura.html', context)
+
 
 @login_required
 def eliminar_factura(request, factura_id):
     """Elimina una factura"""
     if not es_administrador(request.user):
         messages.error(request, 'No tienes permisos para realizar esta acción.')
-        return redirect('inicio')
-    
+        return redirect("inicio")
+    if not request.user.has_perm("inventario.delete_factura"):
+        raise PermissionDenied
+
     factura = get_object_or_404(Factura, id=factura_id)
-    
+
     if request.method == 'POST':
         # Eliminar archivo
         if factura.archivo:
@@ -364,7 +300,7 @@ def eliminar_factura(request, factura_id):
                     os.remove(file_path)
             except:
                 pass
-        
+
         factura.delete()
         messages.success(request, "Factura eliminada exitosamente.")
         return redirect("listar_facturas")

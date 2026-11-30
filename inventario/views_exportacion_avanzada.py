@@ -2,7 +2,11 @@
 Vistas para exportación avanzada de datos
 Incluye plantillas personalizables, múltiples formatos y envío por email
 """
+
+from django import forms
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect
+from django.views.decorators.http import require_safe
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
 from django.db.models import Q, Sum, Count, F
@@ -27,42 +31,82 @@ from .models import (
 )
 from .utils import es_administrador, logger
 
-@login_required
-def exportacion_avanzada(request):
-    """Vista principal para exportación avanzada"""
-    if not es_administrador(request.user):
-        return redirect('inicio')
-    
-    context = {
-        'es_admin': True
+PERMISOS_EXPORTACION = {
+    "productos": "inventario.view_producto",
+    "ventas": "inventario.view_venta",
+}
+FORMATOS_PRODUCTOS = ("excel", "pdf", "csv", "json", "xml")
+
+
+class FechasExportacion(forms.Form):
+    fecha_desde = forms.DateField(required=False)
+    fecha_hasta = forms.DateField(required=False)
+
+    def clean(self):
+        datos = super().clean()
+        desde, hasta = datos.get("fecha_desde"), datos.get("fecha_hasta")
+        if desde and hasta and desde > hasta:
+            raise forms.ValidationError("Comprueba el período de exportación.")
+        return datos
+
+
+def exportaciones_autorizadas(usuario):
+    return {
+        tipo
+        for tipo, permiso in PERMISOS_EXPORTACION.items()
+        if usuario.has_perm(permiso)
     }
-    return render(request, 'inventario/exportacion_avanzada.html', context)
+
 
 @login_required
-def exportar_datos_avanzado(request):
-    """Exporta datos en múltiples formatos con opciones avanzadas"""
+@require_safe
+def exportacion_avanzada(request):
     if not es_administrador(request.user):
-        return JsonResponse({'error': 'No autorizado'}, status=403)
-    
-    formato = request.GET.get('formato', 'excel')
-    tipo_datos = request.GET.get('tipo', 'productos')
-    fecha_desde = request.GET.get('fecha_desde', '')
-    fecha_hasta = request.GET.get('fecha_hasta', '')
-    incluir_inactivos = request.GET.get('incluir_inactivos', 'false') == 'true'
-    
+        return redirect("inicio")
+    tipos = exportaciones_autorizadas(request.user)
+    if not tipos:
+        raise PermissionDenied
+    return render(request, "inventario/exportacion_avanzada.html", {"tipos": tipos})
+
+
+@login_required
+@require_safe
+def exportar_datos_avanzado(request):
+    if not es_administrador(request.user):
+        raise PermissionDenied
+    tipo = request.GET.get("tipo", "productos")
+    if tipo not in PERMISOS_EXPORTACION:
+        return JsonResponse(
+            {"error": "Tipo de datos sin exportación disponible."}, status=400
+        )
+    if tipo not in exportaciones_autorizadas(request.user):
+        raise PermissionDenied
+    formatos = FORMATOS_PRODUCTOS if tipo == "productos" else ("json",)
+    formato = request.GET.get("formato", formatos[0])
+    if formato not in formatos:
+        return JsonResponse(
+            {"error": "Formato sin exportación disponible."}, status=400
+        )
+    fechas = FechasExportacion({} if tipo == "productos" else request.GET)
+    if not fechas.is_valid():
+        return JsonResponse(
+            {"error": "Comprueba las fechas de exportación."}, status=400
+        )
+    exportar = {
+        "json": exportar_json,
+        "xml": exportar_xml,
+        "excel": exportar_excel_avanzado,
+        "pdf": exportar_pdf_avanzado,
+        "csv": exportar_csv_avanzado,
+    }[formato]
     try:
-        if formato == 'json':
-            return exportar_json(request, tipo_datos, fecha_desde, fecha_hasta, incluir_inactivos)
-        elif formato == 'xml':
-            return exportar_xml(request, tipo_datos, fecha_desde, fecha_hasta, incluir_inactivos)
-        elif formato == 'excel':
-            return exportar_excel_avanzado(request, tipo_datos, fecha_desde, fecha_hasta, incluir_inactivos)
-        elif formato == 'pdf':
-            return exportar_pdf_avanzado(request, tipo_datos, fecha_desde, fecha_hasta, incluir_inactivos)
-        elif formato == 'csv':
-            return exportar_csv_avanzado(request, tipo_datos, fecha_desde, fecha_hasta, incluir_inactivos)
-        else:
-            return JsonResponse({'error': 'Formato no válido'}, status=400)
+        return exportar(
+            request,
+            tipo,
+            fechas.cleaned_data["fecha_desde"],
+            fechas.cleaned_data["fecha_hasta"],
+            request.GET.get("incluir_inactivos") in ("true", "on"),
+        )
     except Exception:
         logger.exception("No se pudo completar la exportación.")
         return JsonResponse(

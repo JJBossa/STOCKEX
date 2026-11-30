@@ -222,6 +222,11 @@ urlpatterns = [
     # Cotizaciones
     path('cotizaciones/', views_cotizaciones.listar_cotizaciones, name='listar_cotizaciones'),
     path('cotizaciones/crear/', views_cotizaciones.crear_cotizacion, name='crear_cotizacion'),
+    path(
+        "cotizaciones/clientes/",
+        views_cotizaciones.buscar_clientes_cotizacion,
+        name="buscar_clientes_cotizacion",
+    ),
     path('cotizaciones/<int:cotizacion_id>/', views_cotizaciones.detalle_cotizacion, name='detalle_cotizacion'),
     path('cotizaciones/<int:cotizacion_id>/imprimir/', views_cotizaciones.imprimir_cotizacion, name='imprimir_cotizacion'),
     path('cotizaciones/<int:cotizacion_id>/convertir/', views_cotizaciones.convertir_cotizacion_en_venta, name='convertir_cotizacion_en_venta'),

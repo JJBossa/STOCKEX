@@ -3,8 +3,10 @@
 {% block title %}Editar Factura - STOCKEX{% endblock %}
 
 {% block content %}
+<p class="alert alert-info">Puedes guardar el borrador. La confirmación que cambia stock o precios está suspendida.</p>
+
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-pencil-square"></i> Revisar y Confirmar Factura</h2>
+    <h2><i class="bi bi-pencil-square"></i> Revisar factura</h2>
     <div>
         <a href="{% url 'inicio' %}" class="btn btn-secondary me-2">
             <i class="bi bi-arrow-left"></i> Volver al Inicio
@@ -207,9 +209,6 @@
         <a href="{% url 'listar_facturas' %}" class="btn btn-secondary">
             <i class="bi bi-arrow-left"></i> Volver
         </a>
-        <button type="submit" name="confirmar" class="btn btn-success btn-lg" onclick="return confirm('¿Estás seguro de procesar esta factura? Se actualizará el stock de los productos.');">
-            <i class="bi bi-check-circle"></i> Confirmar y Actualizar Stock
-        </button>
     </div>
     {% else %}
     <div class="alert alert-info">
