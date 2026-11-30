@@ -63,9 +63,12 @@ def exportar_datos_avanzado(request):
             return exportar_csv_avanzado(request, tipo_datos, fecha_desde, fecha_hasta, incluir_inactivos)
         else:
             return JsonResponse({'error': 'Formato no válido'}, status=400)
-    except Exception as e:
-        logger.error(f'Error en exportación avanzada: {str(e)}', extra={'user': request.user.username})
-        return JsonResponse({'error': str(e)}, status=500)
+    except Exception:
+        logger.exception("No se pudo completar la exportación.")
+        return JsonResponse(
+            {"error": "No se pudo completar la exportación."}, status=500
+        )
+
 
 def exportar_json(request, tipo_datos, fecha_desde, fecha_hasta, incluir_inactivos):
     """Exporta datos en formato JSON"""

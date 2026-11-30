@@ -421,6 +421,18 @@ try {
         assert.equal(await ventas(admin), antes + 1);
     });
 
+    await prueba("la búsqueda global presenta nombres de catálogo como texto", async () => {
+        await page.locator("main").focus();
+        await page.keyboard.press("Control+k");
+        await page.locator("#quickSearchInput").fill("Frágil");
+        const resultado = page.locator("#quickSearchResults h6").first();
+        await resultado.waitFor();
+        assert.match(await resultado.textContent(), /<b data-producto-prueba>Frágil<\/b>/);
+        assert.equal(await resultado.locator("b").count(), 0);
+        await page.locator("#quickSearchInput").press("Escape");
+        await page.locator("#searchModal").waitFor({state: "hidden"});
+    });
+
     await prueba("producto desactivado conserva las otras líneas, y los nombres se muestran como texto", async () => {
         await (await buscar(page, "Caja", "Caja")).click();
         assert.match(await control(page, "lineas").textContent(), /<b data-producto-prueba>/);
@@ -491,6 +503,37 @@ try {
         assert.equal(permiso.status(), 403);
         assert.equal(await lectura.locator("[data-punto-venta]").count(), 0);
         await lectura.context().close();
+    });
+
+    await prueba("dos pestañas conservan la identidad al cambiar de cuenta", async () => {
+        const anterior = await context.newPage();
+        await pos(anterior);
+        await control(anterior, "monto").fill("983");
+        const antes = await ventas(admin);
+        const otra = await context.newPage();
+        await pos(otra);
+        await salir(otra);
+        await iniciarSesion(otra, usuarioB);
+        await anterior.bringToFront();
+        // Fuerza el evento de restauración para cubrirlo igual en Chromium sin interfaz.
+        await anterior.evaluate(() => {
+            window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+        }).catch(error => {
+            if (!String(error).includes("Execution context was destroyed")) throw error;
+        });
+        await anterior.waitForFunction(usuarioAnterior => {
+            const pos = document.querySelector("[data-punto-venta]");
+            return location.pathname === "/" || (pos && pos.dataset.usuario !== usuarioAnterior);
+        }, usuario);
+        await pos(anterior);
+        assert.notEqual(await anterior.locator("[data-punto-venta]").getAttribute("data-usuario"), usuario);
+        assert.equal(await control(anterior, "monto").inputValue(), "");
+        assert.equal(await ventas(admin), antes);
+        await anterior.close();
+        await salir(otra);
+        await iniciarSesion(otra, usuarioA);
+        await otra.close();
+        await pos(page);
     });
 
     await prueba("390, 768, 1366 y 1920 px en ambos modos; inventario intacto", async () => {

@@ -158,7 +158,7 @@ function actualizarLista() {
     productos.forEach(p => {
         const subtotal = p.cantidad * p.precio_unitario;
         html += `<tr>
-            <td>${p.nombre}</td>
+            <td>${escaparTextoHTML(p.nombre)}</td>
             <td>${p.cantidad}</td>
             <td>$${p.precio_unitario.toLocaleString()}</td>
             <td>$${subtotal.toLocaleString()}</td>

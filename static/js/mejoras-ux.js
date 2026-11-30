@@ -1,3 +1,8 @@
+// Para valores de texto dentro de fragmentos HTML de los formularios heredados.
+function escaparTextoHTML(valor) {
+    return String(valor).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
 /**
  * Mejoras de UX/UI y Accesibilidad para STOCKEX
  */
@@ -132,8 +137,8 @@ function initAutocompletado() {
                 item.innerHTML = `
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
-                            <strong>${producto.nombre}</strong>
-                            ${producto.sku ? `<br><small class="text-muted">SKU: ${producto.sku}</small>` : ''}
+                            <strong data-nombre></strong>
+                            ${producto.sku ? '<br><small class="text-muted" data-sku></small>' : ''}
                         </div>
                         <div class="text-end">
                             <strong>$${producto.precio.toLocaleString()}</strong>
@@ -144,6 +149,10 @@ function initAutocompletado() {
                     </div>
                 `;
                 
+                item.querySelector("[data-nombre]").textContent = producto.nombre;
+                const sku = item.querySelector("[data-sku]");
+                if (sku) sku.textContent = "SKU: " + producto.sku;
+
                 item.addEventListener('mouseenter', () => {
                     item.style.backgroundColor = '#f8f9fa';
                 });

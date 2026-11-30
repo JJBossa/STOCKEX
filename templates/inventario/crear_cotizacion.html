@@ -81,7 +81,7 @@
                     {% for producto in productos %}
                     <div class="col-md-4 col-sm-6">
                         <button class="btn btn-outline-primary w-100 text-start" 
-                                onclick="agregarProducto({{ producto.id }}, '{{ producto.nombre|escapejs }}', {{ producto.precio }})"
+                                onclick="agregarProductoDisponible({{ producto.id }})"
                                 style="font-size: 0.9rem;">
                             <strong>{{ producto.nombre }}</strong><br>
                             <small>${{ producto.precio|floatformat:0 }}</small>
@@ -216,9 +216,9 @@ function buscarProductos() {
             html += `
                 <div class="col-md-4 col-sm-6">
                     <button class="btn btn-outline-primary w-100 text-start" 
-                            onclick="agregarProducto(${producto.id}, '${producto.nombre.replace(/'/g, "\\'")}', ${producto.precio})"
+                            onclick="agregarProductoDisponible(${producto.id})"
                             style="font-size: 0.9rem;">
-                        <strong>${producto.nombre}</strong><br>
+                        <strong>${escaparTextoHTML(producto.nombre)}</strong><br>
                         <small>$${producto.precio.toLocaleString()}</small>
                         ${producto.stock > 0 ? 
                             `<span class="badge bg-success float-end">${producto.stock} u.</span>` : 
@@ -230,6 +230,11 @@ function buscarProductos() {
     });
     
     lista.innerHTML = html || '<div class="col-12"><p class="text-muted">No se encontraron productos</p></div>';
+}
+
+function agregarProductoDisponible(id) {
+    const producto = productosDisponibles.find(producto => producto.id === id);
+    if (producto) agregarProducto(producto.id, producto.nombre, producto.precio);
 }
 
 function agregarProducto(productoId, nombre, precio) {
@@ -283,7 +288,7 @@ function actualizarItems() {
             html += `
                 <div class="item-cotizacion">
                     <div style="flex: 1;">
-                        <strong>${item.nombre}</strong><br>
+                        <strong>${escaparTextoHTML(item.nombre)}</strong><br>
                         <small>$${item.precio.toLocaleString()} x ${item.cantidad}</small>
                     </div>
                     <div class="text-end">

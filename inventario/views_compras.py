@@ -8,11 +8,12 @@ from django.db.models import Q, Sum
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.utils import timezone
+from .access import administrador_requerido
 from .models import Proveedor, OrdenCompra, ItemOrdenCompra, Producto, RecepcionMercancia, Almacen, StockAlmacen
 from .utils import es_administrador, logger
 
 
-@login_required
+@administrador_requerido
 def listar_ordenes_compra(request):
     """Lista todas las órdenes de compra"""
     ordenes = OrdenCompra.objects.all().select_related('proveedor', 'usuario')
@@ -136,7 +137,7 @@ def crear_orden_compra(request):
     })
 
 
-@login_required
+@administrador_requerido
 def detalle_orden_compra(request, orden_id):
     """Detalle de una orden de compra"""
     orden = get_object_or_404(

@@ -14,6 +14,7 @@ from reportlab.lib.pagesizes import letter, A4
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
+from .access import permiso_requerido
 from .models import Producto, HistorialCambio
 from .forms import ProductoForm, CategoriaForm
 from .utils import es_administrador, registrar_cambio, logger
@@ -53,10 +54,11 @@ def detalle_producto(request, producto_id):
         'historial': historial,
         'es_admin': es_administrador(request.user),
     }
-    
-    return render(request, 'inventario/detalle_producto.html', context)
 
-@login_required
+    return render(request, "inventario/detalle_producto.html", context)
+
+
+@permiso_requerido("inventario.view_producto")
 def exportar_excel(request):
     """Exporta productos a Excel"""
     # Optimización: usar select_related para evitar N+1 queries
@@ -106,7 +108,8 @@ def exportar_excel(request):
     wb.save(response)
     return response
 
-@login_required
+
+@permiso_requerido("inventario.view_producto")
 def exportar_pdf(request):
     """Exporta productos a PDF"""
     # Optimización: usar select_related para evitar N+1 queries
@@ -162,7 +165,8 @@ def exportar_pdf(request):
     response['Content-Disposition'] = 'attachment; filename="productos.pdf"'
     return response
 
-@login_required
+
+@permiso_requerido("inventario.view_producto")
 def exportar_csv(request):
     """Exporta productos a CSV"""
     # Optimización: usar select_related para evitar N+1 queries

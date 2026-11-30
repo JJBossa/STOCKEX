@@ -5,6 +5,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token }}">
+    {% if user.is_authenticated %}
+    {% referencia_sesion_web request as referencia_sesion %}
+    <meta name="stockex-session" content="{{ referencia_sesion }}" data-verificar="{% url 'verificar_sesion' %}" data-entrada="{% url 'login' %}">
+    {% endif %}
     <title>{% block title %}STOCKEX{% endblock %}</title>
     {% include "navegacion/preferencias.html" %}
     {% bienvenida_stockex request as bienvenida %}
@@ -19,6 +23,13 @@
     {% block extra_css %}{% endblock %}
 </head>
 <body class="light-mode">
+    {% if referencia_sesion %}
+    <section id="stockex-verificacion-sesion" class="container py-4" hidden>
+        {% include "retroalimentacion/aviso.html" with nivel="procesamiento" aviso_id="stockex-sesion-comprobando" texto="Comprobando tu sesión…" only %}
+        {% include "retroalimentacion/aviso.html" with nivel="warning" aviso_id="stockex-sesion-sin-conexion" texto="No pudimos comprobar tu sesión. Revisa la conexión y vuelve a intentar." only %}
+        <button type="button" class="btn btn-primary" hidden>Volver a intentar</button>
+    </section>
+    {% endif %}
     {% if bienvenida %}
         <div id="stockex-bienvenida" class="stockex-bienvenida stockex-bienvenida-entrada" role="status" hidden>
             {% include "navegacion/bienvenida.html" with mensaje=bienvenida.mensaje only %}
@@ -63,6 +74,7 @@
     <script src="{% static 'js/mejoras-ux.js' %}"></script>
     <script src="{% static 'js/tooltips-primer-uso.js' %}"></script>
     <script src="{% static 'js/busqueda-global.js' %}"></script>
+    {% if referencia_sesion %}<script src="{% static 'js/sesion-web.js' %}"></script>{% endif %}
     {% block extra_js %}{% endblock %}
 </body>
 </html>

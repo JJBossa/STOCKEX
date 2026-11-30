@@ -17,6 +17,7 @@ from . import views_favoritos
 from . import views_categorias
 from . import views_movimientos
 from . import views_backup
+from .sesion_web import verificar_sesion
 from . import views_reportes
 from . import views_impresion
 from . import views_pos
@@ -39,6 +40,7 @@ from . import views_idioma
 from . import views_reportes_programados
 
 urlpatterns = [
+    path("sesion/vigente/", verificar_sesion, name="verificar_sesion"),
     path(
         "mantenimiento/", views_limpieza.mantenimiento, name="mantenimiento_financiero"
     ),
