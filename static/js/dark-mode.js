@@ -55,6 +55,8 @@
             if (atProducts) {
                 home.removeAttribute('aria-current');
                 products.setAttribute('aria-current', 'location');
+                const group = products.closest('details');
+                if (group) group.open = true;
             } else {
                 products.removeAttribute('aria-current');
                 home.setAttribute('aria-current', 'page');

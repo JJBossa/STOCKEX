@@ -158,8 +158,8 @@ def subir_factura(request):
             if not items_detectados:
                 messages.info(
                     request,
-                    'Factura subida correctamente. No se detectaron items automáticamente. '
-                    'Puedes agregarlos manualmente en la siguiente pantalla.'
+                    "Factura subida correctamente. No se detectaron items automáticamente. "
+                    "La factura queda guardada como borrador.",
                 )
             else:
                 messages.success(
@@ -167,7 +167,11 @@ def subir_factura(request):
                     f'Factura procesada exitosamente. Se detectaron {len(items_detectados)} item(s).'
                 )
 
-            return redirect('editar_factura', factura_id=factura.id)
+            if request.user.has_perm("inventario.change_factura"):
+                return redirect("editar_factura", factura_id=factura.id)
+            if request.user.has_perm("inventario.view_factura"):
+                return redirect("detalle_factura", factura_id=factura.id)
+            return redirect("inicio")
     else:
         form = FacturaForm()
 

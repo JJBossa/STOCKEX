@@ -14,10 +14,12 @@ from .utils import es_administrador, logger
 
 def notificaciones_visibles(usuario):
     notificaciones = NotificacionUsuario.objects.filter(usuario=usuario)
-    if not usuario.has_perm('inventario.view_cuentaporcobrar'):
-        notificaciones = notificaciones.exclude(tipo='cuenta_vencida')
-    if not es_administrador(usuario):
-        notificaciones = notificaciones.exclude(tipo='orden_pendiente')
+    if not usuario.has_perm("inventario.view_cuentaporcobrar"):
+        notificaciones = notificaciones.exclude(tipo="cuenta_vencida")
+    if not es_administrador(usuario) or not usuario.has_perm(
+        "inventario.view_ordencompra"
+    ):
+        notificaciones = notificaciones.exclude(tipo="orden_pendiente")
     return notificaciones
 
 

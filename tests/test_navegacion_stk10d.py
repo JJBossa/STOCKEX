@@ -2,6 +2,7 @@ from datetime import time
 
 import pytest
 from django.contrib.auth.models import Group, Permission, User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.urls import reverse
 from django.utils import timezone
@@ -9,6 +10,7 @@ from django.utils import timezone
 from inventario.models import (
     Almacen,
     Factura,
+    NotificacionUsuario,
     OrdenCompra,
     Proveedor,
     ReporteProgramado,
@@ -58,7 +60,9 @@ def test_administrador_de_grupo_navega_y_no_descarga_copias(client, admin_grupo)
     assert f'href="{reverse("centro_notificaciones")}"' in contenido
 
 
-def test_permisos_parciales_y_revocacion(client, admin_grupo):
+def test_permisos_parciales_y_revocacion(
+    client, admin_grupo, settings, tmp_path, monkeypatch
+):
     grupo = admin_grupo.groups.get()
     grupo.permissions.clear()
     admin_grupo.user_permissions.add(
@@ -74,6 +78,19 @@ def test_permisos_parciales_y_revocacion(client, admin_grupo):
     assert b"Subir Factura" not in facturas.content
     assert client.get(reverse("subir_factura")).status_code == 403
     assert client.get(reverse("gestionar_proveedores")).status_code == 403
+    settings.MEDIA_ROOT = tmp_path
+    settings.CELERY_TASK_ALWAYS_EAGER = True
+    monkeypatch.setattr("inventario.views_facturas.extraer_texto_ocr", lambda ruta: "")
+    admin_grupo.user_permissions.add(Permission.objects.get(codename="add_factura"))
+    archivo = SimpleUploadedFile(
+        "sintetica.pdf", b"%PDF-1.4 prueba", content_type="application/pdf"
+    )
+    respuesta = client.post(reverse("subir_factura"), {"archivo": archivo})
+    assert respuesta.status_code == 302
+    factura = Factura.objects.get()
+    assert respuesta["Location"] == reverse("detalle_factura", args=[factura.pk])
+    assert client.get(respuesta["Location"]).status_code == 200
+    assert client.get(reverse("editar_factura", args=[factura.pk])).status_code == 403
     exportar = reverse("exportar_datos_avanzado")
     assert (
         client.get(exportar, {"tipo": "ventas", "formato": "json"}).status_code == 403
@@ -84,6 +101,20 @@ def test_permisos_parciales_y_revocacion(client, admin_grupo):
     assert (
         client.get(exportar, {"tipo": "clientes", "formato": "pdf"}).status_code == 400
     )
+    NotificacionUsuario.objects.create(
+        usuario=admin_grupo,
+        tipo="orden_pendiente",
+        titulo="Alerta de compra sintética",
+        mensaje="Dato de compra sintético",
+    )
+    assert (
+        client.get(reverse("obtener_notificaciones_api")).json()["notificaciones"] == []
+    )
+    permiso_compras = Permission.objects.get(codename="view_ordencompra")
+    admin_grupo.user_permissions.add(permiso_compras)
+    assert client.get(reverse("obtener_notificaciones_api")).json()["total"] == 1
+    admin_grupo.user_permissions.remove(permiso_compras)
+    assert client.get(reverse("obtener_notificaciones_api")).json()["total"] == 0
     admin_grupo.user_permissions.clear()
     assert (
         b'data-stockex-section="facturas"' not in client.get(reverse("inicio")).content
