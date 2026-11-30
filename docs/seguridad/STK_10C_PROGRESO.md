@@ -15,3 +15,7 @@ El backend de autenticación reserva cupos compartidos en base de datos para el 
 ## C · Seguridad web e integraciones
 
 Las búsquedas aplican los permisos del módulo y presentan errores genéricos. Los nombres de catálogo se presentan como texto en búsqueda global, autocompletado y pantallas administrativas de altas. Las notificaciones, aprobación de ajustes, transferencia y ejecución manual de reportes requieren POST con CSRF. Se comprobó la integridad de cuatro tags CDN y la simulación de Google Apps Script. PyPI y el servicio de avisos de npm devolvieron cero avisos para los componentes consultados.
+
+## D · Validación
+
+Se comparó con la línea base del PR #25. Pasaron las tres suites completas, la selección focalizada de PostgreSQL, nueve guiones de Chromium con Django real y ocho simulaciones de Google Apps Script. El límite de autenticación mantuvo la operativa legítima al liberar el cupo después de un acceso válido. Las consultas SQL en los recorridos financieros medidos conservaron sus recuentos. El [informe definitivo](STK_10C_AUDITORIA_INTEGRAL.md) incluye las cifras, la matriz, las limitaciones y los pendientes.

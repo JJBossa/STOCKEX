@@ -421,6 +421,18 @@ try {
         assert.equal(await ventas(admin), antes + 1);
     });
 
+    await prueba("la búsqueda global presenta nombres de catálogo como texto", async () => {
+        await page.locator("main").focus();
+        await page.keyboard.press("Control+k");
+        await page.locator("#quickSearchInput").fill("Frágil");
+        const resultado = page.locator("#quickSearchResults h6").first();
+        await resultado.waitFor();
+        assert.match(await resultado.textContent(), /<b data-producto-prueba>Frágil<\/b>/);
+        assert.equal(await resultado.locator("b").count(), 0);
+        await page.locator("#quickSearchInput").press("Escape");
+        await page.locator("#searchModal").waitFor({state: "hidden"});
+    });
+
     await prueba("producto desactivado conserva las otras líneas, y los nombres se muestran como texto", async () => {
         await (await buscar(page, "Caja", "Caja")).click();
         assert.match(await control(page, "lineas").textContent(), /<b data-producto-prueba>/);
@@ -493,7 +505,7 @@ try {
         await lectura.context().close();
     });
 
-    await prueba("dos pestañas conservan la identidad y el catálogo muestra nombres como texto", async () => {
+    await prueba("dos pestañas conservan la identidad al cambiar de cuenta", async () => {
         const anterior = await context.newPage();
         await pos(anterior);
         await control(anterior, "monto").fill("983");
@@ -517,14 +529,6 @@ try {
         assert.notEqual(await anterior.locator("[data-punto-venta]").getAttribute("data-usuario"), usuario);
         assert.equal(await control(anterior, "monto").inputValue(), "");
         assert.equal(await ventas(admin), antes);
-        await cambiarProducto(admin, catalogo["000021"].id, {activo: true});
-        await anterior.locator("main").focus();
-        await anterior.keyboard.press("Control+k");
-        await anterior.locator("#quickSearchInput").fill("Frágil");
-        const resultado = anterior.locator("#quickSearchResults h6").first();
-        await resultado.waitFor();
-        assert.match(await resultado.textContent(), /<b data-producto-prueba>Frágil<\/b>/);
-        assert.equal(await resultado.locator("b").count(), 0);
         await anterior.close();
         await salir(otra);
         await iniciarSesion(otra, usuarioA);
