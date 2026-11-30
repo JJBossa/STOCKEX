@@ -27,8 +27,9 @@
 </ul>
 {% endif %}
 {% if perms.inventario.view_producto or perms.inventario.view_categoria or perms.inventario.view_cliente or perms.auth.view_user %}
-<h2 class="stockex-nav-group" id="stockex-nav-gestion">Gestión</h2>
-<ul aria-labelledby="stockex-nav-gestion">
+<details class="stockex-nav-details" {% if seccion.grupo == "gestion" %}open{% endif %}>
+    {% include "navegacion/grupo.html" with grupo="gestion" titulo="Gestión" icono="people" %}
+    <ul aria-labelledby="stockex-nav-gestion">
     {% if perms.inventario.view_producto %}
     {% include "navegacion/enlace.html" with clave="productos" ruta="productos" icono="boxes" etiqueta="Productos" %}
     {% endif %}
@@ -42,4 +43,62 @@
     {% include "navegacion/enlace.html" with clave="usuarios" ruta="listar_usuarios" icono="people" etiqueta="Usuarios" %}
     {% endif %}
 </ul>
+</details>
+{% endif %}
+{% if perms.inventario.view_almacen or perms.inventario.view_movimientostock or perms.inventario.view_ajusteinventario %}
+<details class="stockex-nav-details" {% if seccion.grupo == "inventario" %}open{% endif %}>
+    {% include "navegacion/grupo.html" with grupo="inventario" titulo="Inventario" icono="boxes" %}
+    <ul aria-labelledby="stockex-nav-inventario">
+        {% if perms.inventario.view_almacen %}
+        {% include "navegacion/enlace.html" with clave="almacenes" ruta="listar_almacenes" icono="building" etiqueta="Almacenes" %}
+        {% endif %}
+        {% if perms.inventario.view_movimientostock %}
+        {% include "navegacion/enlace.html" with clave="movimientos" ruta="listar_movimientos" icono="arrow-left-right" etiqueta="Movimientos de stock" %}
+        {% endif %}
+        {% if perms.inventario.view_ajusteinventario %}
+        {% include "navegacion/enlace.html" with clave="ajustes" ruta="listar_ajustes" icono="clipboard-check" etiqueta="Ajustes de inventario" %}
+        {% endif %}
+    </ul>
+</details>
+{% endif %}
+{% if perms.inventario.view_proveedor or perms.inventario.view_factura or perms.inventario.view_ordencompra or perms.inventario.view_devolucion %}
+<details class="stockex-nav-details" {% if seccion.grupo == "comercial" %}open{% endif %}>
+    {% include "navegacion/grupo.html" with grupo="comercial" titulo="Gestión comercial" icono="briefcase" %}
+    <ul aria-labelledby="stockex-nav-comercial">
+        {% if perms.inventario.view_proveedor %}
+        {% include "navegacion/enlace.html" with clave="proveedores" ruta="gestionar_proveedores" icono="truck" etiqueta="Proveedores" %}
+        {% endif %}
+        {% if perms.inventario.view_factura %}
+        {% include "navegacion/enlace.html" with clave="facturas" ruta="listar_facturas" icono="receipt" etiqueta="Facturas" %}
+        {% endif %}
+        {% if perms.inventario.view_ordencompra %}
+        {% include "navegacion/enlace.html" with clave="compras" ruta="listar_ordenes_compra" icono="basket" etiqueta="Órdenes de compra" %}
+        {% endif %}
+        {% if perms.inventario.view_devolucion %}
+        {% include "navegacion/enlace.html" with clave="devoluciones" ruta="listar_devoluciones" icono="arrow-return-left" etiqueta="Devoluciones" %}
+        {% endif %}
+    </ul>
+</details>
+{% endif %}
+{% if perms.inventario.view_reporteprogramado or puede_exportar_avanzado or perms.inventario.view_logaccion or user.is_superuser or puede_mantenimiento_nav %}
+<details class="stockex-nav-details" {% if seccion.grupo == "avanzada" %}open{% endif %}>
+    {% include "navegacion/grupo.html" with grupo="avanzada" titulo="Administración avanzada" icono="gear" %}
+    <ul aria-labelledby="stockex-nav-avanzada">
+        {% if perms.inventario.view_reporteprogramado %}
+        {% include "navegacion/enlace.html" with clave="reportes" ruta="listar_reportes_programados" icono="calendar2-week" etiqueta="Reportes programados" %}
+        {% endif %}
+        {% if puede_exportar_avanzado %}
+        {% include "navegacion/enlace.html" with clave="exportaciones" ruta="exportacion_avanzada" icono="download" etiqueta="Exportación avanzada" %}
+        {% endif %}
+        {% if perms.inventario.view_logaccion %}
+        {% include "navegacion/enlace.html" with clave="auditoria" ruta="listar_logs" icono="journal-text" etiqueta="Registros de auditoría" %}
+        {% endif %}
+        {% if user.is_superuser %}
+        {% include "navegacion/enlace.html" with clave="backups" ruta="gestionar_backups" icono="database" etiqueta="Copias de seguridad" %}
+        {% endif %}
+        {% if puede_mantenimiento_nav %}
+        {% include "navegacion/enlace.html" with clave="mantenimiento" ruta="mantenimiento_financiero" icono="tools" etiqueta="Mantenimiento financiero" %}
+        {% endif %}
+    </ul>
+</details>
 {% endif %}

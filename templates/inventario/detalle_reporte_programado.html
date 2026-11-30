@@ -3,6 +3,8 @@
 {% block title %}{{ reporte.nombre }} - STOCKEX{% endblock %}
 
 {% block content %}
+<p class="alert alert-info">Puedes consultar las definiciones y fechas estimadas. El envío de reportes está suspendido.</p>
+
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{% url 'inicio' %}"><i class="bi bi-house-door"></i> Inicio</a></li>
@@ -14,15 +16,9 @@
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h2><i class="bi bi-calendar-check text-primary"></i> {{ reporte.nombre }}</h2>
     <div>
-        <form method="post" action="{% url 'ejecutar_reporte_ahora' reporte.id %}" class="d-inline">
-            {% csrf_token %}
-            <button type="submit" class="btn btn-success me-2" onclick="return confirm('¿Ejecutar este reporte ahora?')">
-                <i class="bi bi-play-circle"></i> Ejecutar Ahora
-            </button>
-        </form>
-        <a href="{% url 'editar_reporte_programado' reporte.id %}" class="btn btn-warning me-2">
+        {% if perms.inventario.change_reporteprogramado %}<a href="{% url 'editar_reporte_programado' reporte.id %}" class="btn btn-warning me-2">
             <i class="bi bi-pencil"></i> Editar
-        </a>
+        </a>{% endif %}
         <a href="{% url 'inicio' %}" class="btn btn-secondary me-2">
             <i class="bi bi-arrow-left"></i> Volver al Inicio
         </a>
@@ -134,18 +130,12 @@
                 <h5 class="mb-0">Acciones</h5>
             </div>
             <div class="card-body">
-                <a href="{% url 'editar_reporte_programado' reporte.id %}" class="btn btn-warning w-100 mb-2">
+                {% if perms.inventario.change_reporteprogramado %}<a href="{% url 'editar_reporte_programado' reporte.id %}" class="btn btn-warning w-100 mb-2">
                     <i class="bi bi-pencil"></i> Editar Reporte
-                </a>
-                <form method="post" action="{% url 'ejecutar_reporte_ahora' reporte.id %}" class="d-inline">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-success w-100 mb-2" onclick="return confirm('¿Ejecutar este reporte ahora?')">
-                        <i class="bi bi-play-circle"></i> Ejecutar Ahora
-                    </button>
-                </form>
-                <a href="{% url 'eliminar_reporte_programado' reporte.id %}" class="btn btn-danger w-100">
+                </a>{% endif %}
+                {% if perms.inventario.delete_reporteprogramado %}<a href="{% url 'eliminar_reporte_programado' reporte.id %}" class="btn btn-danger w-100">
                     <i class="bi bi-trash"></i> Eliminar
-                </a>
+                </a>{% endif %}
             </div>
         </div>
         

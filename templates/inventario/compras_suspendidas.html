@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Órdenes de compra · STOCKEX{% endblock %}
+{% block content %}
+<h1>Órdenes de compra</h1>
+<p class="alert alert-info">Puedes consultar órdenes existentes. El alta de órdenes y la recepción de mercancía están suspendidas.</p>
+<a class="btn btn-outline-secondary" href="{% url 'listar_ordenes_compra' %}">Volver a órdenes de compra</a>
+{% endblock %}

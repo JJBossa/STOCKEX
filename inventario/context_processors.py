@@ -60,5 +60,14 @@ def translations(request):
 
 def permisos_navegacion(request):
     from .utils import es_administrador
+    from .views_exportacion_avanzada import exportaciones_autorizadas
+    from .limpieza_financiera import PERMISOS
 
-    return {'es_administrador_nav': es_administrador(request.user)}
+    es_admin = es_administrador(request.user)
+    return {
+        "es_administrador_nav": es_admin,
+        "puede_exportar_avanzado": es_admin
+        and bool(exportaciones_autorizadas(request.user)),
+        "puede_mantenimiento_nav": es_admin
+        and any(request.user.has_perms(permisos) for permisos in PERMISOS.values()),
+    }

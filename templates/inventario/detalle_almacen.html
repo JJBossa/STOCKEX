@@ -10,9 +10,9 @@
             <i class="bi bi-arrow-left"></i> Volver al Inicio
         </a>
         {% if es_admin %}
-        <a href="{% url 'editar_almacen' almacen.id %}" class="btn btn-outline-primary">
+        {% if perms.inventario.change_almacen %}<a href="{% url 'editar_almacen' almacen.id %}" class="btn btn-outline-primary">
             <i class="bi bi-pencil"></i> Editar
-        </a>
+        </a>{% endif %}
         {% endif %}
         <a href="{% url 'listar_almacenes' %}" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left"></i> Volver

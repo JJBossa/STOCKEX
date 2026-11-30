@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}Gestionar Backups - STOCKEX{% endblock %}
+{% block title %}Copias de seguridad - STOCKEX{% endblock %}
 
 {% block content %}
 <nav aria-label="breadcrumb">
@@ -11,7 +11,7 @@
 </nav>
 
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-database text-primary"></i> Gestionar Backups</h2>
+    <h2><i class="bi bi-database text-primary"></i> Copias de seguridad</h2>
     <div>
         <a href="{% url 'inicio' %}" class="btn btn-secondary me-2">
             <i class="bi bi-arrow-left"></i> Volver al Inicio
@@ -19,7 +19,7 @@
         <form method="post" action="{% url 'crear_backup' %}" data-procesando="Creando copia de seguridad…" class="d-inline">
             {% csrf_token %}
             <button type="submit" class="btn btn-primary">
-                <i class="bi bi-plus-circle"></i> Crear Backup
+                <i class="bi bi-plus-circle"></i> Crear copia
             </button>
         </form>
     </div>
@@ -27,8 +27,7 @@
 
 <div class="alert alert-info">
     <i class="bi bi-info-circle"></i> 
-    <strong>Importante:</strong> Los backups se guardan en la carpeta <code>backups/</code> del proyecto. 
-    Descárgalos regularmente y guárdalos en un lugar seguro.
+    <strong>Importante:</strong> Estas copias JSON contienen el catálogo, proveedores, facturas y movimientos de stock. Son archivos locales y excluyen ventas, caja, fiados y los adjuntos de facturas.
 </div>
 
 <div class="card">
@@ -54,12 +53,6 @@
                             <a href="{% url 'descargar_backup' backup.nombre %}" class="btn btn-sm btn-success">
                                 <i class="bi bi-download"></i> Descargar
                             </a>
-                            <form method="post" action="{% url 'eliminar_backup' backup.nombre %}" class="d-inline" onsubmit="return confirm('¿Estás seguro de eliminar este backup?');">
-                                {% csrf_token %}
-                                <button type="submit" class="btn btn-sm btn-danger">
-                                    <i class="bi bi-trash"></i> Eliminar
-                                </button>
-                            </form>
                         </td>
                     </tr>
                     {% endfor %}
@@ -69,8 +62,8 @@
         {% else %}
         <div class="text-center py-5">
             <i class="bi bi-database" style="font-size: 4rem; color: #ccc;"></i>
-            <h4 class="mt-3">No hay backups creados</h4>
-            <p class="text-muted">Crea tu primer backup para proteger tus datos</p>
+            <h4 class="mt-3">No hay copias disponibles</h4>
+            <p class="text-muted">Puedes crear una copia de los datos de catálogo.</p>
         </div>
         {% endif %}
     </div>

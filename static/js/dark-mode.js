@@ -101,7 +101,14 @@
             destination = null;
         });
         sidebar.addEventListener('click', event => {
-            const link = event.target.closest('.stockex-nav-link');
+            const summary = event.target.closest('.stockex-nav-summary');
+            if (summary && desktop.matches && root.dataset.stockexSidebar === 'collapsed') {
+                event.preventDefault();
+                summary.parentElement.open = true;
+                toggle.click();
+                return;
+            }
+            const link = event.target.closest('a.stockex-nav-link');
             if (!link || desktop.matches || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             const target = new URL(link.href);
             if (target.pathname === location.pathname && target.search === location.search && target.hash) {
