@@ -61,7 +61,7 @@ Para **solo cierres**, habilita `CIERRE_CORREO_HABILITADO` y deja ambas banderas
 
 ## 5. Instalar el disparador y vigilar la operación
 
-En el editor, selecciona y ejecuta `instalarDisparadorCierres` con la cuenta remitente. En **Disparadores**, comprueba que hay un disparador de tiempo para `procesarCierres` cada 30 minutos. Si existían disparadores de otro propietario, ese propietario debe retirarlos. Las ejecuciones registradas en Apps Script ayudan a identificar pausas, fallos de conexión y cuota. El detalle del cierre o el historial del documento muestra el estado del trabajo.
+En el editor, selecciona y ejecuta `instalarDisparadorCierres` con la cuenta remitente. En **Disparadores**, comprueba que hay un disparador de tiempo para `procesarCierres` cada 15 minutos. Si existían disparadores de otro propietario, ese propietario debe retirarlos. Las ejecuciones registradas en Apps Script ayudan a identificar pausas, fallos de conexión y cuota. El detalle del cierre o el historial del documento muestra el estado del trabajo.
 
 | Si ves | Qué revisar |
 | --- | --- |

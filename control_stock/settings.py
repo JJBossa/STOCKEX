@@ -68,14 +68,15 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
-    'django.middleware.security.SecurityMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.locale.LocaleMiddleware',  # Para multi-idioma
-    'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
-    'django.contrib.auth.middleware.AuthenticationMiddleware',
-    'django.contrib.messages.middleware.MessageMiddleware',
-    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.locale.LocaleMiddleware",  # Para multi-idioma
+    "django.middleware.common.CommonMiddleware",
+    "inventario.soporte_http.LimiteCargaSoporte",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 MIDDLEWARE.append("inventario.sesion_web.CachePrivadaWeb")
 
@@ -486,4 +487,16 @@ if os.environ.get("CIERRE_CORREO_PROXY_HTTPS") == "true":
 LIMPIEZA_DATOS_PRUEBA_HABILITADA = (
     os.environ.get("LIMPIEZA_DATOS_PRUEBA_HABILITADA", "false").strip().lower()
     == "true"
+)
+
+# Archivos privados de la mesa de ayuda, independientes del almacenamiento MEDIA.
+SOPORTE_ADJUNTOS_HABILITADOS = os.environ.get("SOPORTE_ADJUNTOS_HABILITADOS") == "true"
+SOPORTE_ADJUNTOS_BACKEND = os.environ.get("SOPORTE_ADJUNTOS_BACKEND", "supabase")
+SOPORTE_ADJUNTOS_LOCAL = os.environ.get("SOPORTE_ADJUNTOS_LOCAL", "")
+SOPORTE_SUPABASE_URL = os.environ.get("SOPORTE_SUPABASE_URL", "")
+SOPORTE_SUPABASE_BUCKET = os.environ.get("SOPORTE_SUPABASE_BUCKET", "stockex-soporte")
+SOPORTE_SUPABASE_CLAVE = os.environ.get("SOPORTE_SUPABASE_CLAVE", "")
+SOPORTE_EN_RENDER = os.environ.get("RENDER") == "true"
+SOPORTE_VERSION_STOCKEX = os.environ.get("STOCKEX_VERSION") or os.environ.get(
+    "RENDER_GIT_COMMIT", ""
 )

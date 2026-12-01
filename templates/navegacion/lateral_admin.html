@@ -4,6 +4,9 @@
     {% if perms.inventario.consultar_estadisticas and perms.inventario.view_venta %}
     {% include "navegacion/enlace.html" with clave="estadisticas" ruta="estadisticas" icono="bar-chart" etiqueta="Estadísticas" %}
     {% endif %}
+    {% if perms.inventario.administrar_incidencias_soporte %}
+    {% include "navegacion/enlace.html" with clave="soporte_admin" ruta="soporte_admin" icono="headset" etiqueta="Mesa de ayuda" %}
+    {% endif %}
 </ul>
 {% if perms.inventario.registrar_venta or perms.inventario.view_venta or perms.inventario.consultar_caja or perms.inventario.abrir_caja or perms.inventario.supervisar_cajas or perms.inventario.consultar_cierres_caja or perms.inventario.consultar_cuentas_por_cobrar or perms.inventario.view_cotizacion or perms.inventario.add_cotizacion and perms.inventario.view_producto %}
 <h2 class="stockex-nav-group" id="stockex-nav-operaciones">Operaciones</h2>

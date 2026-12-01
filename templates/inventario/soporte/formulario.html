@@ -1,0 +1,38 @@
+<form action="{% url 'soporte_nuevo' %}" method="post" enctype="multipart/form-data" data-soporte-form>
+    {% csrf_token %}
+    {{ form.envio }}
+    {% include "inventario/soporte/errores.html" %}
+    <p class="alert alert-danger text-break" role="alert" tabindex="-1" data-soporte-aviso hidden></p>
+    <p class="visually-hidden" role="status" data-soporte-estado></p>
+    <div class="row g-3">
+        {% for campo in form.visible_fields %}
+        <div class="{% if campo.name == 'modulo' or campo.name == 'categoria' %}col-12 col-md-6{% else %}col-12{% endif %}">
+            {% include "inventario/soporte/campo.html" %}
+        </div>
+        {% endfor %}
+        {% if adjuntos_activos %}
+        <div class="col-12">
+            <fieldset>
+                <legend class="h6">Fotografías (opcional)</legend>
+                <p id="soporte-fotos-info" class="text-body-secondary mb-2">Hasta 3 imágenes JPEG, PNG o WebP de 5 MiB cada una. Evita incluir contraseñas, datos bancarios o información innecesaria de clientes.</p>
+                <label class="form-label" for="soporte-fotos">Seleccionar imágenes</label>
+                <input class="form-control" id="soporte-fotos" type="file" name="fotos" multiple
+                       accept="image/jpeg,image/png,image/webp" aria-describedby="soporte-fotos-info" data-soporte-fotos>
+                <div class="mt-2 d-sm-none">
+                    <label class="form-label" for="soporte-camara">Tomar una fotografía</label>
+                    <input class="form-control" id="soporte-camara" type="file" name="fotos" capture="environment"
+                           accept="image/jpeg,image/png,image/webp" aria-describedby="soporte-fotos-info" data-soporte-fotos>
+                </div>
+                <ul class="list-unstyled d-flex flex-wrap gap-2 mt-2 mb-0" aria-label="Vista previa" data-soporte-previas></ul>
+            </fieldset>
+        </div>
+        {% else %}
+        <p class="col-12 text-body-secondary mb-0">Puedes enviar el reporte por escrito. La carga de fotografías está desactivada.</p>
+        {% endif %}
+    </div>
+    <div class="stockex-page-actions mt-3">
+        <button class="btn btn-primary" type="submit">Enviar reporte</button>
+        <button class="btn btn-outline-primary" type="submit" name="accion" value="sin_fotos" formnovalidate
+                data-soporte-sin-fotos{% if not permitir_sin_fotos %} hidden{% endif %}>Enviar sin fotografías</button>
+    </div>
+</form>

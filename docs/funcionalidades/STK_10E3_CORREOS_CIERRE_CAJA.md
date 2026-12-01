@@ -31,11 +31,11 @@ Un cliente de Apps Script con soporte para PDFs reserva primero cierres y despu�
 | Frecuencia | Pasadas/día | Trabajos/día con lote 3, máximo teórico | Efecto esperado |
 | --- | ---: | ---: | --- |
 | Cada 60 minutos | 24 | 72 | Menos sondeos, hasta una hora de espera por la próxima pasada en una cola corta. Puede haber arranque frío. |
-| Cada 30 minutos · actual | 48 | 144 | En cola corta la próxima pasada suele llegar dentro de 30 minutos, más el posible arranque frío. Adecuado para el resumen administrativo. |
-| Cada 15 minutos | 96 | 288 | Reduce la espera de documentos y duplica los sondeos. Coincide con el umbral de suspensión de Render Free y puede haber arranques fríos. |
+| Cada 30 minutos · referencia inicial | 48 | 144 | En cola corta la próxima pasada suele llegar dentro de 30 minutos, más el posible arranque frío. Adecuado para el resumen administrativo. |
+| Cada 15 minutos · operativo | 96 | 288 | Reduce la espera de documentos y duplica los sondeos. Coincide con el umbral de suspensión de Render Free y puede haber arranques fríos. |
 | Cada 5 minutos | 288 | 864 | Reduce la espera nominal. Puede mantener Render activo por el tráfico regular y consumir más horas de instancia, sondeos y tiempo de disparadores. |
 
-Cada trabajo normal requiere reserva, autorización y confirmación. Una pasada sin trabajos hace un sondeo, y los reintentos o un diario pendiente pueden añadir peticiones. La frecuencia no aumenta la cuota de destinatarios. Conservar 30 minutos para la primera activación permite observar volumen y demora real. Si los clientes necesitan sus PDFs antes, evaluar 15 minutos en STK-11B con datos de antigüedad de la cola, arranques, ejecuciones y cuota. La entrega inmediata queda fuera del alcance de un disparador programado. [Cuotas de Apps Script](https://developers.google.com/apps-script/guides/services/quotas) · [Intervalos admitidos](https://developers.google.com/apps-script/reference/script/clock-trigger-builder) · [Render Free](https://render.com/docs/free)
+Cada trabajo normal requiere reserva, autorización y confirmación. Una pasada sin trabajos hace un sondeo, y los reintentos o un diario pendiente pueden añadir peticiones. La frecuencia no aumenta la cuota de destinatarios. El propietario configuró el activador operativo cada 15 minutos. STK-10E4 alineó el instalador versionado con ese intervalo. En STK-11B se podrán revisar antigüedad de la cola, arranques, ejecuciones y cuota. La entrega inmediata queda fuera del alcance de un disparador programado. [Cuotas de Apps Script](https://developers.google.com/apps-script/guides/services/quotas) · [Intervalos admitidos](https://developers.google.com/apps-script/reference/script/clock-trigger-builder) · [Render Free](https://render.com/docs/free)
 
 ## Retención propuesta de PDFs de STK-10E2
 

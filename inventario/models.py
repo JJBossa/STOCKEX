@@ -1286,13 +1286,15 @@ class LogAccion(models.Model):
 class NotificacionUsuario(models.Model):
     """Modelo para notificaciones del usuario"""
     TIPO_NOTIFICACION = [
-        ('stock_bajo', 'Stock Bajo'),
-        ('cuenta_vencida', 'Cuenta Vencida'),
-        ('orden_pendiente', 'Orden Pendiente'),
-        ('sistema', 'Sistema'),
-        ('info', 'Información'),
-        ('warning', 'Advertencia'),
-        ('error', 'Error'),
+        ("stock_bajo", "Stock Bajo"),
+        ("cuenta_vencida", "Cuenta Vencida"),
+        ("orden_pendiente", "Orden Pendiente"),
+        ("sistema", "Sistema"),
+        ("soporte_admin", "Mesa de ayuda"),
+        ("soporte_propio", "Mesa de ayuda"),
+        ("info", "Información"),
+        ("warning", "Advertencia"),
+        ("error", "Error"),
     ]
     
     usuario = models.ForeignKey(User, on_delete=models.CASCADE, related_name='notificaciones')
@@ -2282,3 +2284,13 @@ class IntentoAutenticacion(models.Model):
 
     class Meta:
         default_permissions = ()
+
+
+# Registra los modelos de la mesa de ayuda en la aplicación inventario.
+from .models_soporte import (  # noqa: E402, F401
+    AccionSoporte,
+    AdjuntoSoporte,
+    CupoSoporte,
+    EventoSoporte,
+    IncidenciaSoporte,
+)

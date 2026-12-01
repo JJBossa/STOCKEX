@@ -12,9 +12,9 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
-                <p><strong>Estadísticas.</strong> Elige un período y un operador para analizar ventas. Usa el historial para revisar los comprobantes.</p>
-                <p class="mb-0"><strong>Caja.</strong> Usa Mi caja para operar y Supervisar cajas para consultar las sesiones de otros operadores.</p>
+                {% include "inventario/soporte/instrucciones_admin.html" %}
             </div>
+            <div class="modal-footer">{% include "inventario/soporte/enlaces.html" with mostrar_ayuda=True %}</div>
         </div>
     </div>
 </div>

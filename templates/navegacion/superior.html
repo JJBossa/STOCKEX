@@ -12,6 +12,12 @@
         </span>
     {% endif %}
     <div class="stockex-topbar-actions">
+        {% if seccion.modulo_soporte and perms.inventario.crear_incidencia_soporte %}
+        <a class="stockex-icon-button" href="{% url 'soporte_nuevo' %}?modulo={{ seccion.modulo_soporte }}"
+           target="_blank" rel="noopener" data-soporte-abrir aria-label="Reportar un problema" title="Reportar un problema">
+            <i class="bi bi-life-preserver" aria-hidden="true"></i>
+        </a>
+        {% endif %}
         <button class="stockex-icon-button" type="button" id="dark-mode-toggle" aria-label="Tema oscuro"
                 aria-pressed="false" title="Tema oscuro">
             <i class="bi bi-moon-stars" id="dark-mode-icon" aria-hidden="true"></i>
@@ -30,6 +36,13 @@
                 <li><a class="dropdown-item" href="{% url 'centro_notificaciones' %}"><i class="bi bi-bell" aria-hidden="true"></i> Notificaciones</a></li>
                 <li><a class="dropdown-item" href="{% url 'mis_favoritos' %}"><i class="bi bi-star" aria-hidden="true"></i> Mis favoritos</a></li>
                 <li><a class="dropdown-item" href="{% url 'inicio' %}#ayuda-flotante"><i class="bi bi-question-circle" aria-hidden="true"></i> Ayuda</a></li>
+                {% if perms.inventario.crear_incidencia_soporte %}
+                <li><a class="dropdown-item" href="{% url 'soporte_nuevo' %}{% if seccion.modulo_soporte %}?modulo={{ seccion.modulo_soporte }}{% endif %}"
+                    {% if seccion.modulo_soporte %}target="_blank" rel="noopener" data-soporte-abrir{% endif %}>Reportar un problema</a></li>
+                {% endif %}
+                {% if perms.inventario.consultar_incidencias_propias %}
+                <li><a class="dropdown-item" href="{% url 'soporte_propios' %}">Mis reportes</a></li>
+                {% endif %}
                 <li><hr class="dropdown-divider"></li>
                 <li><h2 class="dropdown-header">Configuración</h2></li>
                 <li>

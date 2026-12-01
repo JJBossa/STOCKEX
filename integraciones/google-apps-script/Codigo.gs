@@ -204,8 +204,14 @@ function procesarCierres() {
 
 function instalarDisparadorCierres() {
   configuracionCorreo_(PropertiesService.getScriptProperties());
-  desactivarDisparadorCierres();
-  ScriptApp.newTrigger("procesarCierres").timeBased().everyMinutes(30).create();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    desactivarDisparadorCierres();
+    ScriptApp.newTrigger("procesarCierres").timeBased().everyMinutes(15).create();
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function desactivarDisparadorCierres() {

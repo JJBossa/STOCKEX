@@ -21,6 +21,7 @@
     <link rel="stylesheet" href="{% static 'css/design-tokens.css' %}">
     <link rel="stylesheet" href="{% static 'css/main.css' %}">
     <link rel="stylesheet" href="{% static 'css/accesibilidad.css' %}">
+    {% seccion_stockex request.resolver_match es_administrador_nav as seccion %}
     {% block extra_css %}{% endblock %}
 </head>
 <body class="light-mode">
@@ -48,7 +49,6 @@
         </script>
     {% endif %}
     <a class="skip-link visually-hidden-focusable" href="#main-content">Saltar al contenido</a>
-    {% seccion_stockex request.resolver_match es_administrador_nav as seccion %}
     <div class="stockex-shell{% if user.is_authenticated %} stockex-authenticated{% endif %}">
         {% if user.is_authenticated %}{% include "navegacion/lateral.html" %}{% endif %}
         <div class="stockex-workspace">
@@ -69,6 +69,10 @@
         </div>
     </div>
     {% block ayuda %}{% endblock %}
+    {% if seccion.modulo_soporte and perms.inventario.crear_incidencia_soporte %}
+        {% include "inventario/soporte/dialogo.html" %}
+        <script src="{% static 'js/soporte.js' %}" defer></script>
+    {% endif %}
     {% if user.is_authenticated %}{% include "retroalimentacion/confirmacion.html" %}{% endif %}
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js"
             integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu" crossorigin="anonymous"></script>

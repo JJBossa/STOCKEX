@@ -1,0 +1,6 @@
+{% if error or form.non_field_errors or form.errors %}
+    <div class="alert alert-danger text-break" role="alert">
+        {% if error %}{{ error.mensaje }}{% elif form.non_field_errors %}{{ form.non_field_errors|join:" " }}{% else %}Revisa los campos marcados.{% endif %}
+        {% for campo in form.hidden_fields %}{% if campo.errors %}<p class="mb-0">{{ campo.errors|join:" " }}</p>{% endif %}{% endfor %}
+    </div>
+{% endif %}

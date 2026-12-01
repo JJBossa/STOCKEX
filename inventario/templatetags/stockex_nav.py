@@ -2,10 +2,13 @@ from django import template
 from django.conf import settings
 
 from ..preferencias_operativas import CLAVE_BIENVENIDA
+from ..soporte_opciones import RUTAS_MODULO
 
 register = template.Library()
 
 SECCIONES = {
+    "soporte_admin": ("Mesa de ayuda", ("soporte_admin", "soporte_detalle_admin")),
+    "soporte": ("Ayuda de STOCKEX", ("soporte_",)),
     "inicio": ("Inicio", ("inicio",)),
     "estadisticas": ("Estadísticas", ("estadisticas",)),
     "pos": ("Punto de venta", ("punto_venta",)),
@@ -111,7 +114,13 @@ def seccion_stockex(resolver_match, es_administrador=False):
             grupo = next(
                 (grupo for grupo, claves in GRUPOS.items() if clave in claves), ""
             )
-            return {"clave": clave, "titulo": titulo, "ruta": ruta, "grupo": grupo}
+            return {
+                "clave": clave,
+                "titulo": titulo,
+                "ruta": ruta,
+                "grupo": grupo,
+                "modulo_soporte": clave if clave in RUTAS_MODULO else "",
+            }
     return {"clave": "", "titulo": "STOCKEX", "ruta": ruta}
 
 
