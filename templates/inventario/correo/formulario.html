@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% load static ventas_tags %}
+{% block title %}Correo del documento · STOCKEX{% endblock %}
+{% block content %}
+<div class="mx-auto" style="max-width: 38rem">
+    <h1 class="h3">Correo del documento</h1>
+    <p class="text-break mb-1">{{ etiqueta }} <strong>{{ numero }}</strong> · {{ total|clp }}</p>
+    <p class="text-body-secondary text-break">PDF adjunto: {{ archivo }}</p>
+
+    {% if form and activa %}
+    <section class="card card-body mb-4" aria-labelledby="correo-envio">
+        <h2 id="correo-envio" class="h5">Enviar por correo</h2>
+        <form method="post" data-procesando="Registrando envío…">
+            {% csrf_token %}
+            {{ form.solicitud }}
+            {% if form.non_field_errors or form.solicitud.errors %}
+            <div class="alert alert-danger" role="alert" tabindex="-1" data-correo-error>
+                {{ form.non_field_errors }}{{ form.solicitud.errors }}
+            </div>
+            {% endif %}
+            <div class="mb-3">
+                <label class="form-label" for="{{ form.destinatario.id_for_label }}">{{ form.destinatario.label }}</label>
+                {% include "retroalimentacion/control.html" with campo=form.destinatario only %}
+            </div>
+            {% if envios or form.nuevo.value %}
+            <div class="form-check mb-3">
+                {{ form.nuevo }}<label class="form-check-label" for="{{ form.nuevo.id_for_label }}">{{ form.nuevo.label }}</label>
+            </div>
+            {% endif %}
+            <p class="form-text">STOCKEX registra el envío en una cola. El procesamiento puede demorar.</p>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="submit" class="btn btn-primary">Enviar correo</button>
+                <a class="btn btn-outline-secondary" href="{{ volver }}">Cancelar</a>
+            </div>
+        </form>
+    </section>
+    {% else %}
+    {% if anulada %}<p class="alert alert-info">La venta está anulada. Puedes consultar sus envíos anteriores.</p>
+    {% elif not activa %}<p class="alert alert-info">El envío de documentos está deshabilitado.</p>{% endif %}
+    <p><a href="{{ volver }}">Volver al documento</a></p>
+    {% endif %}
+
+    <section aria-labelledby="correo-historial">
+        <h2 id="correo-historial" class="h5">Historial de envíos</h2>
+        {% if envios %}
+        <ul class="list-group mb-3">
+            {% for envio in envios %}
+            <li class="list-group-item text-break" id="envio-{{ envio.pk }}">
+                <p class="mb-1"><strong>{{ envio.get_estado_display }}</strong> · {{ envio.destinatario }}</p>
+                {% if envio.estado == "pendiente" %}<p class="mb-1">El correo quedó pendiente de envío.</p>
+                {% elif envio.estado == "procesando" or envio.estado == "incierto" %}<p class="mb-1">Estamos verificando el resultado del envío.</p>
+                {% elif envio.estado == "enviado" %}<p class="mb-1">Envío confirmado{% if envio.recuperacion == "conciliar" %} tras revisar la evidencia{% endif %}. La confirmación no acredita la recepción.</p>
+                {% else %}<p class="mb-1">No se pudo enviar el correo. {{ envio.mensaje_error }}</p>{% endif %}
+                <p class="small text-body-secondary mb-1">{{ envio.creado_en|date:"d/m/Y H:i" }} · {{ envio.solicitante.get_username|default:"Cuenta retirada" }}</p>
+                {% if envio.confirmado_en %}
+                <p class="small text-body-secondary mb-1">Confirmado el {{ envio.confirmado_en|date:"d/m/Y H:i" }}.</p>
+                {% endif %}
+                {% if envio.estado == "recuperable" %}
+                <p class="small text-body-secondary mb-1">{% if envio.proximo_intento %}Próximo intento desde {{ envio.proximo_intento|date:"d/m/Y H:i" }}.{% else %}El procesador volverá a programar el intento.{% endif %}</p>
+                {% endif %}
+                {% if envio.reintentar or envio.conciliar %}
+                <details class="mt-2">
+                    <summary>Recuperar envío</summary>
+                    <form method="post" action="{% url 'recuperar_correo_documento' tipo documento_id envio.pk %}">
+                        {% csrf_token %}
+                        {% if envio.reintentar %}
+                        <button name="accion" value="reintentar" class="btn btn-outline-primary btn-sm mt-2">Programar un reintento</button>
+                        {% else %}
+                        <label class="d-block mt-2">
+                            <input type="checkbox" name="evidencia" value="confirmada" required>
+                            Verifiqué el envío con la referencia {{ envio.pk }}.
+                        </label>
+                        <button name="accion" value="conciliar" class="btn btn-outline-primary btn-sm mt-2">Registrar confirmación</button>
+                        {% endif %}
+                    </form>
+                </details>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% if envios.has_other_pages %}
+        <nav class="d-flex flex-wrap align-items-center gap-2" aria-label="Páginas del historial de envíos">
+            {% if envios.has_previous %}<a href="?pagina={{ envios.previous_page_number }}#correo-historial">Anterior</a>{% endif %}
+            <span>Página {{ envios.number }} de {{ envios.paginator.num_pages }}</span>
+            {% if envios.has_next %}<a href="?pagina={{ envios.next_page_number }}#correo-historial">Siguiente</a>{% endif %}
+        </nav>
+        {% endif %}
+        {% else %}<p class="text-body-secondary">Todavía no hay envíos para este documento.</p>{% endif %}
+    </section>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="{% static 'js/correo-documento.js' %}" defer></script>
+{% endblock %}

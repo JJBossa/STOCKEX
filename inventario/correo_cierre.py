@@ -2,9 +2,11 @@ from datetime import timedelta
 from uuid import uuid4
 
 from django.conf import settings
-from django.db.models import F, Q
+from django.db import transaction
+from django.db.models import Case, F, Q, When
 from django.utils import timezone
 
+from .correo_documentos import documento_autorizable
 from .models import EnvioCierreCaja
 
 Estado = EnvioCierreCaja.Estado
@@ -20,6 +22,7 @@ ERRORES = {
     "destino": "El destinatario ya no está autorizado.",
     "contenido": "El resumen de correo requiere revisión técnica.",
     "sin_envio": "El procesador verificó que no invocó Gmail.",
+    "documento": "El documento dejó de estar disponible para envío.",
 }
 RESULTADOS = frozenset({"enviado", "cuota", "previo", "proveedor", "sin_envio"})
 
@@ -63,26 +66,31 @@ def expirar(envios, ahora):
     )
 
 
-def reservar(ahora):
+def reservar(ahora, documentos=False):
     config = settings.CORREO_CIERRE
-    envios = EnvioCierreCaja.objects.all()
+    tipos = [""] if config.habilitado else []
+    if config.documentos_habilitados and documentos:
+        tipos.extend(EnvioCierreCaja.TipoDocumento.values)
+    envios = EnvioCierreCaja.objects.filter(tipo_documento__in=tipos)
     expirar(envios, ahora)
     disponibles = envios.filter(
         Q(proximo_intento__isnull=True) | Q(proximo_intento__lte=ahora),
         estado__in=(Estado.PENDIENTE, Estado.RECUPERABLE),
         intentos__lt=F("limite_intentos"),
     )
-    disponibles.exclude(destinatario__in=config.destinatarios).update(
+    destinos = Q(sesion__isnull=True) | Q(destinatario__in=config.destinatarios)
+    disponibles.exclude(destinos).update(
         estado=Estado.DEFINITIVO, proximo_intento=None, error="destino"
     )
+    orden = ["creado_en", "pk"]
+    if len(tipos) > 1:
+        orden.insert(0, Case(When(sesion__isnull=False, then=0), default=1))
     # CAS en ambas bases: la lectura no confiere el derecho a procesar.
     for pk in (
-        disponibles.filter(destinatario__in=config.destinatarios)
-        .order_by("creado_en", "pk")
-        .values_list("pk", flat=True)[:8]
+        disponibles.filter(destinos).order_by(*orden).values_list("pk", flat=True)[:8]
     ):
         token = uuid4()
-        if disponibles.filter(pk=pk, destinatario__in=config.destinatarios).update(
+        if disponibles.filter(destinos, pk=pk).update(
             reserva=token,
             reserva_hasta=ahora + timedelta(seconds=config.reserva_segundos),
             estado=Estado.PROCESANDO,
@@ -93,7 +101,9 @@ def reservar(ahora):
             error="",
             ultimo_resultado="",
         ):
-            return envios.select_related("sesion").get(pk=pk)
+            return (
+                envios.select_related("sesion", "solicitante").defer("pdf").get(pk=pk)
+            )
     return None
 
 
@@ -105,12 +115,28 @@ def iniciar(pk, token, ahora):
         reserva_hasta__gt=ahora,
         envio_autorizado=False,
     )
-    autorizados = settings.CORREO_CIERRE.destinatarios
-    if reserva.filter(destinatario__in=autorizados).update(envio_autorizado=True):
-        return
-    reserva.exclude(destinatario__in=autorizados).update(
-        estado=Estado.DEFINITIVO, reserva_hasta=None, error="destino"
-    )
+    config = settings.CORREO_CIERRE
+    if config.habilitado:
+        cierres = reserva.filter(sesion__isnull=False)
+        if cierres.filter(destinatario__in=config.destinatarios).update(
+            envio_autorizado=True
+        ):
+            return
+        cierres.exclude(destinatario__in=config.destinatarios).update(
+            estado=Estado.DEFINITIVO, reserva_hasta=None, error="destino"
+        )
+    if config.documentos_habilitados:
+        documentos = reserva.filter(sesion__isnull=True)
+        with transaction.atomic():
+            envio = documentos.select_related("solicitante").defer("pdf").first()
+            if envio:
+                if documento_autorizable(envio, bloquear=True):
+                    if documentos.update(envio_autorizado=True):
+                        return
+                else:
+                    documentos.update(
+                        estado=Estado.DEFINITIVO, reserva_hasta=None, error="documento"
+                    )
     raise ConflictoCorreo
 
 
@@ -119,7 +145,7 @@ def resultado(envio, codigo, ahora):
         return {"estado": Estado.ENVIADO, "confirmado_en": ahora, "error": ""}
     if codigo == "proveedor":
         return {"estado": Estado.INCIERTO, "error": codigo}
-    if envio.intentos >= envio.limite_intentos or codigo == "contenido":
+    if envio.intentos >= envio.limite_intentos or codigo in {"contenido", "documento"}:
         return {"estado": Estado.DEFINITIVO, "error": codigo}
     base = settings.CORREO_CIERRE.reintento_minutos
     demora = min(
@@ -134,7 +160,7 @@ def resultado(envio, codigo, ahora):
 
 
 def confirmar(pk, token, codigo, ahora):
-    envios = EnvioCierreCaja.objects.filter(pk=pk, reserva=token)
+    envios = EnvioCierreCaja.objects.filter(pk=pk, reserva=token).defer("pdf")
     for _ in range(2):
         envio = envios.first()
         if envio is None:
@@ -172,12 +198,17 @@ def confirmar(pk, token, codigo, ahora):
 def recuperar(sesion_id, pk, accion, usuario, ahora):
     config = settings.CORREO_CIERRE
     envios = EnvioCierreCaja.objects.filter(sesion_id=sesion_id, pk=pk)
+    destinos = config.destinatarios if config.habilitado else ()
+    recuperar_envios(envios, accion, usuario, ahora, Q(destinatario__in=destinos))
+
+
+def recuperar_envios(envios, accion, usuario, ahora, reintentables):
     expirar(envios, ahora)
-    if accion == "reintentar" and config.habilitado:
+    if accion == "reintentar":
         actualizados = envios.filter(
+            reintentables,
             estado=Estado.DEFINITIVO,
             envio_autorizado=False,
-            destinatario__in=config.destinatarios,
         ).update(
             estado=Estado.PENDIENTE,
             proximo_intento=None,
@@ -210,17 +241,7 @@ def contexto_envios(sesion, usuario):
     puede_recuperar = usuario.has_perm(RECUPERAR_CORREO)
     envios = list(sesion.envios_cierre.order_by("destinatario"))
     for envio in envios:
-        if envio.estado == Estado.PROCESANDO and envio.reserva_hasta <= ahora:
-            if envio.envio_autorizado:
-                envio.estado, envio.error = Estado.INCIERTO, "confirmacion_ausente"
-            else:
-                envio.estado = (
-                    Estado.DEFINITIVO
-                    if envio.intentos >= envio.limite_intentos
-                    else Estado.RECUPERABLE
-                )
-                envio.error = "reserva_vencida"
-        envio.mensaje_error = ERRORES.get(envio.error, "")
+        estado_visible(envio, ahora)
         envio.reintentar = (
             puede_recuperar
             and config.habilitado
@@ -233,3 +254,17 @@ def contexto_envios(sesion, usuario):
         "habilitado": config.habilitado,
         "envios": envios,
     }
+
+
+def estado_visible(envio, ahora):
+    if envio.estado == Estado.PROCESANDO and envio.reserva_hasta <= ahora:
+        if envio.envio_autorizado:
+            envio.estado, envio.error = Estado.INCIERTO, "confirmacion_ausente"
+        else:
+            envio.estado = (
+                Estado.DEFINITIVO
+                if envio.intentos >= envio.limite_intentos
+                else Estado.RECUPERABLE
+            )
+            envio.error = "reserva_vencida"
+    envio.mensaje_error = ERRORES.get(envio.error, "")

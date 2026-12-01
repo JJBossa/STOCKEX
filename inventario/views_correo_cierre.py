@@ -14,7 +14,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_POST
 
-from . import caja, correo_cierre
+from . import caja, correo_cierre, correo_documentos
 from .access import permiso_requerido
 from .bloqueo_caja import sqlite_ocupado
 from .mensaje_cierre import mensaje_cierre
@@ -61,6 +61,9 @@ def contrato(operacion, cuerpo):
         "iniciar": {"id", "reserva"},
         "confirmar": {"id", "reserva", "resultado"},
     }[operacion]
+    if operacion == "reservar" and isinstance(datos, dict):
+        if datos.keys() == {"documentos"} and datos["documentos"] is True:
+            return {"documentos": True}
     if not isinstance(datos, dict) or datos.keys() != campos:
         raise ValueError
     if operacion == "reservar":
@@ -85,11 +88,18 @@ def procesar(operacion, params, ahora):
         return HttpResponse(status=204)
 
     SolicitudCorreoCierre.objects.filter(vence_en__lte=ahora).delete()
-    envio = correo_cierre.reservar(ahora)
+    envio = correo_cierre.reservar(ahora, **params)
     if envio is None:
         return HttpResponse(status=204)
+    if envio.tipo_documento and not correo_documentos.documento_autorizable(envio):
+        correo_cierre.confirmar(envio.pk, envio.reserva, "documento", ahora)
+        return JsonResponse({"error": "documento_no_disponible"}, status=409)
     try:
-        mensaje = mensaje_cierre(envio)
+        mensaje = (
+            correo_documentos.mensaje_documento(envio)
+            if envio.tipo_documento
+            else mensaje_cierre(envio)
+        )
     except (KeyError, TypeError, ValueError):
         correo_cierre.confirmar(envio.pk, envio.reserva, "contenido", ahora)
         return JsonResponse({"error": "contenido_invalido"}, status=409)
@@ -108,7 +118,7 @@ def procesar(operacion, params, ahora):
 @require_POST
 def integracion(request, operacion):
     config = settings.CORREO_CIERRE
-    if not config.habilitado:
+    if not (config.habilitado or config.documentos_habilitados):
         return JsonResponse({"error": "integracion_deshabilitada"}, status=404)
     if not request.is_secure():
         return JsonResponse({"error": "https_requerido"}, status=403)

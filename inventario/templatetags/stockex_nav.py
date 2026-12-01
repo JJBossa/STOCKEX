@@ -1,4 +1,5 @@
 from django import template
+from django.conf import settings
 
 from ..preferencias_operativas import CLAVE_BIENVENIDA
 
@@ -145,3 +146,8 @@ def clave_recuperacion_web(usuario):
         f"{usuario.pk}:{usuario.date_joined.isoformat()}",
         algorithm="sha256",
     ).hexdigest()
+
+
+@register.simple_tag
+def correo_documentos_activo():
+    return settings.CORREO_CIERRE.documentos_habilitados

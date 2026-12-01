@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load ventas_tags %}
+{% load ventas_tags stockex_nav %}
 {% block title %}Cotización {{ cotizacion.numero_cotizacion }} · STOCKEX{% endblock %}
 {% block content %}
 <nav aria-label="Ubicación" class="mb-2"><a href="{% url 'listar_cotizaciones' %}{% querystring %}">Volver a cotizaciones</a></nav>
@@ -11,6 +11,12 @@
     <a href="{{ pdf }}?tipo=termica" class="btn btn-outline-primary">Abrir térmica de 80 mm</a>
     <a href="{{ pdf }}?tipo=a4&amp;descargar=1" class="btn btn-outline-secondary">Descargar A4</a>
     <a href="{{ pdf }}?tipo=termica&amp;descargar=1" class="btn btn-outline-secondary">Descargar térmica</a>
+    {% if perms.inventario.consultar_correo_documento %}
+    {% correo_documentos_activo as correo_activo %}
+    <a href="{% url 'correo_documento' 'cotizacion' cotizacion.pk %}" class="btn btn-outline-secondary">
+        {% if correo_activo and perms.inventario.solicitar_correo_documento %}Enviar por correo{% else %}Historial de correo{% endif %}
+    </a>
+    {% endif %}
 </div>
 <div class="row g-3">
     <section class="col-lg-8" aria-labelledby="detalle-cotizacion-productos">

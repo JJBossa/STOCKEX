@@ -2,6 +2,8 @@ const RUTA_CORREO = "/integraciones/correos-cierre/v1/";
 const TIMEOUT_HTTP = 85;
 const ESPERA_ARRANQUE_MS = 65000;
 const DIARIO = "STOCKEX_OPERACION";
+const MAX_PDF = 512 * 1024;
+const MAX_PDF_BASE64 = Math.ceil(MAX_PDF / 3) * 4;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const FASES = new Set(["reservado", "invocando", "enviado", "cuota", "previo", "proveedor", "sin_envio"]);
 
@@ -9,11 +11,12 @@ function configuracionCorreo_(props) {
   const origen = props.getProperty("STOCKEX_ORIGEN");
   const secreto = props.getProperty("STOCKEX_SECRETO");
   const lote = props.getProperty("STOCKEX_LOTE") || "3";
+  const documentos = props.getProperty("STOCKEX_DOCUMENTOS") || "false";
   if (!/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i.test(origen || "") ||
-      !/^[0-9a-f]{64}$/.test(secreto || "") || !/^[1-5]$/.test(lote)) {
+      !/^[0-9a-f]{64}$/.test(secreto || "") || !/^[1-5]$/.test(lote) || !["true", "false"].includes(documentos)) {
     throw new Error("configuracion");
   }
-  return {origen, secreto, lote: Number(lote), props};
+  return {origen, secreto, lote: Number(lote), documentos: documentos === "true", props};
 }
 
 function solicitarCorreo_(config, operacion, datos) {
@@ -72,20 +75,31 @@ function leerRespuestaCorreo_(respuesta, maximo) {
   return JSON.parse(texto);
 }
 
-function trabajoCorreo_(respuesta) {
+function trabajoCorreo_(respuesta, documentos) {
   if (respuesta.getResponseCode() === 204) return null;
   if (respuesta.getResponseCode() !== 200) throw new Error("reserva");
-  const trabajo = leerRespuestaCorreo_(respuesta, 64000);
-  if (!trabajo || Object.keys(trabajo).sort().join(",") !== "asunto,destinatario,html,id,reserva,texto" ||
+  const trabajo = leerRespuestaCorreo_(respuesta, documentos ? MAX_PDF_BASE64 + 64000 : 64000);
+  const adjunto = trabajo?.archivo;
+  const campos = "asunto,destinatario,html,id,reserva,texto";
+  if (!trabajo ||
+      Object.keys(trabajo).sort().join(",") !== (adjunto && documentos ? "archivo," + campos : campos) ||
       typeof trabajo.id !== "string" || !UUID_V4.test(trabajo.id) ||
       typeof trabajo.reserva !== "string" || !UUID_V4.test(trabajo.reserva) ||
       typeof trabajo.destinatario !== "string" || trabajo.destinatario.length > 254 ||
       !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z0-9-]+$/.test(trabajo.destinatario) ||
       typeof trabajo.asunto !== "string" ||
-      !/^\[STOCKEX\] Cierre de caja #[1-9][0-9]* - [0-9]{2}\/[0-9]{2}\/[0-9]{4}$/.test(trabajo.asunto) ||
+      !(adjunto
+        ? /^\[STOCKEX\] (Cotización|Comprobante de venta) #[^\r\n]{1,50}$/.test(trabajo.asunto)
+        : /^\[STOCKEX\] Cierre de caja #[1-9][0-9]* - [0-9]{2}\/[0-9]{2}\/[0-9]{4}$/.test(trabajo.asunto)) ||
       typeof trabajo.texto !== "string" || !trabajo.texto.includes(trabajo.id) ||
       typeof trabajo.html !== "string" || !trabajo.html.includes(trabajo.id)) {
     throw new Error("trabajo");
+  }
+  if (adjunto && (
+      Object.keys(adjunto).sort().join(",") !== "nombre,pdf" ||
+      typeof adjunto.nombre !== "string" || !/^(cotizacion|comprobante-venta)-[1-9][0-9]{0,18}\.pdf$/.test(adjunto.nombre) ||
+      typeof adjunto.pdf !== "string" || adjunto.pdf.length > MAX_PDF_BASE64)) {
+    throw new Error("adjunto");
   }
   return trabajo;
 }
@@ -123,9 +137,16 @@ function conciliarDiarioCorreo_(config) {
 
 function intentarCorreo_(config, trabajo, limite) {
   const reservado = guardarCorreo_(config, trabajo, "reservado");
-  let cuota;
+  let cuota, archivo;
   try {
     cuota = MailApp.getRemainingDailyQuota();
+    if (cuota > 0 && trabajo.archivo) {
+      const contenido = Utilities.base64Decode(trabajo.archivo.pdf);
+      if (contenido.length > MAX_PDF || contenido.slice(0, 5).join(",") !== "37,80,68,70,45") {
+        throw new Error("pdf");
+      }
+      archivo = Utilities.newBlob(contenido, "application/pdf", trabajo.archivo.nombre);
+    }
   } catch (_) {
     confirmarCorreo_(config, guardarCorreo_(config, trabajo, "previo"));
     return false;
@@ -150,6 +171,7 @@ function intentarCorreo_(config, trabajo, limite) {
       body: trabajo.texto,
       htmlBody: trabajo.html,
       name: "STOCKEX",
+      ...(archivo ? {attachments: [archivo]} : {}),
     });
   } catch (_) {
     fase = "proveedor";
@@ -169,7 +191,8 @@ function procesarCierres() {
     config.puedeCalentar = true;
     conciliarDiarioCorreo_(config);
     for (let i = 0; i < config.lote && Date.now() < limite; i += 1) {
-      const trabajo = trabajoCorreo_(consultarCorreo_(config, "reservar", {}));
+      const capacidad = config.documentos ? {documentos: true} : {};
+      const trabajo = trabajoCorreo_(consultarCorreo_(config, "reservar", capacidad), config.documentos);
       if (trabajo === null || !intentarCorreo_(config, trabajo, limite)) break;
     }
   } catch (_) {

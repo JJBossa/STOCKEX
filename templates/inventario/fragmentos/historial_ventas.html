@@ -1,4 +1,4 @@
-{% load tz ventas_tags l10n %}
+{% load tz ventas_tags l10n stockex_nav %}
 <div class="hist-contenido" data-historial-contenido>
     <form method="get" action="{% url 'listar_ventas' %}" class="hist-panel hist-filtros" data-historial-filtros
           data-rango-fechas data-rango-control="periodo" data-rango-valor="personalizado" data-rango-una-fecha
@@ -100,6 +100,7 @@
                     </tr>
                 </thead>
                 <tbody>
+                    {% correo_documentos_activo as correo_activo %}
                     {% for venta in ventas %}
                     <tr>
                         {% if sello_limpieza %}<td>{% if venta.puede_limpiar %}<input type="checkbox" class="form-check-input" form="limpieza-ventas" name="ids" value="{{ venta.pk|unlocalize }}" data-importe="{{ venta.total|unlocalize }}" aria-label="Seleccionar venta {{ venta.numero_venta }}">{% endif %}</td>{% endif %}
@@ -118,7 +119,12 @@
                             {% endif %}
                         </td>
                         <td><a href="{% url 'detalle_venta' venta.id %}{% querystring filtros_url page=ventas.number %}"
-                               aria-label="Ver venta {{ venta.numero_venta }}">Ver</a></td>
+                               aria-label="Ver venta {{ venta.numero_venta }}">Ver</a>
+                            {% if es_admin and correo_activo and not venta.cancelada and perms.inventario.consultar_correo_documento and perms.inventario.solicitar_correo_documento %}
+                            <a class="d-block" href="{% url 'correo_documento' 'venta' venta.pk %}"
+                               aria-label="Enviar comprobante por correo de venta {{ venta.numero_venta }}">Enviar comprobante</a>
+                            {% endif %}
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>

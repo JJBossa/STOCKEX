@@ -6,6 +6,7 @@ from . import views
 from . import views_administracion
 from . import views_caja
 from . import views_correo_cierre
+from . import views_correo_documentos
 from . import views_gestion_caja
 from . import views_limpieza
 from . import views_fiados
@@ -338,3 +339,15 @@ urlpatterns.append(
         "stockex-sesion-worker.js", trabajador_sesion_web, name="trabajador_sesion_web"
     )
 )
+urlpatterns += [
+    path(
+        "correo/documentos/<str:tipo>/<int:documento_id>/",
+        views_correo_documentos.documento,
+        name="correo_documento",
+    ),
+    path(
+        "correo/documentos/<str:tipo>/<int:documento_id>/<uuid:envio_id>/recuperar/",
+        views_correo_documentos.recuperar,
+        name="recuperar_correo_documento",
+    ),
+]

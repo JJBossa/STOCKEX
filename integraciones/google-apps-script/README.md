@@ -28,3 +28,7 @@ El simulador reemplaza `UrlFetchApp`, `MailApp`, `LockService` y Script Properti
 - Los logs del script muestran avisos fijos. Inspecciona errores de configuración y cuotas en el entorno operativo sin copiar secretos, destinatarios ni cuerpos financieros.
 
 Consulta [STK-08](../../docs/funcionalidades/STK_08_CORREOS_AUTOMATICOS.md) para cuotas, estados y contratos HTTPS.
+
+## Documentos adjuntos de STK-10E2
+
+El mismo disparador puede reservar PDFs de cotizaciones y comprobantes internos después de la activación coordinada en Django con `DOCUMENTOS_CORREO_HABILITADO=true` y en Script Properties con `STOCKEX_DOCUMENTOS=true`. El valor predeterminado de ambas banderas es `false`. La propiedad de documentos permite al script anunciar su capacidad; `STOCKEX_OPERACION` sigue registrando una sola operación para todos los tipos. [Configuración y límites de STK-10E2](../../docs/funcionalidades/STK_10E2_ENVIO_DOCUMENTOS_CORREO.md)
