@@ -1,25 +1,26 @@
 {% autoescape off %}STOCKEX · {{ comercio }}
 Cierre de caja #{{ id_sesion }} · {{ clasificacion }}
-{% if propietario %}Propietario: {{ propietario }}
+Total vendido: {{ vendido }} · Diferencia: {{ diferencia }}
+
+{% if propietario %}Vendedor responsable: {{ propietario }}
 {% endif %}Apertura: {{ apertura }} · {{ responsable_apertura }}
 Cierre: {{ cierre }} · {{ responsable_cierre }}
 Zona horaria: America/Santiago · Importes en CLP
 
+CONCILIACIÓN DE EFECTIVO
+{% for etiqueta, importe in efectivo %}{{ etiqueta }}: {{ importe }}
+{% endfor %}Observaciones: {{ observaciones|default:"Sin observaciones." }}
+
 VENTAS
 {% for etiqueta, cantidad, importe in ventas %}{{ etiqueta }}: {{ cantidad }} · {{ importe }}
 {% endfor %}
-VENTAS POR MÉTODO DE PAGO
+VENTAS POR MEDIO DE PAGO
 {% for etiqueta, cantidad, importe in ventas_metodo %}{{ etiqueta }}: {{ cantidad }} · {{ importe }}
 {% endfor %}
 ABONOS Y DINERO RECIBIDO
 Total de abonos: {{ cantidad_abonos }} · {{ abonos_recibidos }}
-Método | Ventas directas | Cantidad de abonos | Abonos | Total recibido
+Medio | Ventas directas | Cantidad de abonos | Abonos | Total recibido
 {% for metodo, directa, cantidad, abono, total in recepcion %}{{ metodo }} | {{ directa }} | {{ cantidad }} | {{ abono }} | {{ total }}
 {% endfor %}
-CONCILIACIÓN DE EFECTIVO
-{% for etiqueta, importe in efectivo %}{{ etiqueta }}: {{ importe }}
-{% endfor %}
-Observaciones: {{ observaciones|default:"Sin observaciones." }}
-
 Correo automático de STOCKEX · Referencia {{ referencia }}
 {% endautoescape %}

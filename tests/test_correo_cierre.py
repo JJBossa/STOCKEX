@@ -168,9 +168,11 @@ def test_mensaje_financiero_inmutable(
     admin_user, caja_abierta, config, monkeypatch, diferencia, clasificacion
 ):
     SesionCaja.objects.filter(pk=caja_abierta.pk).update(
-        abierta_en=datetime(2026, 7, 12, 3, 45, tzinfo=utc.utc)
+        abierta_en=datetime(2026, 7, 12, 3, 45, tzinfo=utc.utc), efectivo_inicial=750
     )
     rapida(admin_user, monto=1500)
+    rapida(admin_user, monto=2300, metodo_pago="tarjeta")
+    rapida(admin_user, monto=3450, metodo_pago="transferencia")
     anulada = rapida(admin_user, monto=350)
     anulacion_ventas.anular_venta(admin_user, anulada.pk, "Duplicada")
     cliente = Cliente.objects.create(nombre="No mostrar Cliente Secreto")
@@ -189,11 +191,11 @@ def test_mensaje_financiero_inmutable(
     cierre = cerrar(
         admin_user,
         caja_abierta,
-        1700 + diferencia,
+        2450 + diferencia,
         observaciones="<img src=x>\nCaja & prueba",
     )
     resumen = cierre.resumen_cierre
-    assert resumen["total_vigente"] == 13845
+    assert resumen["total_vigente"] == 19595
     assert resumen["abonos"]["importe"] == 600
     assert resumen["recibido_por_metodo"]["efectivo"]["total"] == 1600
     assert resumen["monto_anulado"] == 350 and resumen["diferencia"] == diferencia
@@ -208,11 +210,17 @@ def test_mensaje_financiero_inmutable(
     mensaje = trabajo.json()
     assert mensaje["asunto"] == f"[STOCKEX] Cierre de caja #{cierre.pk} - 12/07/2026"
     texto, html = mensaje["texto"], mensaje["html"]
-    assert "$13.845" in html and "$12.345" in html and "$600" in html
+    assert "$19.595" in html and "$12.345" in html and "$600" in html
+    assert "Ventas vigentes: 4 · $19.595" in texto
+    assert "Ventas directas: 3 · $7.250" in texto
+    assert "Ventas fiadas: 1 · $12.345" in texto
     assert "Ventas anuladas: 1 · $350" in texto and "Total de abonos: 3 · $600" in texto
     assert "Efectivo | $1.500 | 1 | $100 | $1.600" in texto
-    assert "Tarjeta | $0 | 1 | $200 | $200" in texto
-    assert "Transferencia | $0 | 1 | $300 | $300" in texto
+    assert "Tarjeta | $2.300 | 1 | $200 | $2.500" in texto
+    assert "Transferencia | $3.450 | 1 | $300 | $3.750" in texto
+    assert "Crédito |" not in texto
+    assert "Efectivo inicial: $750" in texto and "Efectivo esperado: $2.450" in texto
+    assert "Ingresos adicionales: $190" in texto and "Retiros: $90" in texto
     assert "11/07/2026 23:45 -0400" in texto and "12/07/2026 00:15 -0400" in texto
     assert clasificacion in texto and str(envio.pk) in html and str(envio.pk) in texto
     assert ("−$10" if diferencia < 0 else f"${diferencia}") in texto
@@ -250,6 +258,61 @@ def test_plantilla_historica_distingue_datos_desconocidos(envio):
     assert "Sin información histórica" in mensaje["html"]
     envio.sesion.refresh_from_db()
     assert envio.sesion.resumen_cierre == original
+
+
+def test_mensaje_con_importes_historicos_parciales(envio):
+    envio.sesion.resumen_cierre = {
+        "total_vigente": 2900,
+        "por_metodo": {"tarjeta": {"importe": 2500}, "efectivo": None},
+        "abonos": {"por_metodo": {"tarjeta": {"importe": 400}}},
+        "recibido_por_metodo": {"tarjeta": {"ventas_directas": 2500}},
+        "efectivo_esperado": 0,
+    }
+    mensaje = mensaje_cierre(envio)
+    texto = mensaje["texto"]
+    assert "Total vendido: $2.900 · Diferencia: Sin información histórica" in texto
+    assert "Ventas en efectivo: Sin información histórica" in texto
+    assert "Efectivo esperado: $0" in texto
+    assert "Tarjeta: Sin información histórica · $2.500" in texto
+    assert (
+        "Tarjeta | $2.500 | Sin información histórica | $400 | Sin información histórica"
+        in texto
+    )
+    assert "Sin información histórica" in mensaje["html"]
+
+
+def test_cierres_de_vendedores_independientes(config, django_user_model, client):
+    grupo = Group.objects.get(name="Vendedor")
+    primero = django_user_model.objects.create_user(username="caja-sintetica-a")
+    segundo = django_user_model.objects.create_user(username="caja-sintetica-b")
+    primero.groups.add(grupo)
+    segundo.groups.add(grupo)
+    caja_a, caja_b = abrir(primero, inicial=500), abrir(segundo, inicial=1000)
+    rapida(primero, monto=600)
+    rapida(segundo, monto=4500, metodo_pago="transferencia")
+    client.force_login(primero)
+    pendiente = post(client, "caja_cerrar", datos_cierre(caja_a, 1100), caja_a.pk)
+    assert (
+        pendiente.status_code == 409 and pendiente.json()["error"] == "resumen_cambiado"
+    )
+    assert not EnvioCierreCaja.objects.exists()
+
+    cierre_a = cerrar(primero, caja_a, 1100)
+    assert not caja_b.envios_cierre.exists()
+    cierre_b = cerrar(segundo, caja_b, 1000)
+    assert EnvioCierreCaja.objects.count() == 2
+    for cierre, total, propio, otro in (
+        (cierre_a, "$600", primero.username, segundo.username),
+        (cierre_b, "$4.500", segundo.username, primero.username),
+    ):
+        envio = cierre.envios_cierre.get(destinatario=DESTINO)
+        mensaje = mensaje_cierre(envio)["texto"]
+        assert f"Vendedor responsable: {propio}" in mensaje and otro not in mensaje
+        assert f"Total vendido: {total} · Diferencia: $0" in mensaje
+        assert (
+            client.get(reverse("caja_historial_detalle", args=[cierre.pk])).status_code
+            == 403
+        )
 
 
 def test_reservar_iniciar_y_confirmar_sin_duplicados(envio):

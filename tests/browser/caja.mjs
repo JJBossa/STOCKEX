@@ -723,8 +723,11 @@ try {
         assert.match(plano, /Total de abonos: 0 · \$0/);
         const vistaCorreo = await (await contexto()).newPage();
         await vistaCorreo.setContent(html);
-        await texto(vistaCorreo.locator("body"), "La Previa · STOCKEX");
-        for (const width of [390, 620]) {
+        await texto(vistaCorreo.locator("body"), "STOCKEX · La Previa");
+        await texto(vistaCorreo.locator("body"), "Caja cuadrada");
+        const recibido = vistaCorreo.getByRole("table", {name: "Abonos y dinero recibido por medio de pago"});
+        assert.equal(await recibido.getByRole("row", {name: /^Total recibido/}).count(), 3);
+        for (const width of [320, 390, 620]) {
             await vistaCorreo.setViewportSize({width, height: 900});
             assert(await vistaCorreo.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         }

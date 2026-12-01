@@ -25,6 +25,8 @@ El asunto usa `[STOCKEX] Cierre de caja #ID - DD/MM/YYYY`. El HTML tiene estilos
 
 El total vendido excluye abonos y anulaciones. La recepción separa ventas directas y abonos por método. Los fiados figuran en las ventas y los abonos en el dinero recibido. La conciliación presenta lo esperado, lo contado y la diferencia registrada. Los agregados ausentes de fiados, abonos y recepción en las instantáneas previas a STK-07A se muestran como **Sin información histórica**. Los importes que sí existen se conservan. Se incluyen los agregados de caja y las observaciones operativas. Mantén las observaciones libres de datos personales de clientes. El correo carece de adjuntos, datos individuales de deuda, imágenes externas, JavaScript y fuentes remotas.
 
+STK-10E3 mejora la lectura móvil y amplía la cobertura de datos históricos parciales. La evaluación de la frecuencia del disparador considera la cola compartida con STK-10E2. [Resumen actualizado y capacidad](STK_10E3_CORREOS_CIERRE_CAJA.md)
+
 ## Estados y recuperación
 
 La outbox conserva UUID, sesión, destinatario, comercio y responsables, estado, creación, contador, último intento, próximo intento, confirmación y código de error sanitizado. La restricción única por sesión y destinatario normalizado, el cierre idempotente y las actualizaciones condicionales de reserva funcionan en PostgreSQL y SQLite. Las interfaces carecen de una operación de borrado. La lista de destinos se verifica nuevamente al reservar y al autorizar, para impedir envíos a direcciones revocadas antes de autorizar.
@@ -64,7 +66,7 @@ Las variables `CIERRE_CORREO_HABILITADO`, `CIERRE_CORREO_DESTINATARIOS`, `CIERRE
 
 La migración `0024_correos_cierre_caja` parte de `0023`. Crea las tablas de envío y nonces y asigna los permisos. Conserva las tablas, registros, claves e instantáneas financieras previas y no programa envíos retroactivos. Revertir con `python manage.py migrate inventario 0023` es seguro con la outbox vacía y sin nonces vigentes. Si existen envíos o nonces activos, se impide la reversión. Para revertir una instalación en uso, desactiva el disparador y la integración, conserva `0024` y el diario, y registra o recupera los resultados pendientes antes de retomar el procesador.
 
-Durante STK-11/STK-12 queda pendiente configurar una cuenta remitente operativa, el secreto, los destinatarios aprobados, el dominio HTTPS, Render, Supabase y el disparador. El código, manifiesto, instrucciones de prueba y recuperación están en [la integración de Apps Script](../../integraciones/google-apps-script/README.md).
+La activación coordinada de STK-11B incluye la cuenta remitente, el secreto, los destinatarios aprobados, el dominio HTTPS y el disparador. [Guía para el propietario](../despliegue/GUIA_ACTIVACION_CORREOS.md) · [Código y pruebas de Apps Script](../../integraciones/google-apps-script/README.md)
 
 ## Verificación y rendimiento
 
