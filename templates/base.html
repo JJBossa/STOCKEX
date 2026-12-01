@@ -81,6 +81,7 @@
     <script src="{% static 'js/tooltips-primer-uso.js' %}"></script>
     <script src="{% static 'js/busqueda-global.js' %}"></script>
     {% if referencia_sesion %}<script src="{% static 'js/sesion-web.js' %}"></script>{% endif %}
+    {% if user.is_authenticated %}<script src="{% static 'js/navegacion-superior.js' %}" defer></script>{% endif %}
     {% block extra_js %}{% endblock %}
 </body>
 </html>

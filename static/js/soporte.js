@@ -166,7 +166,17 @@
         enlace.addEventListener('click', async evento => {
             if (evento.button !== 0 || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
             evento.preventDefault();
-            disparador = enlace.closest('.dropdown-menu')?.parentElement.querySelector('[data-bs-toggle="dropdown"]') || enlace;
+            const menu = enlace.closest('.dropdown-menu');
+            const botonMenu = menu?.parentElement.querySelector('[data-bs-toggle="dropdown"]');
+            disparador = botonMenu || enlace;
+            if (botonMenu) bootstrap.Dropdown.getInstance(botonMenu)?.hide();
+            const lateral = enlace.closest('.offcanvas-lg.show');
+            if (lateral) {
+                disparador = document.getElementById('stockex-nav-toggle');
+                const oculta = new Promise(resolve => lateral.addEventListener('hidden.bs.offcanvas', resolve, {once: true}));
+                bootstrap.Offcanvas.getInstance(lateral).hide();
+                await oculta;
+            }
             const anterior = enlace.closest('.modal.show');
             if (anterior) {
                 disparador = document.getElementById('btn-ayuda-flotante') || disparador;

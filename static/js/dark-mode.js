@@ -26,7 +26,6 @@
         if (!sidebar) return;
         const larger = document.getElementById('btn-aumentar-fuente');
         const smaller = document.getElementById('btn-disminuir-fuente');
-        const contrast = document.getElementById('btn-alto-contraste');
         const atajosLetra = document.getElementById('stockex-atajos-letra');
         if (atajosLetra) {
             atajosLetra.checked = root.dataset.stockexAtajosLetra === 'true';
@@ -43,15 +42,6 @@
                 preferences.set('fontSize', fontSize);
             });
         }
-        contrast.setAttribute('aria-pressed', root.dataset.stockexContrast);
-        contrast.addEventListener('click', event => {
-            event.stopPropagation();
-            const value = String(root.dataset.stockexContrast !== 'true');
-            root.dataset.stockexContrast = value;
-            contrast.setAttribute('aria-pressed', value);
-            preferences.set('altoContraste', value);
-        });
-
         const toggle = document.getElementById('stockex-nav-toggle');
         const section = document.getElementById('stockex-section-title');
         function renderSection() {

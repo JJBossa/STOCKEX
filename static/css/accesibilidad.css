@@ -40,3 +40,13 @@ img.lazy:not(.loaded), img[data-src] {
         scroll-behavior: auto !important;
     }
 }
+
+@media (forced-colors: active) {
+    .stockex-topbar :focus-visible {
+        outline-color: Highlight;
+    }
+
+    .stockex-bell-count {
+        border-color: ButtonText;
+    }
+}

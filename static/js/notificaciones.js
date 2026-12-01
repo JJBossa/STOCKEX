@@ -11,6 +11,7 @@
         contador.querySelector("strong").textContent = total;
         contador.querySelector("span").textContent = total === 1 ? "notificación sin leer." : "notificaciones sin leer.";
         contador.hidden = total === 0;
+        document.dispatchEvent(new CustomEvent("stockex:notificaciones-actualizadas", {detail: total}));
         if (todas && total === 0) botones.push(todas);
         for (const boton of botones) {
             const titulo = boton.closest(".list-group-item")?.querySelector("h2");
@@ -47,6 +48,7 @@
             estado.textContent = boton === todas ? "Notificaciones marcadas como leídas." : "Notificación marcada como leída.";
         } catch {
             estado.textContent = "";
+            document.dispatchEvent(new Event("stockex:notificaciones-inciertas"));
             error.textContent = "No pudimos confirmar el cambio. Revisa la conexión y vuelve a usar el mismo botón.";
             error.hidden = false;
         } finally {

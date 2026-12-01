@@ -1,6 +1,6 @@
 {% url ruta as destino %}
 <li>
-    <a class="stockex-nav-link" href="{{ destino }}{{ fragmento }}" title="{{ etiqueta }}"
+    <a class="stockex-nav-link" href="{{ destino }}{{ fragmento }}" {% if conservar_operacion and seccion.modulo_soporte %}{% include "navegacion/pestana_operativa.html" %}{% else %}title="{{ etiqueta }}"{% endif %}
        data-stockex-section="{{ clave }}" {% if seccion.clave == clave %}aria-current="{% if seccion.ruta == ruta %}page{% else %}location{% endif %}"{% endif %}>
         <i class="bi bi-{{ icono }}" aria-hidden="true"></i>
         <span class="stockex-nav-label">{{ etiqueta }}</span>

@@ -1,0 +1,20 @@
+<div class="dropdown stockex-topbar-dropdown" id="stockex-campana" data-api="{% url 'obtener_notificaciones_api' %}"
+     {% if seccion.ruta == "centro_notificaciones" %}data-total-inicial="{{ no_leidas }}"{% endif %}>
+    <button type="button" id="stockex-notificaciones-toggle" class="stockex-icon-button stockex-bell" data-bs-toggle="dropdown"
+            data-bs-display="static" data-bs-auto-close="outside" aria-expanded="false" aria-controls="stockex-notificaciones-panel"
+            aria-label="Notificaciones" title="Notificaciones">
+        <i class="bi bi-bell" aria-hidden="true"></i>
+        <span class="stockex-bell-count" aria-hidden="true" hidden></span>
+    </button>
+    <section id="stockex-notificaciones-panel" class="dropdown-menu stockex-topbar-panel" aria-labelledby="stockex-notificaciones-title">
+        <h2 id="stockex-notificaciones-title" class="stockex-panel-title">Notificaciones</h2>
+        <p class="stockex-panel-status" role="status" tabindex="-1" data-notificaciones-estado></p>
+        <button type="button" class="dropdown-item" data-notificaciones-reintentar hidden>
+            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Reintentar
+        </button>
+        <ul class="list-unstyled mb-0" data-notificaciones-lista></ul>
+        <div class="stockex-panel-footer">
+            <a class="dropdown-item" data-notificaciones-todas href="{% url 'centro_notificaciones' %}" {% include "navegacion/pestana_operativa.html" %}>Ver todas las notificaciones</a>
+        </div>
+    </section>
+</div>

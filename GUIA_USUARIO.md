@@ -15,6 +15,7 @@
 12. [Reportes](#reportes)
 13. [Búsqueda Global](#búsqueda-global)
 14. [Notificaciones](#notificaciones)
+15. [Soporte y cuenta](#soporte-y-cuenta)
 
 ---
 
@@ -291,17 +292,19 @@ El fiado suma al total vendido y queda como deuda del cliente. Los abonos se reg
 
 ## Notificaciones
 
-### Centro de Notificaciones
-1. Accede a "Notificaciones" desde el menú
-2. Verás todas tus notificaciones:
-   - Stock bajo
-   - Cuentas por cobrar vencidas
-   - Órdenes de compra pendientes
-   - Mensajes del sistema
+Pulsa la campana en la barra superior para ver hasta cinco avisos recientes y su estado de lectura. El número indica cuántos están sin leer. Si aparece `?`, abre el panel y usa **Reintentar** para comprobar la cantidad.
 
-### Marcar como Leída
-- Haz clic en "Marcar Leída" en cada notificación
-- O usa "Marcar Todas como Leídas" para limpiar todas
+Elige **Ver todas las notificaciones** para abrir el centro. Puedes usar **Marcar Leída** en un aviso o **Marcar todas como leídas** desde el encabezado.
+
+---
+
+## Soporte y cuenta
+
+Abre **Soporte** en la barra superior para reportar un problema, ver **Mis reportes** o consultar **Ayuda de STOCKEX**. Los administradores autorizados tienen acceso a **Mesa de ayuda**.
+
+En Punto de venta, Caja, Fiados, Productos y Cotizaciones, **Reportar un problema** abre un diálogo en la misma pantalla. Los enlaces de consulta abren otra pestaña para conservar la operación en curso.
+
+El tema claro u oscuro se elige en la barra superior. En **Cuenta → Accesibilidad** puedes ajustar el tamaño del texto y activar o desactivar los atajos con una sola letra. La interfaz de STOCKEX usa español.
 
 ---
 
