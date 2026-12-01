@@ -31,16 +31,39 @@ def fecha_santiago(fecha):
 def mensaje_cierre(envio):
     sesion = envio.sesion
     resumen = sesion.resumen_cierre
-    pagos = resumen["por_metodo"]
-    abonos = resumen.get("abonos", {})
-    recibido = resumen.get("recibido_por_metodo", {})
-    metodos_ventas = [*METODOS.keys(), *sorted(pagos.keys() - METODOS.keys())]
+    pagos = resumen.get("por_metodo") or {}
+    abonos = resumen.get("abonos") or {}
+    abonos_metodo = abonos.get("por_metodo") or {}
+    recibido = resumen.get("recibido_por_metodo") or {}
+    directos = PagoCliente.METODOS_ABONO
+    metodos_ventas = [
+        *directos,
+        *(metodo for metodo in METODOS if metodo not in directos and metodo in pagos),
+        *sorted(pagos.keys() - METODOS.keys()),
+    ]
 
     def operaciones(etiqueta, registros):
+        registros = registros or {}
         return (
             etiqueta,
             cantidad(registros.get("cantidad")),
             clp(registros.get("importe")),
+        )
+
+    credito = pagos.get("credito") or {}
+    recepcion = []
+    for metodo in directos:
+        totales = recibido.get(metodo) or {}
+        abono = abonos_metodo.get(metodo) or {}
+        venta = pagos.get(metodo) or {}
+        recepcion.append(
+            (
+                METODOS[metodo],
+                clp(totales.get("ventas_directas", venta.get("importe"))),
+                cantidad(abono.get("cantidad")),
+                clp(abono.get("importe")),
+                clp(totales.get("total")),
+            )
         )
 
     contexto = {
@@ -48,20 +71,20 @@ def mensaje_cierre(envio):
         "comercio": envio.comercio,
         "apertura": fecha_santiago(sesion.abierta_en).strftime("%d/%m/%Y %H:%M %z"),
         "cierre": fecha_santiago(sesion.cerrada_en).strftime("%d/%m/%Y %H:%M %z"),
-        "responsable_apertura": envio.responsable_apertura,
-        "responsable_cierre": envio.responsable_cierre,
+        "responsable_apertura": envio.responsable_apertura or DESCONOCIDO,
+        "responsable_cierre": envio.responsable_cierre or DESCONOCIDO,
         "propietario": envio.responsable_apertura if sesion.propietario_id else None,
         "observaciones": sesion.observaciones_cierre,
-        "clasificacion": CLASIFICACIONES[resumen["clasificacion"]],
-        "vendido": clp(resumen["total_vigente"]),
+        "clasificacion": CLASIFICACIONES.get(resumen.get("clasificacion"), DESCONOCIDO),
+        "vendido": clp(resumen.get("total_vigente")),
         "abonos_recibidos": clp(abonos.get("importe")),
-        "diferencia": clp(resumen["diferencia"]),
+        "diferencia": clp(resumen.get("diferencia")),
         "ventas": [
             operaciones(
                 "Ventas vigentes",
                 {
-                    "cantidad": resumen["cantidad_vigente"],
-                    "importe": resumen["total_vigente"],
+                    "cantidad": resumen.get("cantidad_vigente"),
+                    "importe": resumen.get("total_vigente"),
                 },
             ),
             operaciones("Ventas directas", resumen.get("ventas_directas", {})),
@@ -69,46 +92,35 @@ def mensaje_cierre(envio):
             operaciones(
                 "Ventas anuladas",
                 {
-                    "cantidad": resumen["cantidad_anulada"],
-                    "importe": resumen["monto_anulado"],
+                    "cantidad": resumen.get("cantidad_anulada"),
+                    "importe": resumen.get("monto_anulado"),
                 },
             ),
         ],
         "ventas_metodo": [
-            operaciones(METODOS.get(metodo, "Otros históricos"), pagos[metodo])
+            operaciones(METODOS.get(metodo, "Otros históricos"), pagos.get(metodo))
             for metodo in metodos_ventas
-            if metodo in pagos
-            and (
-                metodo != "credito" or pagos[metodo]["cantidad"] or "fiados" in resumen
+            if metodo != "credito"
+            or (
+                credito.get("cantidad")
+                or credito.get("importe")
+                or resumen.get("fiados")
             )
         ],
-        "recepcion": [
-            (
-                METODOS[metodo],
-                clp(
-                    recibido.get(metodo, {}).get(
-                        "ventas_directas", pagos.get(metodo, {}).get("importe")
-                    )
-                ),
-                cantidad(abonos.get("por_metodo", {}).get(metodo, {}).get("cantidad")),
-                clp(abonos.get("por_metodo", {}).get(metodo, {}).get("importe")),
-                clp(recibido.get(metodo, {}).get("total")),
-            )
-            for metodo in PagoCliente.METODOS_ABONO
-        ],
+        "recepcion": recepcion,
         "cantidad_abonos": cantidad(abonos.get("cantidad")),
         "efectivo": [
-            ("Efectivo inicial", clp(resumen["efectivo_inicial"])),
-            ("Ventas en efectivo", clp(pagos["efectivo"]["importe"])),
+            ("Efectivo inicial", clp(resumen.get("efectivo_inicial"))),
+            ("Ventas en efectivo", clp((pagos.get("efectivo") or {}).get("importe"))),
             (
                 "Abonos en efectivo",
-                clp(abonos.get("por_metodo", {}).get("efectivo", {}).get("importe")),
+                clp((abonos_metodo.get("efectivo") or {}).get("importe")),
             ),
-            ("Ingresos adicionales", clp(resumen["ingresos"])),
-            ("Retiros", clp(resumen["retiros"])),
-            ("Efectivo esperado", clp(resumen["efectivo_esperado"])),
+            ("Ingresos adicionales", clp(resumen.get("ingresos"))),
+            ("Retiros", clp(resumen.get("retiros"))),
+            ("Efectivo esperado", clp(resumen.get("efectivo_esperado"))),
             ("Efectivo contado", clp(sesion.efectivo_contado)),
-            ("Diferencia", clp(resumen["diferencia"])),
+            ("Diferencia", clp(resumen.get("diferencia"))),
         ],
         "referencia": envio.pk,
     }

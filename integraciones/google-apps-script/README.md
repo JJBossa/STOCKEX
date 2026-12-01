@@ -10,15 +10,17 @@ Ejecuta desde la raíz:
 node --test integraciones/google-apps-script/prueba.mjs
 ```
 
-El simulador reemplaza `UrlFetchApp`, `MailApp`, `LockService` y Script Properties en memoria. Las pruebas de Django simulan el cliente con HTTPS y usan direcciones `example.invalid`. Conserva deshabilitado el envío fuera de un entorno aislado hasta la configuración programada para STK-11/STK-12.
+El simulador reemplaza `UrlFetchApp`, `MailApp`, `LockService` y Script Properties en memoria. Las pruebas de Django simulan el cliente con HTTPS y usan direcciones `example.invalid`. La activación operativa está programada para STK-11B.
 
 ## Configuración futura
+
+La guía para el propietario incluye la primera prueba controlada, las banderas independientes y la suspensión con el diario intacto. [Guía de activación de STK-11B](../../docs/despliegue/GUIA_ACTIVACION_CORREOS.md)
 
 1. Prepara la migración de Django con `CIERRE_CORREO_HABILITADO=false`. Verifica un dominio HTTPS y el proxy, con `DEBUG=False` en producción.
 2. Crea un único proyecto independiente de Apps Script con la cuenta remitente aprobada. Limita quién puede editarlo. Copia el código y el manifiesto en el editor de Apps Script. Se instala como disparador del proyecto.
 3. Genera un secreto aleatorio con `openssl rand -hex 32`. Configúralo como `CIERRE_CORREO_SECRETO` del proceso Django y `STOCKEX_SECRETO` en **Configuración del proyecto → Propiedades de secuencia de comandos**. Evita Sheets, argumentos de URL y logs.
 4. Agrega `STOCKEX_ORIGEN` con el origen HTTPS exacto de Django, sin barra final, puerto, ruta ni consulta. `STOCKEX_LOTE` es opcional, de 1 a 5, y su valor predeterminado es 3. Elige los destinatarios desde Django.
-5. Ejecuta `instalarDisparadorCierres` desde el editor y revisa los permisos solicitados. El disparador sustituye al anterior del mismo propietario en ese proyecto. Tras las comprobaciones de producción de STK-11/STK-12, habilita Django y comprueba la cola desde Caja y las ejecuciones del proyecto. Los cierres anteriores a la activación se quedan sin envío programado.
+5. Completa el envío controlado de STK-11B y ejecuta `instalarDisparadorCierres` desde el editor. El disparador sustituye al anterior del mismo propietario en ese proyecto. Comprueba la cola desde Caja y las ejecuciones del proyecto. Los cierres anteriores a la activación se quedan sin envío programado.
 
 ## Incidencias y desactivación
 

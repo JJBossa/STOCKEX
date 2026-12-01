@@ -57,3 +57,5 @@ La aplicación admite hasta 40 solicitudes nuevas al día en toda la cola de doc
 4. Revisar el crecimiento del almacenamiento, el respaldo y la retención de adjuntos antes de activar. Los PDFs quedan en la base con el historial. A 512 KiB por cada alta y el límite global, el máximo teórico de documentos nuevos es 20 MiB diarios de adjuntos. [Configuración de Apps Script](../../integraciones/google-apps-script/README.md)
 
 El envío opcional realiza una petición de aplicación al guardar la solicitud y una redirección al historial. El POS y el registro financiero carecen de llamadas al proveedor. El informe de avance registra las mediciones y las pruebas finales. [Resultados](../calidad/STK_10E2_PROGRESO.md)
+
+STK-10E3 revisa la capacidad compartida, evalúa intervalos alternativos y propone conservar los metadatos al archivar PDFs resueltos. La activación coordinada de STK-11B está descrita en la guía para el propietario. [Capacidad y retención](STK_10E3_CORREOS_CIERRE_CAJA.md) · [Guía de activación](../despliegue/GUIA_ACTIVACION_CORREOS.md)
