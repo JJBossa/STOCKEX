@@ -9,7 +9,9 @@ from django.core.management import call_command
 from django.db import IntegrityError, connection, connections, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.middleware.csrf import get_token
-from django.test import Client, RequestFactory
+from django.test import RequestFactory
+
+from tests.cliente_web import ClienteWeb as Client
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime

@@ -55,7 +55,7 @@
                 </button>
             </div>
             <div class="col-md-2 d-flex align-items-end">
-                <a href="{% url 'generar_lista_precios_pdf' %}?categoria={{ categoria_id }}&precio_compra={% if incluir_precio_compra %}1{% endif %}&solo_stock={% if solo_con_stock %}1{% endif %}" class="btn btn-success w-100" target="_blank">
+                <a href="{% url 'generar_lista_precios_pdf' %}?categoria={{ categoria_id }}&precio_compra={% if incluir_precio_compra %}1{% endif %}&solo_stock={% if solo_con_stock %}1{% endif %}" class="btn btn-success w-100">
                     <i class="bi bi-file-earmark-pdf"></i> Generar PDF
                 </a>
             </div>

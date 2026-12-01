@@ -1,3 +1,4 @@
+import {recuperacion as intentos} from "./recuperacion-web.js";
 import {montarBuscador, PRECIO} from "./buscador-productos.js";
 import {uuidV4} from "./solicitud-financiera.js";
 import {mostrarErrorCampo, validarNumero, validarVencimiento} from "./validacion-formularios.js";
@@ -196,8 +197,8 @@ buscarCliente.addEventListener("click", async () => {
     }
 });
 
-function retirarIntento() {
-    sessionStorage.removeItem(almacen);
+async function retirarIntento() {
+    await intentos.removeItem(almacen);
     pendiente = null;
 }
 
@@ -207,6 +208,7 @@ async function guardar() {
     enviando = true;
     actualizarEstado();
     try {
+        await intentos.respaldar(almacen);
         const respuesta = await fetch(formulario.action, {
             method: "POST", redirect: "error", cache: "no-store",
             headers: {
@@ -218,10 +220,11 @@ async function guardar() {
             body: pendiente.cuerpo,
         });
         const datos = await respuesta.json();
+        if (datos.codigo === "sesion_web" || respuesta.status === 401) throw new Error("Sesión web vencida");
         if (respuesta.ok && datos.success === true && Number.isSafeInteger(datos.cotizacion_id)
             && datos.cotizacion_id > 0 && typeof datos.numero_cotizacion === "string"
             && Number.isSafeInteger(datos.total) && datos.total >= 0) {
-            retirarIntento();
+            await retirarIntento();
             if (datos.detalle) {
                 location.assign(formulario.dataset.detalle.replace(/0\/$/, `${datos.cotizacion_id}/`));
                 return;
@@ -235,7 +238,7 @@ async function guardar() {
             confirmacion.hidden = false;
             confirmacion.focus();
         } else if ([400, 403, 409, 413, 415].includes(respuesta.status) && typeof datos.error === "string") {
-            retirarIntento();
+            await retirarIntento();
             informar(lineas.size ? datos.error : `${datos.error} Vuelve a ingresar la cotización.`);
         } else {
             informar("El resultado está por verificar. Usa Recuperar cotización para consultar el mismo envío.");
@@ -272,7 +275,7 @@ formulario.addEventListener("submit", event => {
     datos.items = [...lineas].map(([producto_id, {cantidad}]) => ({producto_id, cantidad: Number(cantidad.value)}));
     try {
         const intento = {clave: uuidV4(), cuerpo: JSON.stringify(datos)};
-        sessionStorage.setItem(almacen, JSON.stringify(intento));
+        intentos.setItem(almacen, JSON.stringify(intento));
         pendiente = intento;
     } catch {
         informar("El navegador no pudo guardar la clave de recuperación.");
@@ -282,9 +285,13 @@ formulario.addEventListener("submit", event => {
 });
 cliente.addEventListener("invalid", () => mostrarErrorCampo(cliente, "Escribe el nombre del cliente."));
 
+enviando = true;
+actualizarEstado();
 try {
-    pendiente = JSON.parse(sessionStorage.getItem(almacen));
+    await intentos.cargar(almacen);
+    pendiente = JSON.parse(intentos.getItem(almacen));
 } catch {
     informar("No se pudo recuperar el último intento de esta pestaña.");
 }
+enviando = false;
 actualizarEstado();

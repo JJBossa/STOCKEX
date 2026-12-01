@@ -1,3 +1,4 @@
+import {peticionWeb, prepararSinJavaScript, respuestaWeb} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {spawn, spawnSync} from "node:child_process";
 import {createWriteStream, existsSync} from "node:fs";
@@ -91,23 +92,16 @@ async function contexto(javaScriptEnabled = true) {
 
 async function login(page, usuario, javaScriptEnabled = true) {
     await page.goto(origen + "/login/");
-    if (javaScriptEnabled) {
-        await page.locator("#id_username").fill(usuario);
-        await page.locator("#id_password").fill(password);
-        await Promise.all([page.waitForURL(url => url.pathname === "/"), page.locator('form button[type="submit"]').click()]);
-    } else {
-        const csrfmiddlewaretoken = await page.locator('#main-content input[name="csrfmiddlewaretoken"]').getAttribute("value");
-        const respuesta = await page.request.post(origen + "/login/", {
-            form: {username: usuario, password, csrfmiddlewaretoken}, maxRedirects: 0,
-        });
-        assert.equal(respuesta.status(), 302);
-    }
+    if (!javaScriptEnabled) await prepararSinJavaScript(page);
+    await page.locator("#id_username").fill(usuario);
+    await page.locator("#id_password").fill(password);
+    await Promise.all([page.waitForURL(url => url.pathname === "/"), page.locator('form button[type="submit"]').click()]);
     await page.goto(origen + "/ventas/");
     assert.equal(await page.locator("[data-historial]").count(), 1);
 }
 
 async function parcial(page, ejecutar) {
-    const pendiente = page.waitForResponse(respuesta =>
+    const pendiente = respuestaWeb(page, respuesta =>
         new URL(respuesta.url()).pathname === "/ventas/" && respuesta.request().headers()["x-historial-parcial"] === "1");
     await ejecutar();
     const respuesta = await pendiente;
@@ -207,11 +201,11 @@ try {
     console.log("OK filtros combinados sin tráfico por letra, totales por página y enlaces de regreso");
 
     const encabezado = await vendedor.locator('meta[name="csrf-token"]').getAttribute("content");
-    const estado = await vendedor.request.get(origen + "/pos/estado-caja/");
+    const estado = await peticionWeb(vendedor, "get", origen + "/pos/estado-caja/");
     assert.equal(estado.status(), 200);
     const {sesion_caja_id} = await estado.json();
     assert.ok(sesion_caja_id);
-    const nueva = await vendedor.request.post(origen + "/pos/registrar-venta/", {
+    const nueva = await peticionWeb(vendedor, "post", origen + "/pos/registrar-venta/", {
         data: {modalidad: "rapida", monto: 50, metodo_pago: "efectivo", sesion_caja_id},
         headers: {"X-CSRFToken": encabezado, "Idempotency-Key": randomUUID()},
     });
@@ -262,7 +256,7 @@ try {
     throw error;
 } finally {
     await chromiumLocal?.close();
-    if (django && django.exitCode === null) {
+    if (django?.exitCode === null && django.signalCode === null) {
         django.kill();
         await new Promise(resolve => django.once("exit", resolve));
     }

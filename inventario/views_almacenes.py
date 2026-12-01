@@ -9,6 +9,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.utils import timezone
 from .models import Almacen, StockAlmacen, Producto, Transferencia, ItemTransferencia
+from .formulario_transferencia import FormularioTransferencia, MAX_CANTIDAD
 from .utils import es_administrador, logger
 from .access import permiso_requerido
 
@@ -158,72 +159,39 @@ def editar_almacen(request, almacen_id):
 
 @permiso_requerido('inventario.add_transferencia', administrativo=True)
 def crear_transferencia(request):
-    """Crear una transferencia entre almacenes"""
-    if request.method == 'POST':
-        almacen_origen_id = request.POST.get('almacen_origen')
-        almacen_destino_id = request.POST.get('almacen_destino')
-        notas = request.POST.get('notas', '').strip() or None
+    formulario = FormularioTransferencia(
+        request.POST if request.method == "POST" else None
+    )
+    if formulario.is_valid():
+        datos = formulario.cleaned_data
+        with transaction.atomic():
+            transferencia = Transferencia.objects.create(
+                almacen_origen=datos["almacen_origen"],
+                almacen_destino=datos["almacen_destino"],
+                usuario=request.user,
+                notas=datos["notas"] or None,
+            )
+            ItemTransferencia.objects.bulk_create(
+                ItemTransferencia(
+                    transferencia=transferencia,
+                    producto_id=producto_id,
+                    cantidad=cantidad,
+                )
+                for producto_id, cantidad in datos["items"].items()
+            )
+        messages.success(request, "Transferencia creada exitosamente.")
+        return redirect("detalle_transferencia", transferencia_id=transferencia.id)
 
-        if almacen_origen_id == almacen_destino_id:
-            messages.error(request, 'El almacén origen y destino no pueden ser el mismo.')
-        else:
-            try:
-                almacen_origen = get_object_or_404(Almacen, id=almacen_origen_id)
-                almacen_destino = get_object_or_404(Almacen, id=almacen_destino_id)
-
-                with transaction.atomic():
-                    transferencia = Transferencia.objects.create(
-                        almacen_origen=almacen_origen,
-                        almacen_destino=almacen_destino,
-                        usuario=request.user,
-                        notas=notas
-                    )
-
-                    # Procesar items
-                    items_data = request.POST.get('items', '[]')
-                    import json
-                    items = json.loads(items_data)
-
-                    for item in items:
-                        producto_id = item.get('producto_id')
-                        cantidad = int(item.get('cantidad', 0))
-
-                        if cantidad > 0:
-                            producto = get_object_or_404(Producto, id=producto_id)
-
-                            # Verificar stock en origen
-                            stock_origen, created = StockAlmacen.objects.get_or_create(
-                                producto=producto,
-                                almacen=almacen_origen,
-                                defaults={'cantidad': 0, 'stock_minimo': producto.stock_minimo}
-                            )
-
-                            if stock_origen.cantidad < cantidad:
-                                raise ValueError(f'Stock insuficiente de {producto.nombre} en {almacen_origen.nombre}')
-
-                            # Crear item de transferencia
-                            ItemTransferencia.objects.create(
-                                transferencia=transferencia,
-                                producto=producto,
-                                cantidad=cantidad
-                            )
-
-                    messages.success(request, f'Transferencia creada exitosamente.')
-                    return redirect('detalle_transferencia', transferencia_id=transferencia.id)
-            except ValueError as e:
-                messages.error(request, str(e))
-            except Exception as e:
-                logger.error(f'Error al crear transferencia: {str(e)}')
-                messages.error(request, f'Error al crear transferencia: {str(e)}')
-
-    almacenes = Almacen.objects.filter(activo=True).order_by('nombre')
-    productos = Producto.objects.filter(activo=True).order_by('nombre')
-
-    return render(request, 'inventario/crear_transferencia.html', {
-        'almacenes': almacenes,
-        'productos': productos,
-        'es_admin': es_administrador(request.user),
-    })
+    return render(
+        request,
+        "inventario/crear_transferencia.html",
+        {
+            "form": formulario,
+            "productos": Producto.objects.filter(activo=True).order_by("nombre"),
+            "max_cantidad": MAX_CANTIDAD,
+            "es_admin": es_administrador(request.user),
+        },
+    )
 
 
 @permiso_requerido("inventario.view_transferencia", administrativo=True)

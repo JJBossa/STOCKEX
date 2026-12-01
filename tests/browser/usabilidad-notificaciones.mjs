@@ -1,3 +1,4 @@
+import {peticionWeb, prepararSinJavaScript, respuestaWeb} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {spawn, spawnSync} from "node:child_process";
 import {existsSync} from "node:fs";
@@ -86,7 +87,10 @@ async function entrar(page, origen, cuenta = usuario, clave = contrasena) {
     await page.goto(origen + "/login/");
     await page.locator("#id_username").fill(cuenta);
     await page.locator("#id_password").fill(clave);
-    await page.getByRole("button", {name: "Iniciar sesión", exact: true}).click();
+    const enviar = page.getByRole("button", {name: "Iniciar sesión", exact: true});
+    if (clave === contrasena) {
+        await Promise.all([page.waitForURL(url => url.pathname !== "/login/"), enviar.click()]);
+    } else await enviar.click();
 }
 
 async function captura(page, nombre) {
@@ -156,7 +160,7 @@ try {
     let continuar, interceptada;
     const pausa = new Promise(resolve => { continuar = resolve; });
     const recibida = new Promise(resolve => { interceptada = resolve; });
-    await page.route("**" + rutaImportacion, async route => {
+    await page.context().route("**" + rutaImportacion, async route => {
         interceptada();
         await pausa;
         await route.continue();
@@ -167,6 +171,7 @@ try {
     await page.getByText(/Estamos importando los productos/).waitFor();
     const seguimiento = await page.getByRole("link", {name: "Consultar comprobante"}).getAttribute("href");
     const otraPestana = await admin.newPage();
+    await entrar(otraPestana, origen);
     await otraPestana.goto(origen + seguimiento);
     await otraPestana.getByText("Importación pendiente.", {exact: true}).waitFor();
     assert.equal(await page.getByRole("heading", {name: "Importación completada"}).count(), 0);
@@ -231,7 +236,7 @@ assert Producto.objects.get(sku='000020').stock == 5`);
     assert.equal(await page.getByRole("button", {name: confirmacion}).count(), 0);
     comprobarBD("assert not Producto.objects.filter(sku='STK10A-RECHAZADO').exists()");
     await page.getByLabel("Archivo Excel (obligatorio)").setInputFiles(join(temporal, "texto.txt"));
-    const invalido = page.waitForResponse(r => r.url().endsWith(rutaImportacion) && r.request().method() === "POST");
+    const invalido = respuestaWeb(page, r => r.url().endsWith(rutaImportacion) && r.request().method() === "POST");
     await page.getByRole("button", {name: "Ver vista previa"}).click();
     assert.equal((await invalido).status(), 400);
     await page.getByText("No se pudo importar.").waitFor();
@@ -243,8 +248,8 @@ assert Producto.objects.get(sku='000020').stock == 5`);
         vista_previa: formulario.elements.vista_previa.value,
     }));
     let estadoServidor;
-    await page.route("**" + rutaImportacion, async route => {
-        const respuesta = await page.request.post(route.request().url(), {
+    await page.context().route("**" + rutaImportacion, async route => {
+        const respuesta = await peticionWeb(page, "post", route.request().url(), {
             headers: {Accept: "application/json"},
             multipart: {...campos, accion: "confirmar", archivo: {
                 name: "perdido.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -332,7 +337,7 @@ assert Producto.objects.get(sku='000020').stock == 5`);
 
     await page.goto(origen + "/categorias/");
     const editar = page.getByRole("button", {name: "Editar Bebidas frías"});
-    await page.route("**/categorias/*/ajax/", route => route.abort("failed"), {times: 1});
+    await page.context().route("**/categorias/*/ajax/", route => route.abort("failed"), {times: 1});
     await editar.click();
     await page.getByText("No se pudo cargar la categoría. Vuelve a seleccionar Editar.").waitFor();
     assert.equal(await editar.isEnabled(), true);
@@ -379,6 +384,8 @@ assert Producto.objects.get(sku='000020').stock == 5`);
 
     const sinJS = await contexto({javaScriptEnabled: false});
     const nativa = await sinJS.newPage();
+    await nativa.goto(origen + "/login/");
+    await prepararSinJavaScript(nativa);
     await entrar(nativa, origen);
     await vistaPrevia(nativa, origen, "sin-js");
     await nativa.getByRole("button", {name: confirmacion}).click();

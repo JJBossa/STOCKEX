@@ -9,7 +9,7 @@
         <h1 id="stockex-login-title">Iniciar sesión</h1>
         <p class="text-body-secondary mb-4">Ingresa con tu cuenta de STOCKEX.</p>
 
-        <form method="post" novalidate>
+        <form method="post" novalidate data-worker="{% url 'trabajador_sesion_web' %}">
             {% csrf_token %}
             {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
             {% if form.non_field_errors %}
@@ -38,6 +38,8 @@
                 <div class="stockex-login-caps" role="status"></div>
             </div>
 
+            <noscript><p class="alert alert-warning">Activa JavaScript para iniciar una sesión en esta pestaña.</p></noscript>
+            <p class="alert alert-warning" role="alert" id="stockex-login-pestana" hidden></p>
             <button type="submit" class="btn btn-primary w-100">Iniciar sesión</button>
         </form>
     </div>

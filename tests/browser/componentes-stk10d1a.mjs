@@ -263,7 +263,7 @@ try {
     assert.equal(await confirmacion.isVisible(), false);
     await eliminar.click();
     await Promise.all([
-        telefono.waitForResponse(respuesta => respuesta.request().method() === "POST" && respuesta.status() === 302),
+        telefono.waitForNavigation().then(respuesta => assert.equal(respuesta.status(), 200)),
         confirmacion.getByRole("button", {name: "Eliminar proveedor"}).click(),
     ]);
     await fila.waitFor({state: "detached"});

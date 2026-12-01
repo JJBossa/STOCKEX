@@ -1,3 +1,4 @@
+import {prepararSinJavaScript, respuestaWeb} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {existsSync} from "node:fs";
 import {mkdir} from "node:fs/promises";
@@ -46,15 +47,15 @@ function controles(page) {
 }
 
 function postLogin(page) {
-    return page.waitForResponse(response => response.url() === login && response.request().method() === "POST");
+    return respuestaWeb(page, response => response.url() === login && response.request().method() === "POST");
 }
 
 async function probarInteraccion(context, tema, ancho) {
     const page = await context.newPage();
     page.on("pageerror", error => errores.push(String(error)));
     let envios = 0;
-    page.on("request", request => {
-        if (request.url() === login && request.method() === "POST") envios++;
+    context.on("request", request => {
+        if (request.serviceWorker() && request.url() === login && request.method() === "POST") envios++;
     });
     await page.goto(login);
     const {form, usuario, contrasena, ojo, enviar} = controles(page);
@@ -123,7 +124,8 @@ async function probarInteraccion(context, tema, ancho) {
     await usuario.fill(cuenta);
     await contrasena.fill(clave);
     const [respuesta] = await Promise.all([postLogin(page), contrasena.press("Enter")]);
-    assert.equal(respuesta.status(), 302);
+    assert.equal(respuesta.status(), 200);
+    assert.ok((await respuesta.allHeaders())["x-stockex-next"]);
     await page.waitForURL(origin + "/");
     assert.equal(envios, 1);
 }
@@ -133,6 +135,7 @@ async function probarValidaciones(browser, javaScriptEnabled) {
     try {
         const page = await context.newPage();
         await page.goto(login);
+        if (!javaScriptEnabled) await prepararSinJavaScript(page);
         const {form, usuario, contrasena, ojo, enviar} = controles(page);
         if (!javaScriptEnabled) assert.equal(await ojo.isVisible(), false);
         const [vacio] = await Promise.all([postLogin(page), enviar.click()]);

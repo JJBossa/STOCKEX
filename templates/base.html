@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token }}">
     {% if user.is_authenticated %}
+    <meta name="stockex-recuperacion" content="{% clave_recuperacion_web user %}">
     {% referencia_sesion_web request as referencia_sesion %}
     <meta name="stockex-session" content="{{ referencia_sesion }}" data-verificar="{% url 'verificar_sesion' %}" data-entrada="{% url 'login' %}">
     {% endif %}

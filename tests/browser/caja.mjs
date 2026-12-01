@@ -1,3 +1,4 @@
+import {peticionWeb, prepararSinJavaScript, leerIntento} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {createHmac, randomUUID} from "node:crypto";
 import {spawn, spawnSync} from "node:child_process";
@@ -93,17 +94,10 @@ async function contexto(opciones = {}) {
     return context;
 }
 
-async function entrar(page, cuenta, ruta, javaScriptEnabled = true) {
-    await page.context().clearCookies({name: "sessionid"});
+async function entrar(page, cuenta, ruta, javaScriptEnabled = true, borrar = true) {
+    if (borrar) await page.context().clearCookies({name: "sessionid"});
     await page.goto(origen + "/login/");
-    if (!javaScriptEnabled) {
-        const csrfmiddlewaretoken = await page.locator('#main-content input[name="csrfmiddlewaretoken"]').getAttribute("value");
-        const login = await page.request.post(origen + "/login/", {
-            form: {username: cuenta, password: "Prueba-local-STK04B!", csrfmiddlewaretoken}, maxRedirects: 0,
-        });
-        assert.equal(login.status(), 302);
-        return page.goto(origen + ruta);
-    }
+    if (!javaScriptEnabled) await prepararSinJavaScript(page);
     await page.locator("#id_username").fill(cuenta);
     await page.locator("#id_password").fill("Prueba-local-STK04B!");
     await Promise.all([
@@ -128,14 +122,14 @@ async function esperarEstado(page, abierto) {
 const envio = request => ({clave: request.headers()["idempotency-key"], cuerpo: request.postData()});
 function observar(page, patron) {
     const envios = [];
-    page.on("request", request => {
-        if (request.method() === "POST" && request.url().match(patron)) envios.push(envio(request));
+    page.context().on("request", request => {
+        if (request.serviceWorker() && request.method() === "POST" && request.url().match(patron)) envios.push(envio(request));
     });
     return envios;
 }
 
 async function perderTrasGuardar(page, ruta) {
-    await page.route(ruta, async route => {
+    await page.context().route(ruta, async route => {
         const respuesta = await route.fetch();
         assert.equal(respuesta.status(), 201, await respuesta.text());
         await route.abort("failed");
@@ -148,10 +142,10 @@ async function csrf(page) {
 
 async function escribir(page, ruta, data) {
     if (ruta === "/pos/registrar-venta/" || ruta.endsWith("/abonar/")) {
-        const respuesta = await page.request.get(origen + "/pos/estado-caja/");
+        const respuesta = await peticionWeb(page, "get", origen + "/pos/estado-caja/");
         data = {...data, sesion_caja_id: (await respuesta.json()).sesion_caja_id};
     }
-    return page.request.post(origen + ruta, {
+    return peticionWeb(page, "post", origen + ruta, {
         data, headers: {"X-CSRFToken": await csrf(page), "Idempotency-Key": crypto.randomUUID()},
     });
 }
@@ -210,7 +204,7 @@ try {
     const movimientos = observar(gestion, /\/caja\/\d+\/movimientos\/$/);
     const cierres = observar(gestion, /\/caja\/\d+\/cerrar\/$/);
     const ventas = observar(pos, /\/pos\/registrar-venta\/$/);
-    const pendiente = operacion => gestion.evaluate(key => JSON.parse(sessionStorage.getItem(key)),
+    const pendiente = operacion => leerIntento(gestion,
         claveCaja + cuenta + "." + operacion);
 
     let primerCierre;
@@ -218,8 +212,8 @@ try {
         await esperarEstado(gestion, false);
         assert.equal(await pos.locator("#pos-registrar").isDisabled(), true);
         assert.equal(await pos.getByRole("link", {name: "Abrir caja", exact: true}).isVisible(), true);
-        assert.equal(await pos.request.get(origen + "/pos/estado-caja/").then(r => r.json()).then(r => r.abierta), false);
-        assert.equal((await pos.request.get(origen + "/caja/")).status(), 200);
+        assert.equal(await peticionWeb(pos, "get", origen + "/pos/estado-caja/").then(r => r.json()).then(r => r.abierta), false);
+        assert.equal((await peticionWeb(pos, "get", origen + "/caja/")).status(), 200);
         for (const importe of ["-1", "1,5", "1000000000000"]) {
             await el(gestion, "inicial").fill(importe);
             await btn(gestion, "Abrir caja").click();
@@ -239,9 +233,13 @@ try {
         assert.equal((await entrar(gestion, "pos-administrador-b", "/caja/")).status(), 200);
         await esperarEstado(gestion, false);
         assert.equal(await btn(gestion, "Reintentar").count(), 0);
-        assert.deepEqual(await pendiente("apertura"), intento);
+        assert.equal(await pendiente("apertura"), null);
+        const cifrado = await gestion.evaluate(clave => localStorage.getItem(clave),
+            `stockex.recuperacion.v1.stockex.caja.pendiente.v1.${cuenta}.apertura`);
+        assert.ok(cifrado && !cifrado.includes(intento.clave) && !cifrado.includes(intento.cuerpo));
         await entrar(gestion, admin, "/caja/");
         await btn(gestion, "Reintentar").waitFor();
+        assert.deepEqual(await pendiente("apertura"), intento);
 
         await otraCaja.reload();
         await revisar(otraCaja, 0);
@@ -267,7 +265,7 @@ try {
     await prueba("ingreso con 503, retiro confirmado con respuesta perdida y texto escapado", async () => {
         await el(gestion, "importe").fill("200");
         await el(gestion, "motivo").fill("Fondo extra");
-        await gestion.route(rutaMov, route => route.fulfill({status: 503, json: {error: "base_ocupada"}}), {times: 1});
+        await gestion.context().route(rutaMov, route => route.fulfill({status: 503, json: {error: "base_ocupada"}}), {times: 1});
         await btn(gestion, "Registrar movimiento").click();
         await btn(gestion, "Reintentar").waitFor();
         assert.equal(await btn(gestion, "Registrar movimiento").isDisabled(), true);
@@ -299,7 +297,7 @@ try {
         pos.on("request", request => {
             if (request.url().endsWith("/pos/estado-caja/")) consultas.push(request.method());
         });
-        const consulta = pos.waitForResponse(r => r.url().endsWith("/pos/estado-caja/"));
+        const consulta = pos.waitForResponse(r => r.url().endsWith("/pos/estado-caja/") && r.status() === 200);
         await pos.locator("#pos-actualizar-caja").click();
         const estadoPOS = await (await consulta).json();
         assert.equal(estadoPOS.abierta, true);
@@ -312,11 +310,11 @@ try {
         await pos.locator("[data-cantidad]").fill("2");
         assert.deepEqual(consultas, ["GET"]);
         await pos.locator('label[for="pos-modo-rapida"]').click();
+        await entrar(posAntesDeCerrar, admin, "/pos/", true, false);
         await pos.locator("#pos-monto").fill("1000");
         await perderTrasGuardar(pos, rutaVenta);
         await pos.locator("#pos-registrar").click();
         await texto(pos.locator("#pos-error"), /No se pudo verificar/);
-        await posAntesDeCerrar.goto(origen + "/pos/");
         assert.equal(await posAntesDeCerrar.locator("#pos-registrar").isEnabled(), true);
     });
 
@@ -336,7 +334,7 @@ try {
         await gestion.getByRole("dialog").waitFor({state: "hidden"});
         await btn(gestion, "Revisar cierre").click();
         await otraCaja.goto(origen + "/caja/");
-        const {sesion} = await otraCaja.request.get(origen + "/caja/activa/").then(r => r.json());
+        const {sesion} = await peticionWeb(otraCaja, "get", origen + "/caja/activa/").then(r => r.json());
         assert.equal((await escribir(otraCaja, `/caja/${sesion.id}/movimientos/`, {
             tipo: "ingreso", importe: 100, motivo: "Cambio durante la conciliación",
         })).status(), 201);
@@ -379,7 +377,7 @@ try {
         assert.equal(await posAntesDeCerrar.locator("#pos-monto").inputValue(), "620");
         assert.equal(await posAntesDeCerrar.locator("#pos-registrar").isDisabled(), true);
         assert.equal(await posAntesDeCerrar.evaluate(() =>
-            Object.keys(sessionStorage).some(k => k.startsWith("stockex.pos.pendiente."))), false);
+            Object.keys(localStorage).some(k => k.startsWith("stockex.recuperacion.v1.stockex.pos.pendiente."))), false);
     });
 
     await prueba("respuesta incompleta, CSRF y sesión vencida mantienen el intento exacto", async () => {
@@ -389,11 +387,11 @@ try {
         await esperarEstado(gestion, true);
         await el(gestion, "importe").fill("30");
         await el(gestion, "motivo").fill("Validación de sesión");
-        await gestion.route(rutaMov, route => route.fulfill({status: 200, json: {id: 2}}), {times: 1});
+        await gestion.context().route(rutaMov, route => route.fulfill({status: 200, json: {id: 2}}), {times: 1});
         await btn(gestion, "Registrar movimiento").click();
         await texto(el(gestion, "error"), /Resultado sin confirmar/);
         const original = await pendiente("ingreso");
-        await gestion.route(rutaMov, route => route.continue({
+        await gestion.context().route(rutaMov, route => route.continue({
             headers: {...route.request().headers(), "x-csrftoken": "invalido"},
         }), {times: 1});
         const csrfRechazado = await postUI(gestion, /\/caja\/\d+\/movimientos\/$/, () => btn(gestion, "Reintentar").click());
@@ -444,7 +442,7 @@ try {
         await el(gestion, "tipo").selectOption("retiro");
         await el(gestion, "importe").fill("2");
         await el(gestion, "motivo").fill("Revisión de efectivo");
-        await gestion.route(rutaMov, async route => {
+        await gestion.context().route(rutaMov, async route => {
             const datos = {...route.request().postDataJSON(), importe: 1};
             assert.equal((await route.fetch({postData: JSON.stringify(datos)})).status(), 201);
             await route.continue();
@@ -464,7 +462,7 @@ try {
     });
 
     await prueba("un abono aparece en Caja y obliga a reconfirmar sin duplicar la venta fiada", async () => {
-        const respuesta = await gestion.request.get(origen + "/fiados/clientes/?q=sintético");
+        const respuesta = await peticionWeb(gestion, "get", origen + "/fiados/clientes/?q=sintético");
         const {clientes: [deudor]} = await respuesta.json();
         const venta = await escribir(gestion, "/pos/registrar-venta/", {
             modalidad: "rapida", metodo_pago: "credito", monto: 500, cliente_id: deudor.id,
@@ -498,7 +496,7 @@ try {
 
     async function cambiarCliente(page, activo) {
         const url = origen + `/clientes/${idCliente}/editar/`;
-        const respuesta = await page.request.post(url, {
+        const respuesta = await peticionWeb(page, "post", url, {
             form: {nombre: "Cliente <em>Alta fiado</em>", limite_credito: "1200", activo: activo ? "on" : ""},
             headers: {"X-CSRFToken": await csrf(page)}, maxRedirects: 0,
         });
@@ -523,16 +521,17 @@ try {
         await gestion.locator('label[for="pos-efectivo"]').click();
         await modoFiado.click();
         const consulta = posCampo("cliente-buscar");
-        let soltarVieja, terminoVieja;
+        let soltarVieja, terminoVieja, iniciarVieja;
+        const emitida = new Promise(resolve => { iniciarVieja = resolve; });
         const vieja = new Promise(resolve => { soltarVieja = resolve; });
         const viejaTerminada = new Promise(resolve => { terminoVieja = resolve; });
         const busquedaAnterior = url => url.pathname === "/fiados/clientes/" && url.searchParams.get("q") === "anterior";
-        await gestion.route(busquedaAnterior, async route => {
+        await gestion.context().route(busquedaAnterior, async route => {
+            iniciarVieja();
             await vieja;
             await route.fulfill({json: {clientes: [{id: 901, nombre: "Resultado anterior", rut: null}]}}).catch(() => {});
             terminoVieja();
         }, {times: 1});
-        const emitida = gestion.waitForRequest(r => busquedaAnterior(new URL(r.url())));
         await consulta.fill("anterior");
         await emitida;
         await consulta.fill("Coincidente");
@@ -571,7 +570,7 @@ try {
         await texto(dialogo, /Saldo proyectado \$1\.000/);
         await texto(dialogo, "No se recibe dinero en esta operación.");
         assert.equal(fiadosPos.length, 0);
-        await gestion.route(rutaVenta, async route => {
+        await gestion.context().route(rutaVenta, async route => {
             const registrada = await route.fetch();
             idCuenta = (await registrada.json()).cuenta_id;
             assert.equal(registrada.status(), 201);
@@ -587,7 +586,7 @@ try {
         await otraCaja.goto(origen + rutaCuenta);
         assert.match(await otraCaja.locator("#fiados-datos").innerText(), /Pendiente\s*·\s*Vencida/);
         await cambiarCliente(otraCaja, false);
-        const inactivo = await otraCaja.request.get(origen + "/fiados/clientes/?q=Alta%20fiado");
+        const inactivo = await peticionWeb(otraCaja, "get", origen + "/fiados/clientes/?q=Alta%20fiado");
         assert.deepEqual((await inactivo.json()).clientes, []);
         await otraCaja.locator("#abono-importe").fill("1001");
         await btn(otraCaja, "Revisar abono").click();
@@ -673,7 +672,7 @@ try {
         await otraCaja.goto(origen + url);
         await otraCaja.locator("#abono-importe").fill("5");
         await btn(otraCaja, "Revisar abono").click();
-        await otraCaja.route(rutaAbono, route => route.continue({
+        await otraCaja.context().route(rutaAbono, route => route.continue({
             headers: {...route.request().headers(), "x-csrftoken": "invalido"},
         }), {times: 1});
         const csrfRechazado = await postUI(otraCaja, /\/abonar\/$/, () => btn(otraCaja, "Confirmar abono").click());
@@ -683,7 +682,7 @@ try {
         await btn(otraCaja, "Reintentar abono pendiente").click();
         await texto(otraCaja.locator("#abono-error"), /misma cuenta/);
         await entrar(otraCaja, admin, url);
-        await otraCaja.route("**/*fragmento=abono", route => route.fulfill({status: 503}), {times: 1});
+        await otraCaja.context().route("**/*fragmento=abono", route => route.fulfill({status: 503}), {times: 1});
         await btn(otraCaja, "Reintentar abono pendiente").click();
         await texto(otraCaja.locator("#abono-estado"), "Abono confirmado.");
         await texto(otraCaja.locator("#abono-error"), /El abono está confirmado/);
@@ -741,10 +740,10 @@ try {
         const ruta = await correo.locator("form").getAttribute("action");
         const datos = new URLSearchParams({accion: "conciliar", evidencia: "confirmada"});
         const tipo = {"Content-Type": "application/x-www-form-urlencoded"};
-        assert.equal((await sinJs.request.post(origen + ruta, {data: datos.toString(), headers: tipo})).status(), 403);
+        assert.equal((await peticionWeb(sinJs, "post", origen + ruta, {data: datos.toString(), headers: tipo})).status(), 403);
         await entrar(pos, vendedor, "/pos/");
         const csrfVendedor = (await pos.context().cookies()).find(cookie => cookie.name === "csrftoken");
-        const prohibido = await pos.request.post(origen + ruta, {
+        const prohibido = await peticionWeb(pos, "post", origen + ruta, {
             data: datos.toString(), headers: {...tipo, "X-CSRFToken": csrfVendedor.value},
         });
         assert.equal(prohibido.status(), 403);
@@ -753,13 +752,13 @@ try {
         const confirmarCorreo = btn(sinJs, "Registrar confirmación");
         assert(await confirmarCorreo.evaluate(boton => boton.form.checkValidity()));
         const [aplicada] = await Promise.all([
-            sinJs.waitForResponse(r => new URL(r.url()).pathname === ruta && r.request().method() === "POST"),
+            sinJs.waitForNavigation({url: origen + primerCierre}),
             confirmarCorreo.press("Enter"),
         ]);
-        assert.equal(aplicada.status(), 303);
+        assert.equal(aplicada.status(), 200);
         await texto(correo, "Enviado");
         assert.equal(await correo.getByRole("button").count(), 0);
-        const despues = await sinJs.request.get(origen + primerCierre);
+        const despues = await peticionWeb(sinJs, "get", origen + primerCierre);
         assert.match(await despues.text(), /Caja cuadrada/);
 
         const otro = await procesarCorreo("reservar").then(r => r.json());
@@ -844,7 +843,7 @@ try {
         await texto(campo("cliente-alta-error"), /Alta sin confirmar/);
         const cuentaOriginal = await pos.locator("[data-punto-venta]").getAttribute("data-usuario");
         const claveAlta = "stockex.pos.alta-cliente.v1." + cuentaOriginal;
-        const almacenada = () => pos.evaluate(clave => JSON.parse(sessionStorage.getItem(clave)), claveAlta);
+        const almacenada = () => leerIntento(pos, claveAlta);
         const {operacion} = await almacenada();
         assert.deepEqual(altas[0], {clave: operacion.clave, cuerpo: operacion.cuerpo});
         await pos.reload();
@@ -865,7 +864,7 @@ try {
         await texto(campo("cliente-nombre"), /Apodo recuperación sintética/);
         assert.equal((await almacenada()).operacion, null);
         assert.deepEqual(altas[1], altas[0]);
-        const clientes = await pos.request.get(origen + "/fiados/clientes/?q=Apodo%20recuperaci%C3%B3n");
+        const clientes = await peticionWeb(pos, "get", origen + "/fiados/clientes/?q=Apodo%20recuperaci%C3%B3n");
         assert.equal((await clientes.json()).clientes.length, 1);
 
         await pos.reload();
@@ -883,7 +882,7 @@ try {
         await texto(campo("estado"), /Venta recuperada/);
         assert.equal(await almacenada(), null);
         assert.deepEqual(ultimasVentas[1], ultimasVentas[0]);
-        const cuentas = await pos.request.get(origen + `/fiados/clientes/${idCliente}/cuentas/`);
+        const cuentas = await peticionWeb(pos, "get", origen + `/fiados/clientes/${idCliente}/cuentas/`);
         const [cuenta, ...otras] = (await cuentas.json()).cuentas;
         assert.equal(otras.length, 0);
         assert.equal(cuenta.monto_total, 3400);
@@ -914,7 +913,7 @@ try {
         await btn(pos, "Cerrar caja").click();
         await texto(el(pos, "confirmado"), /Cierre de caja #/);
         await verificarPantalla("cierre-vendedor", "#caja-confirmado");
-        assert.equal((await pos.request.get(origen + "/caja/historial/")).status(), 403);
+        assert.equal((await peticionWeb(pos, "get", origen + "/caja/historial/")).status(), 403);
         await pos.goto(origen + "/pos/");
         await texto(campo("estado-caja"), "Caja cerrada");
         assert.equal(await campo("registrar").isDisabled(), true);
@@ -932,13 +931,13 @@ try {
             await el(page, "inicial").fill(String(importe));
             await btn(page, "Abrir caja").click();
             await esperarEstado(page, true);
-            return (await page.request.get(origen + "/pos/estado-caja/").then(r => r.json())).sesion_caja_id;
+            return (await peticionWeb(page, "get", origen + "/pos/estado-caja/").then(r => r.json())).sesion_caja_id;
         }
         const [sa, sb] = await Promise.all([abrir(cajaA, 1100), abrir(cajaB, 2200)]);
         assert.notEqual(sa, sb);
         const posA = await contextoA.newPage();
         const posB = await contextoB.newPage();
-        await Promise.all([posA.goto(origen + "/pos/"), posB.goto(origen + "/pos/")]);
+        await Promise.all([entrar(posA, vendedor, "/pos/", true, false), entrar(posB, "pos-vendedor-b", "/pos/", true, false)]);
         await posA.locator("#pos-monto").fill("725");
         await posB.locator("#pos-monto").fill("575");
         const respuestaB = await postUI(posB, /\/pos\/registrar-venta\/$/, () => posB.locator("#pos-registrar").click());
@@ -948,7 +947,7 @@ try {
         await entrar(supervisor, admin, "/caja/supervision/");
         await texto(supervisor.locator("main"), vendedor);
         await texto(supervisor.locator("main"), "pos-vendedor-b");
-        const detalle = await supervisor.request.get(origen + `/caja/supervision/${sb}/`);
+        const detalle = await peticionWeb(supervisor, "get", origen + `/caja/supervision/${sb}/`);
         assert.equal(detalle.status(), 200);
         assert.match(await detalle.text(), /\$2\.775/);
         await supervisor.reload();
@@ -969,17 +968,17 @@ try {
         }
         await comprobarPantalla(supervisor, "supervision");
         await comprobarPantalla(cajaB, "mi-caja");
-        assert.equal((await cajaA.request.get(origen + `/caja/${sb}/movimientos/listado/`)).status(), 404);
-        assert.equal((await cajaB.request.get(origen + `/caja/supervision/${sa}/`)).status(), 403);
+        assert.equal((await peticionWeb(cajaA, "get", origen + `/caja/${sb}/movimientos/listado/`)).status(), 404);
+        assert.equal((await peticionWeb(cajaB, "get", origen + `/caja/supervision/${sa}/`)).status(), 403);
 
-        const {clientes: [titular]} = await cajaB.request.get(origen + "/fiados/clientes/?q=sintético").then(r => r.json());
+        const {clientes: [titular]} = await peticionWeb(cajaB, "get", origen + "/fiados/clientes/?q=sintético").then(r => r.json());
         const deuda = await escribir(cajaB, "/pos/registrar-venta/", {
             modalidad: "rapida", monto: 500, metodo_pago: "credito", cliente_id: titular.id,
         });
         assert.equal(deuda.status(), 201);
         const {cuenta_id: cuentaDeuda} = await deuda.json();
         const abonoA = await contextoA.newPage();
-        await abonoA.goto(origen + `/fiados/gestion/cuentas/${cuentaDeuda}/`);
+        await entrar(abonoA, vendedor, `/fiados/gestion/cuentas/${cuentaDeuda}/`, true, false);
         await abonoA.locator("#abono-importe").fill("100");
         await btn(abonoA, "Revisar abono").click();
         await texto(abonoA.getByRole("dialog"), new RegExp(`Mi caja #${sa}`));
@@ -1006,8 +1005,8 @@ try {
         await texto(abonoA.getByRole("dialog"), new RegExp(`Mi caja #${siguiente}`));
         const abonoNuevo = await postUI(abonoA, /\/abonar\/$/, () => btn(abonoA, "Confirmar abono").click());
         assert.equal((await abonoNuevo.json()).sesion_caja_id, siguiente);
-        assert.equal((await cajaB.request.get(origen + "/caja/activa/").then(r => r.json())).resumen.efectivo_esperado, 2775);
-        assert.equal((await cajaA.request.get(origen + "/caja/activa/").then(r => r.json())).resumen.efectivo_esperado, 4125);
+        assert.equal((await peticionWeb(cajaB, "get", origen + "/caja/activa/").then(r => r.json())).resumen.efectivo_esperado, 2775);
+        assert.equal((await peticionWeb(cajaA, "get", origen + "/caja/activa/").then(r => r.json())).resumen.efectivo_esperado, 4125);
         await contextoA.close();
         await contextoB.close();
     });
@@ -1029,6 +1028,7 @@ try {
         const directorio = process.env.STK09B1D_CAPTURAS;
 
         async function comprobar(page, nombre) {
+            await page.waitForLoadState("load");
             for (const oscuro of [false, true]) {
                 await page.setViewportSize({width: 1366, height: 900});
                 if (await page.locator("body").evaluate(b => b.classList.contains("dark-mode")) !== oscuro) {
@@ -1048,7 +1048,7 @@ try {
 
         try {
             await entrar(venta, vendedor, "/pos/");
-            assert.equal((await venta.request.get(origen + "/clientes/duplicados/")).status(), 403);
+            assert.equal((await peticionWeb(venta, "get", origen + "/clientes/duplicados/")).status(), 403);
             await venta.locator('label[for="pos-credito"]').click();
             const campo = venta.locator("#pos-cliente-buscar");
             const consultas = [];
@@ -1082,8 +1082,11 @@ try {
             await ficha.getByLabel("Límite de crédito aplicable").selectOption("1800");
             await ficha.getByLabel("Motivo de la consolidación").fill("Verificación sintética");
             await ficha.getByRole("checkbox", {name: /Confirmo que las fichas/}).check();
-            const confirmada = await postUI(ficha, /\/clientes\/duplicados\/comparar\//, () => btn(ficha, "Consolidar fichas").click());
-            assert.equal(confirmada.status(), 302);
+            const [confirmada] = await Promise.all([
+                ficha.waitForNavigation({url: origen + `/clientes/${principal}/`}),
+                btn(ficha, "Consolidar fichas").click(),
+            ]);
+            assert.equal(confirmada.status(), 200);
             await texto(ficha.locator("main"), "Fichas vinculadas");
             await ficha.getByRole("link", {name: new RegExp(id(duplicado))}).click();
             await texto(ficha.locator(".alert-info"), /Ficha de solo lectura vinculada/);
@@ -1112,7 +1115,7 @@ try {
     throw error;
 } finally {
     await navegador?.close();
-    if (django?.exitCode === null) {
+    if (django?.exitCode === null && django.signalCode === null) {
         django.kill();
         await new Promise(resolve => django.once("exit", resolve));
     }

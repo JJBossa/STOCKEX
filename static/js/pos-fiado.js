@@ -349,12 +349,16 @@ function montarAlta(dialogo, elemento, headers, seleccionar, guardado, busqueda)
                 }
             }
             if (revisadas) datos.coincidencias = revisadas;
+            enviando = true;
+            actualizar();
             try {
                 const intento = {clave: uuidV4(), cuerpo: JSON.stringify(datos), operativa};
-                guardado.guardar(intento, null);
+                await guardado.guardar(intento, null);
                 pendiente = intento;
             } catch {
-                error.textContent = "No se pudo guardar el intento en esta pestaña. Habilita el almacenamiento de sesión.";
+                error.textContent = "No se pudo guardar el intento. Revisa el almacenamiento del navegador.";
+                enviando = false;
+                actualizar();
                 return;
             }
         }
@@ -376,7 +380,7 @@ function montarAlta(dialogo, elemento, headers, seleccionar, guardado, busqueda)
                 && typeof datos.activo === "boolean" && datos.repetida === (respuesta.status === 200)) {
                 const elegido = datos.activo ? datos
                     : clienteValido(datos.cliente_principal) ? datos.cliente_principal : null;
-                guardado.guardar(null, elegido);
+                await guardado.guardar(null, elegido);
                 pendiente = revisadas = null;
                 formulario.reset();
                 if (elegido) {
@@ -388,7 +392,7 @@ function montarAlta(dialogo, elemento, headers, seleccionar, guardado, busqueda)
             } else {
                 if (!rechazosAlta.get(respuesta.status)?.has(datos?.error)) throw new Error("Alta pendiente");
                 const original = JSON.parse(pendiente.cuerpo);
-                guardado.guardar(null, null);
+                await guardado.guardar(null, null);
                 pendiente = revisadas = null;
                 for (const control of campos.elements) {
                     if (control.name && typeof original[control.name] === "string") control.value = original[control.name];

@@ -1,3 +1,4 @@
+import {recuperacion} from "./recuperacion-web.js";
 import {recortar, uuidV4} from "./solicitud-financiera.js";
 import {mostrarErrorCampo} from "./validacion-formularios.js";
 
@@ -91,7 +92,7 @@ function confirmacionValida(resultado, status, cuenta, pendiente) {
         && resultado.motivo === pedido.motivo && fechaValida(resultado.fecha);
 }
 
-function montarCaja(raiz) {
+async function montarCaja(raiz) {
     const elemento = nombre => raiz.querySelector("#caja-" + nombre);
     const cuenta = raiz.dataset.cuenta;
     const resumen = elemento("resumen");
@@ -192,11 +193,12 @@ function montarCaja(raiz) {
         }
     }
 
-    function cargarPendientes() {
+    async function cargarPendientes() {
         for (const operacion of Object.keys(operaciones)) {
             let guardado;
             try {
-                guardado = sessionStorage.getItem(claveLocal(operacion));
+                await recuperacion.cargar(claveLocal(operacion));
+                guardado = recuperacion.getItem(claveLocal(operacion));
             } catch {
                 almacenamientoDisponible = false;
                 avisar("Habilita el almacenamiento de sesión para iniciar o recuperar operaciones de caja.", false);
@@ -220,8 +222,8 @@ function montarCaja(raiz) {
         }
     }
 
-    function retirar(operacion) {
-        sessionStorage.removeItem(claveLocal(operacion));
+    async function retirar(operacion) {
+        await recuperacion.removeItem(claveLocal(operacion));
         pendientes.delete(operacion);
     }
 
@@ -234,7 +236,7 @@ function montarCaja(raiz) {
         });
         if (!aceptada || ocupado || !pendientes.has(operacion)) return;
         try {
-            retirar(operacion);
+            await retirar(operacion);
         } catch {
             avisar("No se pudo actualizar el almacenamiento de esta pestaña.");
             return;
@@ -249,7 +251,7 @@ function montarCaja(raiz) {
         try {
             intento = {cuenta, operacion, sesion, clave: uuidV4(), cuerpo: JSON.stringify(datos)};
             if (metricas) intento.metricas = metricas;
-            sessionStorage.setItem(claveLocal(operacion), JSON.stringify(intento));
+            recuperacion.setItem(claveLocal(operacion), JSON.stringify(intento));
         } catch {
             avisar("No se pudo guardar el intento en esta pestaña. Revisa el almacenamiento de sesión.");
             return;
@@ -356,6 +358,7 @@ function montarCaja(raiz) {
         mensaje.textContent = recuperando ? "Consultando el resultado…" : mensajesProcesamiento[operacion];
         establecerOcupado(true);
         try {
+            await recuperacion.respaldar(claveLocal(operacion));
             const respuesta = await fetch(ruta, {
                 method: "POST", credentials: "same-origin", redirect: "manual",
                 headers: {
@@ -382,7 +385,7 @@ function montarCaja(raiz) {
                     instantanea = documento.querySelector("[data-instantanea-caja]");
                     if (!instantanea) throw new Error("Falta la instantánea confirmada");
                 }
-                retirar(operacion);
+                await retirar(operacion);
                 mensaje.classList.add("text-success");
                 mensaje.textContent = `${operaciones[operacion]} confirmad${operacion === "apertura" ? "a" : "o"}`
                     + (datos.repetida ? " · recuperado del servidor." : ".");
@@ -397,10 +400,11 @@ function montarCaja(raiz) {
                 if (!aviso.textContent) mensaje.focus();
             } else if (status === 409 && datos.error === "clave_en_conflicto") {
                 intento.conflicto = true;
-                sessionStorage.setItem(claveLocal(operacion), JSON.stringify(intento));
+                recuperacion.setItem(claveLocal(operacion), JSON.stringify(intento));
+                await recuperacion.respaldar(claveLocal(operacion));
                 avisar("La clave corresponde a otros datos. Revisa los registros antes de resolver el intento.");
             } else if (rechazos.get(status)?.has(datos.error)) {
-                retirar(operacion);
+                await retirar(operacion);
                 if (operacion === "cierre" && datos.error === "resumen_cambiado") {
                     comparar = intento;
                     await refrescar("El cierre fue rechazado porque cambió el resumen. Pulsa Actualizar para revisar y confirmar nuevamente.");
@@ -501,7 +505,9 @@ function montarCaja(raiz) {
     window.addEventListener("pageshow", evento => {
         if (evento.persisted) window.location.reload();
     });
-    cargarPendientes();
+    establecerOcupado(true);
+    await cargarPendientes();
+    establecerOcupado(false);
     mostrarEstado();
     mostrarPendientes();
 }

@@ -197,6 +197,8 @@ AUTHENTICATION_BACKENDS = [
 # Login URL
 LOGIN_URL = '/login/'
 LOGIN_REDIRECT_URL = '/'
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+STOCKEX_WEB_BOOT_ID = os.environ.get("STOCKEX_WEB_BOOT_ID", "")
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.2/howto/static-files/

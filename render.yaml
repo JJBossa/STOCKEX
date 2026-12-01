@@ -4,7 +4,7 @@ services:
     env: python
     plan: free
     buildCommand: "./build.sh"
-    startCommand: "gunicorn control_stock.wsgi:application"
+    startCommand: "python -m control_stock.arranque_web"
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.18

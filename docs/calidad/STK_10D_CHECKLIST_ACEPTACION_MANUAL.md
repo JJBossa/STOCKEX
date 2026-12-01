@@ -30,6 +30,24 @@ Usen una instalación de pruebas con cuentas, productos y clientes ficticios. An
 | M24 | Administrador nuevo | Crear un almacén o una cuenta de operador de prueba. Dejar un dato obligatorio vacío, explicar el error y corregirlo. | Entiende qué pide cada campo, distingue Guardar de Cancelar y completa el formulario. | | Pendiente | Registrar el campo que generó dudas. |
 | M25 | Ambos | Cambiar tema, abrir preferencias y desactivar los atajos con una sola letra. Continuar con Tab, Enter y los atajos de dos teclas. | Distingue foco y estado de cada control, y su preferencia sigue aplicada al volver a entrar en el mismo navegador. | | Pendiente | Probar con teclado, lector de pantalla y control por voz disponible. |
 
+## Aceptación manual del complemento STK-10D1B
+
+Usar cuentas y operaciones de prueba. Para el reinicio, usar dos procesos de Gunicorn en un entorno desechable con una base persistente. Registrar el navegador, la versión, el tipo de dispositivo y los mensajes observados.
+
+| Caso | Recorrido | Resultado esperado | Estado |
+| --- | --- | --- | --- |
+| S01 | Entrar, pulsar F5, cambiar de módulo y volver desde el historial. | La misma pestaña conserva la sesión y la caja. | Pendiente |
+| S02 | Abrir, duplicar y restaurar pestañas, cerrar una secundaria y luego cerrar la última pestaña de STOCKEX. | Una pestaña nueva o recuperada exige autenticación. La otra pestaña autorizada sigue operando. | Pendiente |
+| S03 | Cerrar Chromium con restauración de sesión y volver con el mismo perfil. | Aparece el login antes de cualquier dato privado. | Pendiente |
+| S04 | Dejar una pestaña inactiva durante la jornada y recuperar la conexión tras un corte. | La inactividad no cierra la cuenta. El retorno sin red permite reintentar la comprobación. | Pendiente |
+| S05 | Reciclar un trabajador de Gunicorn y después reiniciar el servicio completo. | El reciclaje conserva la sesión. El reinicio exige volver a entrar y rechaza escrituras antiguas. | Pendiente |
+| S06 | Perder la respuesta de una operación confirmada, cerrar las pestañas y entrar con otra cuenta. Entrar luego con la cuenta original y reintentar. | La cuenta ajena no ve el pendiente. La original recupera el comprobante sin duplicar la operación y continúa en la misma caja. | Pendiente |
+| S07 | Abrir una ruta privada por URL directa y volver a un documento anterior tras cambiar de cuenta. | Se presenta el login para un documento sin autorización vigente. La cuenta anterior no recupera datos en el historial. | Pendiente |
+| S08 | En Transferencias, elegir almacenes incompatibles, agregar un producto dos veces y enviar una cantidad que supera el stock. | Las validaciones indican dónde corregir. La respuesta del servidor mantiene las líneas válidas y los datos del formulario. | Pendiente |
+| S09 | En Proveedores, enviar un dato inválido desde una edición y corregirlo. | El mismo diálogo conserva los datos, enfoca el error y guarda la ficha sin duplicarla. | Pendiente |
+| S10 | Cortar la conexión al marcar una notificación y luego al marcar todas. | El botón indica el procesamiento. El cambio visual y el contador esperan confirmación. Se puede reintentar. | Pendiente |
+
+
 ## Registro de facilidad de aprendizaje
 
 Inviten a trabajadores con conocimientos tecnológicos medios o bajos. Entreguen el objetivo de la tarea sin anticipar el botón ni el recorrido. Usen una fila por persona y escenario. Si pide ayuda, registren la indicación exacta y si pudo retomar después.

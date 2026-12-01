@@ -1,23 +1,25 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Notificaciones - STOCKEX{% endblock %}
 
 {% block content %}
+<section id="stockex-notificaciones" aria-labelledby="notificaciones-titulo">
 <div class="stockex-page-header">
-    <h1 class="mb-0">Notificaciones</h1>
+    <h1 class="mb-0" id="notificaciones-titulo" tabindex="-1">Notificaciones</h1>
     {% if no_leidas > 0 %}
-    <button type="button" class="btn btn-outline-primary" onclick="marcarTodasLeidas()">
+    <button type="button" class="btn btn-outline-primary" data-notificacion-marcar="{% url 'marcar_todas_leidas' %}" data-notificacion-todas>
         <i class="bi bi-check-all" aria-hidden="true"></i> Marcar todas como leídas
     </button>
     {% endif %}
 </div>
 
-{% if no_leidas > 0 %}
-<div class="alert alert-warning">
-    <i class="bi bi-exclamation-triangle"></i>
-    Tienes <strong>{{ no_leidas }}</strong> notificación{{ no_leidas|pluralize }} sin leer.
+<div class="alert alert-warning" data-notificacion-contador{% if not no_leidas %} hidden{% endif %}>
+    <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+    Tienes <strong>{{ no_leidas }}</strong> <span>notificación{{ no_leidas|pluralize }} sin leer.</span>
 </div>
-{% endif %}
+<p class="visually-hidden" role="status" data-notificacion-estado></p>
+<p class="alert alert-danger" role="alert" data-notificacion-error hidden></p>
 
 <div class="card">
     <div class="card-body">
@@ -41,7 +43,7 @@
                     </div>
                     <div class="stockex-page-actions">
                         {% if not notificacion.leida %}
-                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="marcarLeida({{ notificacion.id }})">
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-notificacion-marcar="{% url 'marcar_notificacion_leida' notificacion.id %}">
                             <i class="bi bi-check"></i> Marcar Leída
                         </button>
                         {% endif %}
@@ -60,45 +62,9 @@
         {% endif %}
     </div>
 </div>
+</section>
 {% endblock %}
 
 {% block extra_js %}
-<script>
-function marcarLeida(notificacionId) {
-    fetch(`/notificaciones/${notificacionId}/marcar-leida/`, {
-        method: 'POST',
-        headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
-            'Content-Type': 'application/json',
-        },
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            const notif = document.getElementById(`notif-${notificacionId}`);
-            notif.querySelector('[data-notificacion-nueva]')?.remove();
-            const boton = notif.querySelector('button');
-            if (boton === document.activeElement) notif.querySelector('h2').focus();
-            boton?.remove();
-        }
-    });
-}
-
-function marcarTodasLeidas() {
-    fetch('/notificaciones/marcar-todas-leidas/', {
-        method: 'POST',
-        headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
-            'Content-Type': 'application/json',
-        },
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            location.reload();
-        }
-    });
-}
-</script>
+<script src="{% static 'js/notificaciones.js' %}" defer></script>
 {% endblock %}
-

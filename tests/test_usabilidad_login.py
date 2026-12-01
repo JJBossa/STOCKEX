@@ -1,7 +1,7 @@
 import pytest
 from django.contrib.auth import SESSION_KEY
 from django.contrib.auth.models import Permission
-from django.test import Client
+from tests.cliente_web import ClienteWeb as Client
 from django.urls import reverse
 from pytest_django.asserts import assertContains, assertNotContains, assertRedirects
 

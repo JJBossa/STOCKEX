@@ -7,7 +7,9 @@ import pytest
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import Permission
 from django.db import DatabaseError, connection, connections
-from django.test import Client, RequestFactory
+from django.test import RequestFactory
+
+from tests.cliente_web import ClienteWeb as Client
 from django.urls import reverse
 from django.utils import timezone
 

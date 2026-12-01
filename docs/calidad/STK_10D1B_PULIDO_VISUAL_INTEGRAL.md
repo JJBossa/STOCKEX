@@ -81,12 +81,54 @@ El POS añadió 5.554 B sin comprimir en la carga inicial, un 0,8 %, y mantuvo 1
 
 Una repetición con mayor carga del entorno dio 720 → 827 ms para el POS y 384 → 339 ms para Facturas. Los tiempos locales sirven como referencia de estas muestras. Los recuentos de solicitudes y consultas se mantuvieron en ambas mediciones.
 
-## Seguimiento
+## Complemento de sesiones y usabilidad
 
-- Transferencias conserva avisos nativos por almacenes iguales, productos repetidos o una lista vacía. Cuando el servidor devuelve un error, la interfaz vuelve a presentar el formulario con la lista de productos vacía.
-- Cuando Django rechaza una edición de proveedor, el formulario ligado aparece en el bloque de alta. Los mensajes de campo y la reapertura del diálogo quedan para la siguiente revisión de validación.
-- Al marcar una notificación como leída, la interfaz quita el indicador cuando recibe confirmación. El recorrido conserva una carencia de aviso y reintento cuando falla la conexión.
-- La revisión humana debe registrar comprensión, identificación de controles, lectura de advertencias, corrección de errores, ayuda requerida y finalización. Se mantienen las comprobaciones con lectores, teléfonos, impresora, teclado y lector de códigos del local antes de STK-11B.
+El complemento parte de `1a5a97eca7f78869430f5f2c8d8bb096def9c02a` en `fix/stk-10d1b-pulido-visual-integral`. Las verificaciones de este apartado usan cuentas y datos sintéticos. Los resultados anteriores corresponden al pulido visual.
+
+| Escenario | Política de STOCKEX |
+| --- | --- |
+| Pestaña nueva, duplicada o restaurada tras el cierre | Solicita las credenciales. La cookie de Django es de sesión y, por sí sola, no concede acceso a vistas privadas, archivos ni operaciones web. La autenticación en una segunda pestaña con la misma cuenta permite usar ambas. |
+| F5, navegación dentro de la pestaña e historial abierto | Chromium transfiere la autorización entre documentos de la misma pestaña. STK-10C verifica la cuenta en los documentos que se vuelven a mostrar. Una solicitud de escritura requiere autorización, CSRF y permisos vigentes. |
+| Pestaña secundaria y tiempo inactivo | Cerrar una pestaña deja activas las demás autorizadas. No hay comprobaciones periódicas ni cierre por minutos de inactividad. Se conserva la vigencia que Django aplica a sus registros de sesión. |
+| Cuenta distinta o cierre de sesión explícito | El cambio de cuenta o el cierre explícito invalida la autenticación anterior. Los documentos antiguos bloquean la interfaz al volver a mostrarse y las solicitudes obsoletas reciben un rechazo del servidor. |
+| Suspensión o reinicio real | El lanzador versionado genera un identificador para todo el arranque antes de ejecutar Gunicorn. Los trabajadores, incluidos sus reemplazos, heredan el mismo identificador. Un nuevo maestro iniciado por el lanzador exige una nueva autenticación aunque se conserve la base de sesiones. |
+| Pérdida de conexión | Si no puede comprobar una página restaurada o que vuelve a primer plano, STOCKEX oculta la vista y permite reintentar. Recuperar la conexión conserva la sesión si el servidor todavía la reconoce. |
+
+### Límites del navegador y del servicio
+
+La web carece de una señal fiable de cierre del proceso, de la última pestaña o de un equipo sin conexión. STOCKEX vincula el acceso al identificador de documento que Chromium entrega al service worker. IndexedDB conserva la credencial cifrada para el mismo documento si el navegador detiene el trabajador por inactividad. Una pestaña nueva obtiene otro identificador, incluso si el navegador restaura una cookie o copia `sessionStorage`. No se necesita recibir un aviso de cierre.
+
+Un documento ya cargado puede permanecer en pantalla si está en primer plano y pierde la red o si el servidor se reinicia mientras no hay interacción. La siguiente solicitud vuelve a comprobar la autorización. El historial restaurado se comprueba antes de revelar de nuevo el contenido. La protección se verificó en Chromium y necesita JavaScript, un contexto seguro (HTTPS o loopback), service workers e IndexedDB. Si el navegador no los permite, el login muestra un aviso. Los formularios nativos de una pestaña ya autorizada siguen enviándose mediante el service worker.
+
+El arranque está definido en `render.yaml`, `Dockerfile` y `docker-compose.yml`. Para STK-11B, verificar que el servicio use `python -m control_stock.arranque_web` y que el proxy sirva el origen por HTTPS. La comprobación de Django con valores por defecto señaló la redirección SSL y HSTS. Pasó al configurar `SECURE_SSL_REDIRECT` y `SECURE_HSTS_SECONDS` en el proceso sintético. Confirmar esos ajustes con la configuración del proxy en STK-11B. La configuración cubre un proceso maestro por instancia. Si se incorpora un balanceador con varias réplicas independientes, definir y verificar antes la afinidad de sesión o un identificador compartido de despliegue. La integración HMAC de correo y la emisión y validación de JWT conservan sus propios mecanismos de autenticación.
+
+### Integridad y formularios
+
+- Caja, POS, alta rápida desde POS, abonos y cotizaciones conservan la clave y los datos de los intentos inciertos. El navegador guarda su respaldo cifrado. Solo una página privada abierta por la cuenta original recibe la clave de recuperación. El respaldo local requiere el mismo perfil del navegador y se pierde si se borran los datos del sitio. Los registros y comprobantes confirmados permanecen en el servidor. El reintento usa la misma clave de idempotencia, y salir, cerrar el navegador o reiniciar el servicio no escribe en Caja ni en los registros financieros.
+- Transferencias valida almacenes distintos, productos únicos, cantidades enteras y existencias. El formulario mantiene almacenes, notas y líneas válidas cuando el servidor rechaza el envío.
+- Proveedores mantiene abierto el diálogo de la ficha editada, enfoca el primer error y conserva los valores ingresados. La corrección guarda la misma ficha y el formulario de alta queda disponible con sus propios datos.
+- Notificaciones muestra el procesamiento, bloquea envíos simultáneos y espera la confirmación para actualizar los indicadores y el conteo. Los fallos de red muestran cómo reintentar la acción individual o masiva.
+
+### Evidencia del complemento
+
+- [Prueba de sesiones y formularios con Chromium, Gunicorn y SQLite persistente](../../tests/browser/complemento-stk10d1b.mjs).
+- [Pruebas focalizadas de Django](../../tests/test_complemento_stk10d1b.py) y [regresión de seguridad STK-10C](../../tests/browser/sesiones-stk10c.mjs).
+- [Aceptación manual y equipos del local](STK_10D_CHECKLIST_ACEPTACION_MANUAL.md).
+
+| Verificación | Resultado |
+| --- | --- |
+| Django con SQLite en memoria compartida y SQLite en archivo | 529 aprobadas y 15 omitidas por motor en cada ejecución. |
+| Django con PostgreSQL 15.20 | 543 aprobadas y una omitida por motor. |
+| Chromium 156.0.8078.79, Gunicorn y SQLite persistente | F5 nativo, duplicación, restauración con Ctrl+Mayús+T, reapertura de navegador, ocho horas simuladas, pérdida de conexión, reinicio integral, reciclaje individual, la misma caja y recuperación de una venta confirmada. Pasaron las tres correcciones de formularios con pérdida de respuesta y reintento. |
+| Regresiones de Chromium | Sesiones STK-10C, POS, Caja y Fiados, Cotizaciones y aceptación STK-10D, componentes STK-10D1A, historial, anulación, experiencia de vendedor, identidad visual, login, buscador, estadísticas, importaciones y mantenimiento. |
+| Apps Script simulado | 8 aprobadas. |
+| Verificaciones estáticas | Dependencias, comprobación de Django, migraciones sin cambios, ejecución repetida de `migrate`, `collectstatic`, Flake8, Black, sintaxis JavaScript y `git diff --check`. |
+
+Para repetir la prueba focalizada, ejecutar `CHROMIUM_PATH=/ruta/a/chromium PYTHON=/ruta/a/python node tests/browser/complemento-stk10d1b.mjs`. Usar `STOCKEX_BROWSER_NATIVE=1` con Chromium visible, una pantalla X11 de prueba y `xdotool` para ejercer F5, la duplicación y la restauración desde el navegador. La prueba administra sus procesos locales y su base desechable.
+
+El trabajador se descarga durante el alta o la actualización del registro en el navegador. Pesa 4.029 B sin comprimir. En navegación ordinaria comprueba la autorización localmente y no añade una solicitud HTTP. La verificación al retomar una página conserva la solicitud de STK-10C. Caja, POS, Abonos y Cotizaciones cargan 3.044 B sin comprimir para la recuperación y cifran el intento antes de enviarlo.
+
+En la misma base SQLite sintética y con la misma cuenta administrativa se midieron las consultas de la revisión inicial y del complemento. Inicio registró 12 consultas en ambos, POS 6, Productos 5, Nueva cotización 5 y Notificaciones 9. La regresión de POS registró 17 solicitudes en la carga inicial y cero solicitudes por búsqueda o cambio de cantidad.
 
 ## Propuesta de PR
 

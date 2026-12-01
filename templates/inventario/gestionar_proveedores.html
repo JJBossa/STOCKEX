@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Gestionar Proveedores - STOCKEX{% endblock %}
 
@@ -18,30 +19,7 @@
                     {% csrf_token %}
                     <input type="hidden" name="agregar" value="1">
                     
-                    <div class="mb-3">
-                        <label class="form-label" for="{{ form.nombre.id_for_label }}">Nombre *</label>
-                        {{ form.nombre }}
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="{{ form.rut.id_for_label }}">RUT</label>
-                        {{ form.rut }}
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="{{ form.contacto.id_for_label }}">Contacto</label>
-                        {{ form.contacto }}
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="{{ form.telefono.id_for_label }}">Teléfono</label>
-                        {{ form.telefono }}
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="{{ form.email.id_for_label }}">Email</label>
-                        {{ form.email }}
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="{{ form.direccion.id_for_label }}">Dirección</label>
-                        {{ form.direccion }}
-                    </div>
+                    {% include "inventario/proveedor_campos.html" with formulario=form only %}
                     <button type="submit" class="btn btn-primary">
                         <i class="bi bi-check-circle"></i> Agregar Proveedor
                     </button>
@@ -108,8 +86,8 @@
 </div>
 
 <!-- Modales para editar -->
-{% for proveedor in proveedores %}
-<div class="modal fade" id="editarModal{{ proveedor.id }}" tabindex="-1" aria-labelledby="tituloProveedor{{ proveedor.id }}">
+{% for proveedor, formulario in formularios_edicion %}
+<div class="modal fade" id="editarModal{{ proveedor.id }}" tabindex="-1" aria-labelledby="tituloProveedor{{ proveedor.id }}"{% if proveedor.id == edicion_id %} data-proveedor-edicion-invalida{% endif %}>
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
@@ -121,30 +99,7 @@
                 <input type="hidden" name="editar" value="1">
                 <input type="hidden" name="proveedor_id" value="{{ proveedor.id }}">
                 <div class="modal-body">
-                    <div class="mb-3">
-                        <label for="proveedor-{{ proveedor.id }}-nombre" class="form-label">Nombre</label>
-                        <input type="text" name="nombre" id="proveedor-{{ proveedor.id }}-nombre" class="form-control" value="{{ proveedor.nombre }}" required>
-                    </div>
-                    <div class="mb-3">
-                        <label for="proveedor-{{ proveedor.id }}-rut" class="form-label">RUT</label>
-                        <input type="text" name="rut" id="proveedor-{{ proveedor.id }}-rut" class="form-control" value="{{ proveedor.rut }}">
-                    </div>
-                    <div class="mb-3">
-                        <label for="proveedor-{{ proveedor.id }}-contacto" class="form-label">Contacto</label>
-                        <input type="text" name="contacto" id="proveedor-{{ proveedor.id }}-contacto" class="form-control" value="{{ proveedor.contacto }}">
-                    </div>
-                    <div class="mb-3">
-                        <label for="proveedor-{{ proveedor.id }}-telefono" class="form-label">Teléfono</label>
-                        <input type="text" name="telefono" id="proveedor-{{ proveedor.id }}-telefono" class="form-control" value="{{ proveedor.telefono }}">
-                    </div>
-                    <div class="mb-3">
-                        <label for="proveedor-{{ proveedor.id }}-email" class="form-label">Email</label>
-                        <input type="email" name="email" id="proveedor-{{ proveedor.id }}-email" class="form-control" value="{{ proveedor.email }}">
-                    </div>
-                    <div class="mb-3">
-                        <label for="proveedor-{{ proveedor.id }}-direccion" class="form-label">Dirección</label>
-                        <textarea name="direccion" id="proveedor-{{ proveedor.id }}-direccion" class="form-control" rows="2">{{ proveedor.direccion }}</textarea>
-                    </div>
+                    {% include "inventario/proveedor_campos.html" with formulario=formulario only %}
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -161,3 +116,7 @@
 {% include 'inventario/ayuda_contextual.html' %}
 {% endblock %}
 
+
+{% block extra_js %}
+<script src="{% static 'js/proveedores.js' %}" defer></script>
+{% endblock %}

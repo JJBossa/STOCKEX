@@ -2,11 +2,14 @@
 """Django's command-line utility for administrative tasks."""
 import os
 import sys
+from uuid import uuid4
 
 
 def main():
     """Run administrative tasks."""
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'control_stock.settings')
+    if "runserver" in sys.argv[1:]:
+        os.environ.setdefault("STOCKEX_WEB_BOOT_ID", uuid4().hex)
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:

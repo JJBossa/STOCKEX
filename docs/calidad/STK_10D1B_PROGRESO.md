@@ -9,3 +9,13 @@
 | Verificación | Completada | SQLite en memoria y archivo, PostgreSQL 15.20, Chromium, axe-core, Apps Script simulado y comprobaciones estáticas. [Informe y evidencias](STK_10D1B_PULIDO_VISUAL_INTEGRAL.md) |
 | Entrega | Lista para revisión | Rama de trabajo, cinco pares de capturas comparables y propuesta de PR documentada. |
 | Aceptación humana | Pendiente | La [lista de aceptación](STK_10D_CHECKLIST_ACEPTACION_MANUAL.md) incorpora escenarios y un registro de facilidad de aprendizaje para el personal del local. |
+
+## Complemento a partir de `1a5a97e`
+
+| Etapa | Estado | Resultado |
+| --- | --- | --- |
+| Sesiones web | Implementada | Cookie de sesión, autorización del documento en el servidor y generación de arranque común a los trabajadores de Gunicorn. |
+| Recuperación | Implementada | Respaldo cifrado por cuenta para conservar los intentos pendientes y su idempotencia entre sesiones web. |
+| Hallazgos residuales | Implementados | Validación integrada de Transferencias, edición vinculada al proveedor y confirmación con reintentos en Notificaciones. |
+| Verificación | Ejecutada | SQLite en memoria y archivo, PostgreSQL 15.20, Chromium con Gunicorn, Apps Script y comprobaciones estáticas. |
+| Aceptación | Pendiente de revisión humana | Consultar escenarios, limitaciones del navegador y comprobaciones para STK-11B en el [informe](STK_10D1B_PULIDO_VISUAL_INTEGRAL.md). |

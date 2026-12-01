@@ -38,7 +38,39 @@
     password.addEventListener('keyup', updateCapsWarning);
     password.addEventListener('blur', () => { capsWarning.textContent = ''; });
 
-    form.addEventListener('submit', event => {
+    const trabajador = navigator.serviceWorker;
+    const aviso = form.querySelector("#stockex-login-pestana");
+    let preparando = false;
+    function instalar() {
+        if (!trabajador) return Promise.reject(new Error("Service Worker no disponible"));
+        return trabajador.register(form.dataset.worker).then(() => trabajador.ready);
+    }
+    let registro = instalar().catch(() => null);
+
+    form.addEventListener('submit', async event => {
+        if (!trabajador?.controller) {
+            event.preventDefault();
+            if (preparando) return;
+            preparando = true;
+            let cambio;
+            const listo = new Promise(resolve => {
+                cambio = () => resolve(Boolean(trabajador?.controller));
+                trabajador?.addEventListener("controllerchange", cambio, {once: true});
+            });
+            const control = await Promise.race([
+                registro.then(instalado => instalado && (trabajador.controller || listo)),
+                new Promise(resolve => setTimeout(() => resolve(false), 5000)),
+            ]);
+            trabajador?.removeEventListener("controllerchange", cambio);
+            preparando = false;
+            if (control) form.requestSubmit();
+            else {
+                registro = instalar().catch(() => null);
+                aviso.textContent = "No pudimos proteger esta pestaña. Usa una conexión segura y habilita el almacenamiento del navegador. Luego vuelve a intentar.";
+                aviso.hidden = false;
+            }
+            return;
+        }
         if (submit.getAttribute('aria-disabled') === 'true') {
             event.preventDefault();
             return;

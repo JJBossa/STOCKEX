@@ -81,6 +81,7 @@ try {
     const restored = await contexto(browser, {storageState: saved});
     const restoredPage = await restored.newPage();
     restoredPage.on("pageerror", error => errores.push(String(error)));
+    await entrar(restoredPage, "pos-administrador");
     await restoredPage.goto(origin + "/pos/");
     assert.equal(await toggle(restoredPage).getAttribute("aria-expanded"), "false");
     assert.equal(await restoredPage.locator("html").getAttribute("data-bs-theme"), "dark");

@@ -104,8 +104,8 @@
     </section>
     {% if not venta.cancelada %}
     <div class="hist-acciones">
-        <a href="{% url 'imprimir_ticket_venta' venta.id %}?tipo=termica" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">Ticket térmico</a>
-        <a href="{% url 'imprimir_ticket_venta' venta.id %}?tipo=a4" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">Ticket A4</a>
+        <a href="{% url 'imprimir_ticket_venta' venta.id %}?tipo=termica" class="btn btn-outline-primary btn-sm">Ticket térmico</a>
+        <a href="{% url 'imprimir_ticket_venta' venta.id %}?tipo=a4" class="btn btn-outline-primary btn-sm">Ticket A4</a>
     </div>
     {% endif %}
     {% if sello_limpieza %}

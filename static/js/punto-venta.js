@@ -1,3 +1,4 @@
+import {recuperacion} from "./recuperacion-web.js";
 import {uuidV4} from "./solicitud-financiera.js";
 
 const moneda = new Intl.NumberFormat("es-CL", {style: "currency", currency: "CLP"});
@@ -78,7 +79,7 @@ function confirmacionValida(venta, status, usuario, solicitud) {
         && venta.monto_recibido === recibido && venta.cambio === recibido - total;
 }
 
-function montarPuntoVenta(raiz) {
+async function montarPuntoVenta(raiz) {
     const elemento = nombre => raiz.querySelector(`#pos-${nombre}`);
     const formulario = elemento("formulario");
     const monto = elemento("monto");
@@ -101,6 +102,7 @@ function montarPuntoVenta(raiz) {
     let altaGuardada = null;
     let pendiente = null, claveEdicion = null, preciosNuevos = null;
     let enviando = false, revisarClave = false;
+    let leyendo = true;
     let sesionActual = Number(raiz.dataset.sesionCaja) || null;
     let sesionBorrador = sesionActual;
     const cambioDeCaja = () => sesionBorrador !== sesionActual;
@@ -169,7 +171,7 @@ function montarPuntoVenta(raiz) {
         actualizarAvisoSalida();
         edicion.disabled = pago.disabled = bloqueado();
         bloqueBusqueda.inert = bloqueado();
-        registrar.disabled = enviando || revisarClave || Boolean(preciosNuevos)
+        registrar.disabled = leyendo || enviando || revisarClave || Boolean(preciosNuevos)
             || (!pendiente && (altaPendiente() || !cajaPermiteVender()));
         registrar.textContent = enviando ? "Registrando…" : pendiente ? "Reintentar registro"
             : cajaPermiteVender() && cambioDeCaja() ? `Revisar para mi caja #${sesionActual}` : "Registrar venta";
@@ -395,7 +397,7 @@ function montarPuntoVenta(raiz) {
         try {
             const intento = {clave: claveEdicion ?? uuidV4(), cuerpo: JSON.stringify(datos)};
             if (datos.metodo_pago === "credito") Object.assign(intento, {usuario, cliente: fiado.cliente()});
-            sessionStorage.setItem(almacenamiento, JSON.stringify(intento));
+            recuperacion.setItem(almacenamiento, JSON.stringify(intento));
             pendiente = intento;
             return true;
         } catch {
@@ -404,15 +406,16 @@ function montarPuntoVenta(raiz) {
         }
     }
 
-    function retirarPendiente() {
+    async function retirarPendiente() {
         // El registro local sólo se elimina después de una respuesta definitiva o de una revisión explícita.
-        sessionStorage.removeItem(almacenamiento);
+        await recuperacion.removeItem(almacenamiento);
         pendiente = null;
     }
 
-    function recuperarIntento() {
+    async function recuperarIntento() {
         try {
-            const guardado = sessionStorage.getItem(almacenamiento);
+            await recuperacion.cargar(almacenamiento);
+            const guardado = recuperacion.getItem(almacenamiento);
             if (!guardado) return;
             const intento = JSON.parse(guardado);
             const datos = JSON.parse(intento.cuerpo);
@@ -435,7 +438,7 @@ function montarPuntoVenta(raiz) {
         }
     }
 
-    function guardarAlta(operacion, cliente) {
+    async function guardarAlta(operacion, cliente) {
         const borrador = {
             sesion_caja_id: sesionBorrador, modalidad: modalidad(), metodo: metodo(), monto: monto.value, recibido: recibido.value,
             lineas: [...lineas.values()].map(({id, cantidad, precio}) => ({id, cantidad, precio})),
@@ -443,24 +446,26 @@ function montarPuntoVenta(raiz) {
         };
         const seleccion = cliente ? {id: cliente.id, nombre: cliente.nombre, rut: null} : null;
         const registro = {usuario, operacion, cliente: seleccion, borrador};
-        sessionStorage.setItem(almacenamientoAlta, JSON.stringify(registro));
+        recuperacion.setItem(almacenamientoAlta, JSON.stringify(registro));
+        await recuperacion.respaldar(almacenamientoAlta);
         if (altaPendiente() && !operacion) avisar();
         altaGuardada = registro;
         mostrarEstado();
     }
 
-    function conservarBorrador(cliente = altaGuardada?.cliente) {
+    async function conservarBorrador(cliente = altaGuardada?.cliente) {
         if (!altaGuardada || !fiado || bloqueado()) return;
         try {
-            guardarAlta(altaGuardada.operacion, cliente);
+            await guardarAlta(altaGuardada.operacion, cliente);
         } catch {
             avisar("No se pudo actualizar el borrador en esta pestaña.");
         }
     }
 
-    function leerAlta() {
+    async function leerAlta() {
         try {
-            const registro = JSON.parse(sessionStorage.getItem(almacenamientoAlta));
+            await recuperacion.cargar(almacenamientoAlta);
+            const registro = JSON.parse(recuperacion.getItem(almacenamientoAlta));
             if (registro?.usuario !== usuario) return;
             const {borrador, operacion, cliente} = registro;
             if (!borrador || !["rapida", "detallada"].includes(borrador.modalidad)
@@ -501,8 +506,8 @@ function montarPuntoVenta(raiz) {
         }
     }
 
-    function limpiarVenta() {
-        if (altaGuardada) sessionStorage.removeItem(almacenamientoAlta);
+    async function limpiarVenta() {
+        if (altaGuardada) await recuperacion.removeItem(almacenamientoAlta);
         altaGuardada = null;
         sesionBorrador = sesionActual;
         claveEdicion = null;
@@ -516,7 +521,7 @@ function montarPuntoVenta(raiz) {
         mostrarLineas();
     }
 
-    function confirmar(venta) {
+    async function confirmar(venta) {
         elemento("venta-numero").textContent = venta.numero_venta;
         const fecha = elemento("venta-fecha");
         fecha.dateTime = venta.fecha;
@@ -531,7 +536,7 @@ function montarPuntoVenta(raiz) {
         elemento("venta-cuenta").textContent = venta.cuenta_id ? `#${venta.cuenta_id}` : "";
         elemento("ultima").hidden = false;
         estado.textContent = venta.repetida ? "Venta recuperada. Ya estaba registrada." : "Venta registrada.";
-        limpiarVenta();
+        await limpiarVenta();
     }
 
     function mostrarPrecios() {
@@ -558,7 +563,7 @@ function montarPuntoVenta(raiz) {
         avisar(mensaje);
     }
 
-    function resolverRechazo(status, datos) {
+    async function resolverRechazo(status, datos) {
         if (status === 410 && datos.error === "operacion_retirada") {
             mostrarConflicto(datos.mensaje);
             return elemento("cerrar-intento");
@@ -571,7 +576,7 @@ function montarPuntoVenta(raiz) {
         const conservarClave = pendiente.clave;
         if (status === 409 && ["caja_no_abierta", "sesion_requerida", "sesion_cambiada"].includes(datos.error)) {
             sesionActual = leerSesion(datos);
-            retirarPendiente();
+            await retirarPendiente();
             claveEdicion = null;
             estadoDisponible = true;
             avisar(sesionActual
@@ -582,7 +587,7 @@ function montarPuntoVenta(raiz) {
         if (status === 409 && datos.error === "precio_cambiado"
             && Array.isArray(datos.productos) && datos.productos.length
             && datos.productos.every(p => lineas.has(p?.producto_id) && enteroPositivo(p.precio_vigente, MAX_SUBTOTAL))) {
-            retirarPendiente();
+            await retirarPendiente();
             claveEdicion = conservarClave;
             preciosNuevos = new Map(datos.productos.map(p => [p.producto_id, p.precio_vigente]));
             mostrarPrecios();
@@ -592,7 +597,7 @@ function montarPuntoVenta(raiz) {
         const ids = datos.error === "precio_catalogo_invalido" ? [datos.producto_id] : datos.producto_ids;
         if (status === 409 && ["productos_no_disponibles", "precio_catalogo_invalido"].includes(datos.error)
             && Array.isArray(ids) && ids.length && ids.every(id => lineas.has(id))) {
-            retirarPendiente();
+            await retirarPendiente();
             claveEdicion = conservarClave;
             for (const id of ids) {
                 lineas.get(id).indisponible = true;
@@ -604,7 +609,7 @@ function montarPuntoVenta(raiz) {
         }
 
         if (rechazosDefinitivos.get(status)?.has(datos.error)) {
-            retirarPendiente();
+            await retirarPendiente();
             claveEdicion = conservarClave;
             avisar(typeof datos.mensaje === "string" ? datos.mensaje : "El servidor rechazó los datos de la venta.");
             return error;
@@ -613,7 +618,7 @@ function montarPuntoVenta(raiz) {
     }
 
     async function enviarVenta(datos) {
-        if (enviando || revisarClave || preciosNuevos || (!cajaPermiteVender() && !pendiente)) return;
+        if (leyendo || enviando || revisarClave || preciosNuevos || (!cajaPermiteVender() && !pendiente)) return;
         estado.textContent = "";
         elemento("sesion").hidden = true;
         avisar();
@@ -627,6 +632,7 @@ function montarPuntoVenta(raiz) {
         let destino = registrar;
         let registrada = false;
         try {
+            await recuperacion.respaldar(almacenamiento);
             const respuesta = await fetch(raiz.dataset.registro, {
                 method: "POST",
                 credentials: "same-origin",
@@ -651,11 +657,11 @@ function montarPuntoVenta(raiz) {
                 const status = respuesta.status;
                 if ([200, 201].includes(status)
                     && confirmacionValida(datos, status, usuario, JSON.parse(pendiente.cuerpo))) {
-                    retirarPendiente();
-                    confirmar(datos);
+                    await retirarPendiente();
+                    await confirmar(datos);
                     registrada = true;
                 } else {
-                    destino = resolverRechazo(status, datos);
+                    destino = await resolverRechazo(status, datos);
                 }
             } else {
                 throw new Error("Respuesta inesperada");
@@ -674,7 +680,7 @@ function montarPuntoVenta(raiz) {
 
     formulario.addEventListener("submit", evento => {
         evento.preventDefault();
-        if (enviando || revisarClave || preciosNuevos || (!cajaPermiteVender() && !pendiente)) return;
+        if (leyendo || enviando || revisarClave || preciosNuevos || (!cajaPermiteVender() && !pendiente)) return;
         if (pendiente) return enviarVenta();
         if (altaPendiente()) return;
         if (cambioDeCaja()) {
@@ -748,9 +754,9 @@ function montarPuntoVenta(raiz) {
         }
     });
 
-    elemento("cerrar-intento").addEventListener("click", () => {
+    elemento("cerrar-intento").addEventListener("click", async () => {
         try {
-            retirarPendiente();
+            await retirarPendiente();
         } catch {
             avisar("El almacenamiento de esta pestaña sigue sin estar disponible.", error);
             return;
@@ -758,7 +764,7 @@ function montarPuntoVenta(raiz) {
         revisarClave = false;
         elemento("clave-conflicto").hidden = true;
         avisar();
-        limpiarVenta();
+        await limpiarVenta();
         mostrarEstado();
         enfocarEntrada();
     });
@@ -771,8 +777,9 @@ function montarPuntoVenta(raiz) {
         if (evento.persisted) window.location.reload();
     });
 
-    leerAlta();
-    recuperarIntento();
+    mostrarEstado();
+    await Promise.all([leerAlta(), recuperarIntento()]);
+    leyendo = false;
     recuperarBorradorAlta();
     mostrarModalidad();
     mostrarLineas();
