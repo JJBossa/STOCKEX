@@ -3,31 +3,34 @@
 {% block title %}Detalle Factura - STOCKEX{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-receipt"></i> Detalle de Factura</h2>
-    <div>
-        <a href="{% url 'inicio' %}" class="btn btn-secondary me-2">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
-        </a>
-        <a href="{% url 'listar_facturas' %}" class="btn btn-outline-secondary me-2">
-            <i class="bi bi-arrow-left"></i> Volver
-        </a>
+<nav aria-label="Ubicación" class="mb-2"><a href="{% url 'listar_facturas' %}{% querystring %}">Volver a facturas</a></nav>
+<header class="stockex-page-header">
+    <h1>Factura {{ factura.numero_factura|default:factura.pk }}</h1>
+    <div class="stockex-page-actions">
         <span class="badge {% if factura.estado == 'procesada' %}bg-success{% elif factura.estado == 'pendiente' %}bg-warning{% else %}bg-danger{% endif %}">
-            {% if factura.estado == 'procesada' %}Procesada{% elif factura.estado == 'pendiente' %}Pendiente{% else %}Rechazada{% endif %}
+            {{ factura.get_estado_display }}
         </span>
+        {% if es_admin %}
+        {% if factura.estado == 'pendiente' and perms.inventario.change_factura %}
+        <a href="{% url 'editar_factura' factura.id %}" class="btn btn-outline-primary">Editar factura</a>
+        {% endif %}
+        {% if perms.inventario.delete_factura %}
+        <a href="{% url 'eliminar_factura' factura.id %}" class="btn btn-outline-danger">Eliminar factura</a>
+        {% endif %}
+        {% endif %}
     </div>
-</div>
+</header>
 
-<div class="row">
+<div class="row g-3">
     <div class="col-md-8">
         <div class="card mb-4">
-            <div class="card-header bg-primary text-white">
+            <div class="card-header">
                 <h5 class="mb-0"><i class="bi bi-info-circle"></i> Información General</h5>
             </div>
             <div class="card-body">
-                <table class="table">
+                <table class="table text-break">
                     <tr>
-                        <th width="200">Número de Factura:</th>
+                        <th scope="row">Número de Factura:</th>
                         <td><strong>{{ factura.numero_factura|default:"N/A" }}</strong></td>
                     </tr>
                     <tr>
@@ -68,7 +71,7 @@
                 <h5 class="mb-0"><i class="bi bi-list-ul"></i> Items de la Factura</h5>
             </div>
             <div class="card-body">
-                <div class="table-responsive">
+                <div class="table-responsive" tabindex="0" role="region" aria-label="Productos de la factura">
                     <table class="table table-bordered">
                         <thead class="table-light">
                             <tr>
@@ -124,7 +127,7 @@
                 <h5 class="mb-0"><i class="bi bi-file-earmark"></i> Archivo</h5>
             </div>
             <div class="card-body text-center">
-                <a href="{{ factura.archivo.url }}" target="_blank" class="btn btn-primary w-100 mb-2">
+                <a href="{{ factura.archivo.url }}" class="btn btn-primary w-100 mb-2">
                     <i class="bi bi-file-earmark-pdf"></i> Ver Factura Original
                 </a>
                 <small class="text-muted">{{ factura.archivo.name|slice:"20:" }}</small>
@@ -132,29 +135,6 @@
         </div>
         {% endif %}
 
-        <!-- Acciones -->
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="bi bi-gear"></i> Acciones</h5>
-            </div>
-            <div class="card-body">
-                <div class="d-grid gap-2">
-                    <a href="{% url 'listar_facturas' %}" class="btn btn-secondary">
-                        <i class="bi bi-arrow-left"></i> Volver a Facturas
-                    </a>
-                    {% if es_admin %}
-                    {% if factura.estado == 'pendiente' %}
-                    {% if perms.inventario.change_factura %}<a href="{% url 'editar_factura' factura.id %}" class="btn btn-warning">
-                        <i class="bi bi-pencil"></i> Editar Factura
-                    </a>{% endif %}
-                    {% endif %}
-                    {% if perms.inventario.delete_factura %}<a href="{% url 'eliminar_factura' factura.id %}" class="btn btn-danger">
-                        <i class="bi bi-trash"></i> Eliminar Factura
-                    </a>{% endif %}
-                    {% endif %}
-                </div>
-            </div>
-        </div>
     </div>
 </div>
 {% endblock %}

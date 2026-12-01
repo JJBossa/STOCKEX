@@ -5,7 +5,7 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
-from django.test import Client
+from tests.cliente_web import ClienteWeb as Client
 from django.urls import reverse
 from django.utils import timezone
 

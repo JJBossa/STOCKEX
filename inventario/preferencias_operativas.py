@@ -66,7 +66,11 @@ def destino_siguiente(request, usuario, siguiente):
     except (Resolver404, ValueError):
         return None
     nombre = ruta.url_name
-    if nombre in RUTAS_ESTADISTICAS:
+    if ruta.namespace == "admin":
+        permitido = usuario.is_staff and bool(
+            getattr(ruta.func, "admin_site", None) or nombre == "index"
+        )
+    elif nombre in RUTAS_ESTADISTICAS:
         permitido = es_administrador(usuario) and usuario.has_perms(
             (PERMISO_ESTADISTICAS, "inventario.view_venta")
         )

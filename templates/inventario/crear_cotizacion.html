@@ -2,87 +2,91 @@
 {% load static %}
 {% block title %}Nueva cotización · STOCKEX{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-    <h1>Nueva cotización</h1>
-    {% if perms.inventario.view_cotizacion %}
-    <a class="btn btn-outline-secondary" href="{% url 'listar_cotizaciones' %}">Volver a cotizaciones</a>
-    {% endif %}
-</div>
-<p>La cotización indica precios y vigencia. Puedes crearla con la caja cerrada.</p>
-<noscript><p class="alert alert-warning">Activa JavaScript para seleccionar productos y guardar la cotización.</p></noscript>
-<div id="cotizacion-error" class="alert alert-danger" role="alert" tabindex="-1" hidden></div>
-<div id="cotizacion-confirmacion" class="alert alert-success" role="status" tabindex="-1" hidden></div>
-<div id="cotizacion-recuperacion" class="alert alert-warning" hidden>
-    <p>Hay un envío pendiente. Recupéralo para verificar si la cotización ya quedó guardada.</p>
-    <button id="cotizacion-recuperar" type="button" class="btn btn-outline-secondary">Recuperar cotización</button>
-</div>
-<form id="cotizacion-formulario" method="post" data-cliente-url="{% url 'buscar_clientes_cotizacion' %}"
-      data-cuenta="{{ user.pk }}" data-detalle="{% url 'detalle_cotizacion' 0 %}"
-      data-max-lineas="{{ max_lineas|stringformat:'d' }}" data-max-cantidad="{{ max_cantidad|stringformat:'d' }}"
-      data-max-subtotal-linea="{{ max_subtotal_linea|stringformat:'d' }}" data-buscador-manual>
-    {% csrf_token %}
-    <fieldset id="cotizacion-campos" disabled>
-        <section class="card card-body mb-3" aria-labelledby="cotizacion-datos">
-            <h2 id="cotizacion-datos" class="h5">Cliente y vigencia</h2>
-            <div class="row g-3">
-                <div class="col-md-6">
-                    <label for="cotizacion-cliente" class="form-label">Nombre del cliente</label>
-                    <input id="cotizacion-cliente" name="cliente_nombre" class="form-control" required maxlength="200">
-                    <div class="form-text">Escribe un nombre o busca una ficha existente.</div>
-                    <button id="cotizacion-buscar-cliente" type="button" class="btn btn-sm btn-outline-secondary mt-2">
-                        Buscar cliente existente
-                    </button>
-                    <p id="cotizacion-estado-cliente" class="small text-body-secondary mb-0" role="status"></p>
-                    <ul id="cotizacion-resultados-cliente" class="list-unstyled mb-0" aria-label="Clientes encontrados" hidden></ul>
-                </div>
-                <div class="col-md-6">
-                    <label for="cotizacion-vencimiento" class="form-label">Válida hasta</label>
-                    <input id="cotizacion-vencimiento" type="date" name="fecha_vencimiento" class="form-control" required
-                           value="{{ fecha_vencimiento_default|date:'Y-m-d' }}" min="{{ fecha_minima|date:'Y-m-d' }}"
-                           max="9999-12-31" data-vencimiento-vigente>
-                </div>
+<div class="cotizacion-edicion">
+    <div class="stockex-page-header">
+        <h1>Nueva cotización</h1>
+        {% if perms.inventario.view_cotizacion %}
+        <a class="btn btn-outline-secondary" href="{% url 'listar_cotizaciones' %}">Volver a cotizaciones</a>
+        {% endif %}
+    </div>
+    <p>La cotización indica precios y vigencia. Puedes crearla con la caja cerrada.</p>
+    <noscript><p class="alert alert-warning">Activa JavaScript para seleccionar productos y guardar la cotización.</p></noscript>
+    <div id="cotizacion-error" class="alert alert-danger" role="alert" tabindex="-1" hidden></div>
+    <div id="cotizacion-confirmacion" class="alert alert-success" role="status" tabindex="-1" hidden></div>
+    <div id="cotizacion-recuperacion" class="alert alert-warning" hidden>
+        <p>Hay un envío pendiente. Recupéralo para verificar si la cotización ya quedó guardada.</p>
+        <button id="cotizacion-recuperar" type="button" class="btn btn-outline-secondary">Recuperar cotización</button>
+    </div>
+    <form id="cotizacion-formulario" method="post" data-cliente-url="{% url 'buscar_clientes_cotizacion' %}"
+          data-cuenta="{{ user.pk }}" data-detalle="{% url 'detalle_cotizacion' 0 %}"
+          data-max-lineas="{{ max_lineas|stringformat:'d' }}" data-max-cantidad="{{ max_cantidad|stringformat:'d' }}"
+          data-max-subtotal-linea="{{ max_subtotal_linea|stringformat:'d' }}" data-buscador-manual>
+        {% csrf_token %}
+        <fieldset id="cotizacion-campos" class="cotizacion-columnas" disabled>
+            <div>
+                <section class="card card-body mb-3" aria-labelledby="cotizacion-datos">
+                    <h2 id="cotizacion-datos" class="h5">Cliente y vigencia</h2>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="cotizacion-cliente" class="form-label">Nombre del cliente</label>
+                            <input id="cotizacion-cliente" name="cliente_nombre" class="form-control" required maxlength="200">
+                            <div class="form-text">Escribe un nombre o busca una ficha existente.</div>
+                            <button id="cotizacion-buscar-cliente" type="button" class="btn btn-sm btn-outline-secondary mt-2">
+                                Buscar cliente existente
+                            </button>
+                            <p id="cotizacion-estado-cliente" class="small text-body-secondary mb-0" role="status"></p>
+                            <ul id="cotizacion-resultados-cliente" class="list-unstyled mb-0" aria-label="Clientes encontrados" hidden></ul>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="cotizacion-vencimiento" class="form-label">Válida hasta</label>
+                            <input id="cotizacion-vencimiento" type="date" name="fecha_vencimiento" class="form-control" required
+                                   value="{{ fecha_vencimiento_default|date:'Y-m-d' }}" min="{{ fecha_minima|date:'Y-m-d' }}"
+                                   max="9999-12-31" data-vencimiento-vigente>
+                        </div>
+                    </div>
+                    <details class="mt-3">
+                        <summary>Agregar datos de contacto</summary>
+                        <div class="row g-3 mt-0">
+                            <div class="col-md-4">
+                                <label for="cotizacion-contacto" class="form-label">Contacto</label>
+                                <input id="cotizacion-contacto" name="cliente_contacto" class="form-control" maxlength="200">
+                            </div>
+                            <div class="col-md-4">
+                                <label for="cotizacion-telefono" class="form-label">Teléfono</label>
+                                <input id="cotizacion-telefono" name="cliente_telefono" type="tel" class="form-control" maxlength="50">
+                            </div>
+                            <div class="col-md-4">
+                                <label for="cotizacion-correo" class="form-label">Correo</label>
+                                <input id="cotizacion-correo" name="cliente_email" type="email" class="form-control" maxlength="254">
+                            </div>
+                        </div>
+                    </details>
+                </section>
+
+                <section class="card card-body" aria-labelledby="cotizacion-productos">
+                    <h2 id="cotizacion-productos" class="h5">Productos</h2>
+                    {% include "inventario/buscador_productos.html" %}
+                    <p id="cotizacion-sin-productos">Agrega productos desde la búsqueda.</p>
+                    <ul id="cotizacion-items" class="list-unstyled mb-0"></ul>
+                </section>
             </div>
-            <details class="mt-3">
-                <summary>Agregar datos de contacto</summary>
-                <div class="row g-3 mt-0">
-                    <div class="col-md-4">
-                        <label for="cotizacion-contacto" class="form-label">Contacto</label>
-                        <input id="cotizacion-contacto" name="cliente_contacto" class="form-control" maxlength="200">
-                    </div>
-                    <div class="col-md-4">
-                        <label for="cotizacion-telefono" class="form-label">Teléfono</label>
-                        <input id="cotizacion-telefono" name="cliente_telefono" type="tel" class="form-control" maxlength="50">
-                    </div>
-                    <div class="col-md-4">
-                        <label for="cotizacion-correo" class="form-label">Correo</label>
-                        <input id="cotizacion-correo" name="cliente_email" type="email" class="form-control" maxlength="254">
-                    </div>
-                </div>
-            </details>
-        </section>
 
-        {% include "inventario/buscador_productos.html" %}
-        <section class="card card-body mb-3" aria-labelledby="cotizacion-productos">
-            <h2 id="cotizacion-productos" class="h5">Productos agregados</h2>
-            <p id="cotizacion-sin-productos">Agrega productos desde la búsqueda.</p>
-            <ul id="cotizacion-items" class="list-unstyled mb-0"></ul>
-        </section>
-
-        <section class="card card-body mb-3" aria-labelledby="cotizacion-importes">
-            <h2 id="cotizacion-importes" class="h5">Importes y notas</h2>
-            <p>El servidor confirma los precios vigentes al guardar.</p>
-            <p class="mb-2">Subtotal estimado <output id="cotizacion-subtotal">$0</output></p>
-            {% if perms.inventario.aplicar_descuento_cotizacion %}
-            <label for="cotizacion-descuento" class="form-label">Descuento autorizado en CLP</label>
-            <input id="cotizacion-descuento" name="descuento" type="number" class="form-control mb-2" step="1" min="0" max="0" value="0"
-                   data-validar-numero data-error-maximo="El descuento no puede superar el subtotal.">
-            {% endif %}
-            <p>Total estimado <output id="cotizacion-total">$0</output></p>
-            <label for="cotizacion-notas" class="form-label">Notas</label>
-            <textarea id="cotizacion-notas" name="notas" rows="3" maxlength="2000" class="form-control"></textarea>
-        </section>
-        <button class="btn btn-primary" type="submit">Guardar cotización</button>
-    </fieldset>
-</form>
+            <section class="card card-body" aria-labelledby="cotizacion-importes">
+                <h2 id="cotizacion-importes" class="h5">Importes y notas</h2>
+                <p>El servidor confirma los precios vigentes al guardar.</p>
+                <p class="cotizacion-total mb-2"><span>Subtotal estimado</span><output id="cotizacion-subtotal">$0</output></p>
+                {% if perms.inventario.aplicar_descuento_cotizacion %}
+                <label for="cotizacion-descuento" class="form-label">Descuento autorizado en CLP</label>
+                <input id="cotizacion-descuento" name="descuento" type="number" class="form-control mb-2" step="1" min="0" max="0" value="0"
+                       data-validar-numero data-error-maximo="El descuento no puede superar el subtotal.">
+                {% endif %}
+                <p class="cotizacion-total"><strong>Total estimado</strong><output id="cotizacion-total">$0</output></p>
+                <label for="cotizacion-notas" class="form-label">Notas</label>
+                <textarea id="cotizacion-notas" name="notas" rows="3" maxlength="2000" class="form-control"></textarea>
+                <button class="btn btn-primary align-self-start mt-3" type="submit">Guardar cotización</button>
+            </section>
+        </fieldset>
+    </form>
+</div>
 {% endblock %}
 {% block extra_js %}<script type="module" src="{% static 'js/cotizaciones.js' %}"></script>{% endblock %}

@@ -60,7 +60,8 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
     const seleccion = enlaceDetalle ? raiz.querySelector("[data-seleccion]") : null;
     const rutaDetalle = raiz.closest("[data-detalle-consulta]")?.dataset.detalleConsulta || raiz.dataset.detalle;
     let indice = null, etag = null, pendiente = null, ultimoIntento = 0;
-    let resultados = [], activo = -1, abierto = false;
+    let resultados = [], activo = -1;
+    let abierto = entrada === document.activeElement && Boolean(entrada.value.trim());
 
     function cerrar() {
         abierto = false;

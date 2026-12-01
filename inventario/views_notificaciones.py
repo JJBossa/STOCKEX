@@ -41,21 +41,21 @@ def centro_notificaciones(request):
 @require_POST
 def marcar_notificacion_leida(request, notificacion_id):
     """Marca una notificación como leída"""
-    try:
-        notificacion = notificaciones_visibles(request.user).get(pk=notificacion_id)
-        notificacion.leida = True
-        notificacion.save()
-        return JsonResponse({'success': True})
-    except NotificacionUsuario.DoesNotExist:
-        return JsonResponse({'error': 'Notificación no encontrada'}, status=404)
+    notificaciones = notificaciones_visibles(request.user)
+    if not notificaciones.filter(pk=notificacion_id).update(leida=True):
+        return JsonResponse({"error": "Notificación no encontrada"}, status=404)
+    return JsonResponse(
+        {"success": True, "total": notificaciones.filter(leida=False).count()}
+    )
+
 
 @login_required
 @require_POST
 def marcar_todas_leidas(request):
-    """Marca todas las notificaciones como leídas"""
-    notificaciones_visibles(request.user).filter(leida=False).update(leida=True)
-
-    return JsonResponse({"success": True})
+    """Marca todas las notificaciones visibles de la cuenta como leídas."""
+    pendientes = notificaciones_visibles(request.user).filter(leida=False)
+    pendientes.update(leida=True)
+    return JsonResponse({"success": True, "total": pendientes.count()})
 
 
 @login_required

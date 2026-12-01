@@ -10,7 +10,7 @@ from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.db.models import ProtectedError
-from django.test import Client
+from tests.cliente_web import ClienteWeb as Client
 from django.urls import reverse
 from django.utils import timezone
 

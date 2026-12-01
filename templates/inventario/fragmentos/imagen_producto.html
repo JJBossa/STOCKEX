@@ -1,0 +1,8 @@
+{% if producto.imagen %}
+<img src="{{ producto.imagen.url }}" class="card-img-top {% if detalle %}producto-imagen-detalle{% else %}producto-imagen{% endif %}"
+     alt="{{ producto.nombre }}" data-producto-imagen {% if not detalle %}loading="lazy"{% endif %}>
+{% endif %}
+<div class="card-img-top stockex-producto-imagen-vacia {% if detalle %}producto-placeholder-detalle{% else %}producto-placeholder{% endif %}"
+     role="img" aria-label="Imagen de producto no disponible" {% if producto.imagen %}hidden{% endif %}>
+    <i class="bi bi-box-seam {% if not detalle %}producto-placeholder-icon{% endif %}" aria-hidden="true"></i>
+</div>

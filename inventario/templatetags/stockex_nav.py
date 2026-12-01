@@ -35,6 +35,7 @@ SECCIONES = {
             "editar_cliente",
             "eliminar_cliente",
             "posibles_duplicados",
+            "comparar_clientes",
             "consolidar_cliente",
         ),
     ),
@@ -133,3 +134,14 @@ def referencia_sesion_web(request):
     from inventario.sesion_web import referencia_sesion
 
     return referencia_sesion(request)
+
+
+@register.simple_tag
+def clave_recuperacion_web(usuario):
+    from django.utils.crypto import salted_hmac
+
+    return salted_hmac(
+        "stockex.recuperacion-web.v1",
+        f"{usuario.pk}:{usuario.date_joined.isoformat()}",
+        algorithm="sha256",
+    ).hexdigest()

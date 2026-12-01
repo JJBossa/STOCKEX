@@ -9,6 +9,12 @@ from factory.django import DjangoModelFactory
 from uuid import uuid4
 
 from inventario.caja import abrir_caja
+from tests.cliente_web import ClienteWeb
+
+
+@pytest.fixture
+def client():
+    return ClienteWeb()
 
 
 @pytest.fixture

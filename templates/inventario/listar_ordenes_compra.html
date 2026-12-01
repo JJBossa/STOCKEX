@@ -1,30 +1,26 @@
 {% extends 'base.html' %}
+{% load ventas_tags %}
 
 {% block title %}Órdenes de Compra - STOCKEX{% endblock %}
 
 {% block content %}
 <p class="alert alert-info">Consulta de órdenes existentes. El alta y la recepción de mercancía están suspendidas.</p>
 
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-    <h2><i class="bi bi-cart-check"></i> Órdenes de Compra</h2>
-    <div class="d-flex gap-2">
-        <a href="{% url 'inicio' %}" class="btn btn-secondary">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
-        </a>
-        {% if es_admin %}
-        {% endif %}
-    </div>
+<div class="stockex-page-header">
+    <h1 class="mb-0">Órdenes de compra</h1>
 </div>
 
 <!-- Filtros -->
 <div class="card mb-4">
     <div class="card-body">
-        <form method="get" class="row g-3">
-            <div class="col-md-3">
-                <input type="text" name="q" class="form-control" placeholder="Buscar..." value="{{ query }}">
+        <form method="get" class="stockex-filtro" data-buscador-manual>
+            <div>
+                <label class="form-label" for="orden-q">Número de orden</label>
+                <input type="text" name="q" id="orden-q" class="form-control" placeholder="Ej. OC-123" value="{{ query }}">
             </div>
-            <div class="col-md-2">
-                <select name="estado" class="form-select">
+            <div>
+                <label class="form-label" for="orden-estado">Estado</label>
+                <select name="estado" id="orden-estado" class="form-select">
                     <option value="">Todos los estados</option>
                     <option value="pendiente" {% if estado == 'pendiente' %}selected{% endif %}>Pendiente</option>
                     <option value="parcial" {% if estado == 'parcial' %}selected{% endif %}>Parcial</option>
@@ -32,21 +28,20 @@
                     <option value="cancelada" {% if estado == 'cancelada' %}selected{% endif %}>Cancelada</option>
                 </select>
             </div>
-            <div class="col-md-2">
-                <select name="proveedor" class="form-select">
+            <div>
+                <label class="form-label" for="orden-proveedor">Proveedor</label>
+                <select name="proveedor" id="orden-proveedor" class="form-select">
                     <option value="">Todos los proveedores</option>
                     {% for p in proveedores %}
                     <option value="{{ p.id }}" {% if proveedor_id == p.id|stringformat:"s" %}selected{% endif %}>{{ p.nombre }}</option>
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-2">
-                <button type="submit" class="btn btn-primary w-100">
+            <div class="stockex-page-actions">
+                <button type="submit" class="btn btn-primary">
                     <i class="bi bi-search"></i> Buscar
                 </button>
-            </div>
-            <div class="col-md-3">
-                <a href="{% url 'listar_ordenes_compra' %}" class="btn btn-secondary w-100">
+                <a href="{% url 'listar_ordenes_compra' %}" class="btn btn-outline-secondary">
                     <i class="bi bi-arrow-clockwise"></i> Limpiar
                 </a>
             </div>
@@ -56,7 +51,7 @@
 
 <!-- Lista -->
 {% if ordenes %}
-<div class="table-responsive">
+<div class="table-responsive" tabindex="0" role="region" aria-label="Órdenes de compra">
     <table class="table table-hover">
         <thead>
             <tr>
@@ -64,7 +59,7 @@
                 <th>Proveedor</th>
                 <th>Fecha Orden</th>
                 <th>Fecha Esperada</th>
-                <th>Total</th>
+                <th scope="col" class="stockex-importe-celda">Total</th>
                 <th>Estado</th>
                 <th></th>
             </tr>
@@ -76,13 +71,14 @@
                 <td>{{ orden.proveedor.nombre }}</td>
                 <td>{{ orden.fecha_orden|date:"d/m/Y" }}</td>
                 <td>{{ orden.fecha_esperada|date:"d/m/Y" }}</td>
-                <td>${{ orden.total|floatformat:0 }}</td>
+                <td class="stockex-importe-celda">{{ orden.total|clp }}</td>
                 <td>
                     <span class="badge bg-{{ orden.estado|yesno:'warning,info,success,secondary' }}">{{ orden.get_estado_display }}</span>
                 </td>
                 <td>
-                    <a href="{% url 'detalle_orden_compra' orden.id %}" class="btn btn-sm btn-outline-primary">
-                        <i class="bi bi-eye"></i>
+                    <a href="{% url 'detalle_orden_compra' orden.id %}" class="btn btn-sm btn-outline-primary"
+                       aria-label="Ver orden {{ orden.numero_orden }}">
+                        <i class="bi bi-eye" aria-hidden="true"></i> Ver
                     </a>
                 </td>
             </tr>

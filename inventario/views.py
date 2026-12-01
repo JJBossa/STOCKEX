@@ -1,13 +1,16 @@
 import logging
 
 from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth import login, logout
+from django.contrib.admin.forms import AdminAuthenticationForm
+from django.contrib.auth import logout
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 from django.contrib import messages
+from django.urls import reverse
 from django.utils import timezone
 from django.http import JsonResponse
 from django.db.models import CharField
@@ -21,6 +24,7 @@ from .forms import FormularioInicioSesion
 from .utils import es_administrador, registrar_cambio
 from .access import permiso_requerido
 from .preferencias_operativas import destino_al_entrar, destino_siguiente
+from .sesion_web import iniciar_sesion, pestana_autorizada, respuesta_entrada
 from .views_administracion import inicio_administrativo
 from .views_operaciones import inicio_operativo
 
@@ -30,17 +34,25 @@ logger = logging.getLogger(__name__)
 @never_cache
 @sensitive_post_parameters("password")
 @csrf_protect
-def login_view(request):
+def login_view(request, administracion=False):
     siguiente = request.POST.get("next", request.GET.get("next", ""))
-    if request.user.is_authenticated:
+    if administracion and not siguiente:
+        siguiente = reverse("admin:index")
+    if pestana_autorizada(request) and (not administracion or request.user.is_staff):
         return redirect(destino_siguiente(request, request.user, siguiente) or "inicio")
-    formulario = FormularioInicioSesion(
+    clase_formulario = (
+        AdminAuthenticationForm if administracion else FormularioInicioSesion
+    )
+    formulario = clase_formulario(
         request, data=request.POST if request.method == "POST" else None
     )
     if request.method == "POST" and formulario.is_valid():
         usuario = formulario.get_user()
-        login(request, usuario)
-        return redirect(destino_al_entrar(request, usuario, siguiente))
+        iniciar_sesion(request, usuario)
+        return respuesta_entrada(
+            request, destino_al_entrar(request, usuario, siguiente)
+        )
+    request.user = AnonymousUser()
     return render(
         request, "inventario/login.html", {"form": formulario, "next": siguiente}
     )

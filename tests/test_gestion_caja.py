@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from django.contrib.auth.models import Group, Permission
 from django.core.management import call_command
-from django.test import Client
+from tests.cliente_web import ClienteWeb as Client
 from django.urls import reverse
 from django.utils import timezone
 

@@ -14,7 +14,7 @@ from django.core import mail
 from django.core.exceptions import ImproperlyConfigured
 from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
-from django.test import Client
+from tests.cliente_web import ClienteWeb as Client
 from django.urls import reverse
 from django.utils import timezone
 

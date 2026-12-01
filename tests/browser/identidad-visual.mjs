@@ -58,8 +58,12 @@ try {
     const links = await nav(page).getByRole("link").allTextContents();
     assert.deepEqual(links.map(texto => texto.trim()), [
         "Inicio", "Estadísticas", "Punto de venta", "Historial de ventas", "Caja", "Fiados y abonos",
-        "Productos", "Categorías", "Clientes", "Usuarios",
+        "Cotizaciones",
     ]);
+    const gestion = page.locator("#stockex-nav-gestion");
+    await gestion.click();
+    assert.deepEqual((await gestion.locator("..").getByRole("link").allTextContents()).map(texto => texto.trim()),
+        ["Productos", "Categorías", "Clientes", "Usuarios"]);
     await link(page, "Punto de venta").click();
     assert.equal(await link(page, "Punto de venta").getAttribute("aria-current"), "page");
     assert.equal(await page.locator("#stockex-section-title").textContent(), "Punto de venta");
@@ -77,6 +81,7 @@ try {
     const restored = await contexto(browser, {storageState: saved});
     const restoredPage = await restored.newPage();
     restoredPage.on("pageerror", error => errores.push(String(error)));
+    await entrar(restoredPage, "pos-administrador");
     await restoredPage.goto(origin + "/pos/");
     assert.equal(await toggle(restoredPage).getAttribute("aria-expanded"), "false");
     assert.equal(await restoredPage.locator("html").getAttribute("data-bs-theme"), "dark");
@@ -115,6 +120,7 @@ try {
     await restoredPage.waitForFunction(() => document.activeElement.id === "stockex-nav-toggle");
     assert.equal(await toggle(restoredPage).getAttribute("aria-expanded"), "false");
     await toggle(restoredPage).click();
+    await restoredPage.locator("#stockex-nav-gestion").click();
     await Promise.all([restoredPage.waitForURL(origin + "/productos/"), link(restoredPage, "Productos").click()]);
     assert.equal(await restoredPage.locator('#stockex-sidebar a[aria-current="page"]').textContent().then(x => x.trim()), "Productos");
     await restoredPage.goto(origin + "/#productos");
@@ -151,7 +157,7 @@ try {
     const seller = await roles.newPage();
     await entrar(seller, "pos-vendedor-a");
     assert.deepEqual((await nav(seller).getByRole("link").allTextContents()).map(x => x.trim()),
-        ["Inicio", "Punto de venta", "Mis ventas", "Caja", "Fiados", "Productos"]);
+        ["Inicio", "Punto de venta", "Mis ventas", "Caja", "Fiados", "Productos", "Cotizaciones"]);
     await roles.clearCookies();
     await entrar(seller, "pos-consulta");
     for (const name of ["Mis ventas", "Caja", "Fiados", "Usuarios"]) await link(seller, name).waitFor();

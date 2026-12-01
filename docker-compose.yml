@@ -18,7 +18,7 @@ services:
     command: >
       sh -c "python manage.py collectstatic --noinput &&
              python manage.py migrate &&
-             gunicorn --bind 0.0.0.0:8000 --workers 3 control_stock.wsgi:application"
+             python -m control_stock.arranque_web --bind 0.0.0.0:8000 --workers 3"
     restart: unless-stopped
 
   # Opcional: Base de datos PostgreSQL para producción

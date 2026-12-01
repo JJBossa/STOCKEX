@@ -2,7 +2,7 @@ from uuid import uuid4
 
 import pytest
 from django.db import OperationalError, connection
-from django.test import Client
+from tests.cliente_web import ClienteWeb as Client
 from django.urls import reverse
 
 from inventario import anulacion_ventas, caja

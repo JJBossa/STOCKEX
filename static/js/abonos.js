@@ -1,3 +1,4 @@
+import {recuperacion} from "./recuperacion-web.js";
 import {recortar, uuidV4} from "./solicitud-financiera.js";
 import {mostrarErrorCampo} from "./validacion-formularios.js";
 
@@ -32,7 +33,7 @@ function reciboValido(respuesta, status, intento) {
         && respuesta.repetida === (status === 200);
 }
 
-function montarAbonos(raiz) {
+async function montarAbonos(raiz) {
     const porId = nombre => raiz.querySelector("#abono-" + nombre);
     const formulario = porId("formulario");
     const campos = formulario.querySelector("fieldset");
@@ -88,9 +89,10 @@ function montarAbonos(raiz) {
         error.focus();
     }
 
-    function leerIntento() {
+    async function leerIntento() {
         try {
-            const guardado = sessionStorage.getItem(almacenamiento);
+            await recuperacion.cargar(almacenamiento);
+            const guardado = recuperacion.getItem(almacenamiento);
             if (guardado === null) return;
             const intento = JSON.parse(guardado);
             if (intento.usuario !== usuario || typeof intento.cuenta !== "string"
@@ -114,12 +116,12 @@ function montarAbonos(raiz) {
     }
 
     function guardar(intento) {
-        sessionStorage.setItem(almacenamiento, JSON.stringify(intento));
+        recuperacion.setItem(almacenamiento, JSON.stringify(intento));
         pendiente = intento;
     }
 
-    function retirar() {
-        sessionStorage.removeItem(almacenamiento);
+    async function retirar() {
+        await recuperacion.removeItem(almacenamiento);
         pendiente = null;
         desconocido = false;
     }
@@ -152,6 +154,7 @@ function montarAbonos(raiz) {
         estado.textContent = "Enviando abono…";
         mostrarEstado();
         try {
+            await recuperacion.respaldar(almacenamiento);
             const respuesta = await fetch(raiz.dataset.url, {
                 method: "POST", credentials: "same-origin", redirect: "manual",
                 signal: AbortSignal.timeout(12_000),
@@ -173,7 +176,7 @@ function montarAbonos(raiz) {
             }
             const datos = await respuesta.json();
             if ([200, 201].includes(status) && reciboValido(datos, status, intento)) {
-                retirar();
+                await retirar();
                 formulario.reset();
                 estado.textContent = status === 200 ? "Abono recuperado. Ya estaba registrado." : "Abono confirmado.";
                 desactualizado = true;
@@ -185,10 +188,11 @@ function montarAbonos(raiz) {
                 }
             } else if (status === 409 && datos.error === "clave_en_conflicto") {
                 guardar({...intento, conflicto: true});
+                await recuperacion.respaldar(almacenamiento);
                 estado.textContent = "";
                 avisar("La clave está asociada a otros datos. Revisa el historial antes de conciliar.");
             } else if (rechazosDefinitivos.get(status)?.has(datos.error)) {
-                retirar();
+                await retirar();
                 estado.textContent = "";
                 avisar(datos.mensaje ?? "El servidor rechazó el abono.");
                 if ([404, 409].includes(status)) {
@@ -257,7 +261,7 @@ function montarAbonos(raiz) {
         });
         if (!aceptada || enviando) return;
         try {
-            retirar();
+            await retirar();
             location.reload();
         } catch {
             avisar("No se pudo borrar el intento guardado.");
@@ -281,7 +285,10 @@ function montarAbonos(raiz) {
 
     window.addEventListener("pagehide", evento => { if (evento.persisted) raiz.hidden = true; });
     window.addEventListener("pageshow", evento => { if (evento.persisted) location.reload(); });
-    leerIntento();
+    enviando = true;
+    mostrarEstado();
+    await leerIntento();
+    enviando = false;
     mostrarEstado();
 }
 

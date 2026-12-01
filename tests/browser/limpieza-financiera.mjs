@@ -1,3 +1,4 @@
+import {peticionWeb} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {existsSync, mkdirSync} from "node:fs";
 import {createRequire} from "node:module";
@@ -112,7 +113,7 @@ try {
     await page.getByRole("heading", {name: "Comprobante de eliminación"}).waitFor();
     await ancho(page);
     const urlRecibo = new URL(page.url());
-    const repetida = await page.request.post(accion, {form: datos, maxRedirects: 0});
+    const repetida = await peticionWeb(page, "post", accion, {form: datos, maxRedirects: 0});
     assert.equal(repetida.status(), 302);
     assert.equal(repetida.headers().location, urlRecibo.pathname + urlRecibo.search);
     await page.getByRole("link", {name: "Volver al historial"}).click();

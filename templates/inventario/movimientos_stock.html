@@ -10,11 +10,8 @@
     </ol>
 </nav>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-arrow-left-right text-primary"></i> Movimientos de Stock</h2>
-    <a href="{% url 'inicio' %}" class="btn btn-secondary">
-        <i class="bi bi-arrow-left"></i> Volver al Inicio
-    </a>
+<div class="stockex-page-header">
+    <h1 class="mb-0">Movimientos de stock</h1>
 </div>
 
 <!-- Filtros -->
@@ -22,8 +19,8 @@
     <div class="card-body">
         <form method="get" class="row g-3" data-rango-fechas>
             <div class="col-md-3">
-                <label class="form-label">Producto</label>
-                <select name="producto" class="form-select">
+                <label class="form-label" for="filtro-producto">Producto</label>
+                <select name="producto" id="filtro-producto" class="form-select">
                     <option value="">Todos los productos</option>
                     {% for producto in productos %}
                     <option value="{{ producto.id }}" {% if producto_id == producto.id|stringformat:"s" %}selected{% endif %}>
@@ -33,8 +30,8 @@
                 </select>
             </div>
             <div class="col-md-2">
-                <label class="form-label">Tipo</label>
-                <select name="tipo" class="form-select">
+                <label class="form-label" for="filtro-tipo">Tipo</label>
+                <select name="tipo" id="filtro-tipo" class="form-select">
                     <option value="">Todos</option>
                     <option value="entrada" {% if tipo == 'entrada' %}selected{% endif %}>Entrada</option>
                     <option value="salida" {% if tipo == 'salida' %}selected{% endif %}>Salida</option>
@@ -47,8 +44,8 @@
             <div class="col-md-2">
                 {% include "retroalimentacion/campo_fecha.html" with campo=fechas.fecha_hasta only %}
             </div>
-            <div class="col-md-3 d-flex align-items-end">
-                <button type="submit" class="btn btn-primary me-2">
+            <div class="col-md-3 stockex-page-actions align-items-end">
+                <button type="submit" class="btn btn-primary">
                     <i class="bi bi-search"></i> Filtrar
                 </button>
                 <a href="{% url 'listar_movimientos' %}" class="btn btn-outline-secondary">
@@ -59,31 +56,16 @@
     </div>
 </div>
 
-<!-- Estadísticas -->
-<div class="row mb-4">
-    <div class="col-md-6">
-        <div class="card bg-success text-white">
-            <div class="card-body">
-                <h5><i class="bi bi-arrow-down-circle"></i> Total Entradas</h5>
-                <h3>{{ total_entradas }} unidades</h3>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-6">
-        <div class="card bg-danger text-white">
-            <div class="card-body">
-                <h5><i class="bi bi-arrow-up-circle"></i> Total Salidas</h5>
-                <h3>{{ total_salidas }} unidades</h3>
-            </div>
-        </div>
-    </div>
-</div>
+<dl class="stockex-list-summary">
+    <div><dt>Entradas</dt><dd>{{ total_entradas }} unidades</dd></div>
+    <div><dt>Salidas</dt><dd>{{ total_salidas }} unidades</dd></div>
+</dl>
 
 <!-- Tabla de movimientos -->
 <div class="card">
     <div class="card-body">
         {% if movimientos %}
-        <div class="table-responsive">
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Movimientos de stock">
             <table class="table table-hover">
                 <thead class="table-dark">
                     <tr>

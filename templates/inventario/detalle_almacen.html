@@ -3,9 +3,9 @@
 {% block title %}{{ almacen.nombre }} - STOCKEX{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-    <h2><i class="bi bi-building"></i> {{ almacen.nombre }}</h2>
-    <div class="d-flex gap-2">
+<div class="stockex-page-header">
+    <h1 class="mb-0">{{ almacen.nombre }}</h1>
+    <div class="stockex-page-actions">
         <a href="{% url 'inicio' %}" class="btn btn-secondary">
             <i class="bi bi-arrow-left"></i> Volver al Inicio
         </a>
@@ -87,7 +87,7 @@
 
 <!-- Stock -->
 {% if stock_items %}
-<div class="table-responsive">
+<div class="table-responsive" tabindex="0" role="region" aria-label="Existencias del almacén">
     <table class="table table-hover">
         <thead>
             <tr>

@@ -17,7 +17,7 @@ from . import views_favoritos
 from . import views_categorias
 from . import views_movimientos
 from . import views_backup
-from .sesion_web import verificar_sesion
+from .sesion_web import trabajador_sesion_web, verificar_sesion
 from . import views_reportes
 from . import views_impresion
 from . import views_pos
@@ -333,3 +333,8 @@ urlpatterns = [
     path('dashboard/guardar-orden/', views_extra.guardar_orden_dashboard, name='guardar_orden_dashboard'),
 ]
 
+urlpatterns.append(
+    path(
+        "stockex-sesion-worker.js", trabajador_sesion_web, name="trabajador_sesion_web"
+    )
+)

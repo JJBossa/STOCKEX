@@ -1,3 +1,4 @@
+import {peticionWeb, respuestaWeb, leerIntento} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {spawn, spawnSync} from "node:child_process";
 import {createWriteStream, existsSync} from "node:fs";
@@ -53,7 +54,7 @@ const control = (page, nombre) => page.locator("#pos-" + nombre);
 const elegir = (page, nombre) => page.locator('label[for="pos-' + nombre + '"]').click();
 const cobro = page => control(page, "registrar");
 const scanner = page => page.locator("[data-consulta]");
-const clave = (page, usuario) => page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), prefijo + usuario);
+const clave = (page, usuario) => leerIntento(page, prefijo + usuario);
 const token = page => page.locator('meta[name="csrf-token"]').getAttribute("content");
 
 async function contexto() {
@@ -82,7 +83,7 @@ async function iniciarSesion(page, usuario) {
 }
 
 async function salir(page) {
-    const respuesta = await page.request.post(origen + "/logout/", {headers: {"X-CSRFToken": await token(page)}, maxRedirects: 0});
+    const respuesta = await peticionWeb(page, "post", origen + "/logout/", {headers: {"X-CSRFToken": await token(page)}, maxRedirects: 0});
     assert.equal(respuesta.status(), 302);
 }
 
@@ -105,7 +106,7 @@ async function exito(page, importe, recuperada = false) {
 }
 
 async function ventas(admin) {
-    const respuesta = await admin.request.get(origen + "/api/v1/ventas/");
+    const respuesta = await peticionWeb(admin, "get", origen + "/api/v1/ventas/");
     assert.equal(respuesta.status(), 200);
     return (await respuesta.json()).count;
 }
@@ -114,10 +115,10 @@ async function productos(admin) {
     const datos = {};
     for (const sku of ["000019", "000020", "000021"]) {
         const url = origen + "/api/v1/productos/?search=" + sku;
-        const respuesta = await admin.request.get(url);
+        const respuesta = await peticionWeb(admin, "get", url);
         assert.equal(respuesta.status(), 200);
         let {results} = await respuesta.json();
-        if (!results.length) ({results} = await (await admin.request.get(url + "&activo=false")).json());
+        if (!results.length) ({results} = await (await peticionWeb(admin, "get", url + "&activo=false")).json());
         assert.equal(results.length, 1);
         datos[sku] = results[0];
     }
@@ -125,7 +126,7 @@ async function productos(admin) {
 }
 
 async function cambiarProducto(admin, id, cambio) {
-    const respuesta = await admin.request.patch(origen + "/api/v1/productos/" + id + "/", {
+    const respuesta = await peticionWeb(admin, "patch", origen + "/api/v1/productos/" + id + "/", {
         data: cambio, headers: {"X-CSRFToken": await token(admin)},
     });
     assert.equal(respuesta.status(), 200, await respuesta.text());
@@ -169,7 +170,8 @@ try {
     await pos(page);
     const usuario = await page.locator("[data-punto-venta]").getAttribute("data-usuario");
     const envios = [], otrasEscrituras = [];
-    page.on("request", request => {
+    context.on("request", request => {
+        if (!request.serviceWorker()) return;
         const ruta = new URL(request.url()).pathname;
         if (ruta === "/pos/registrar-venta/") envios.push(peticion(request));
         else if (request.method() === "POST" && ruta.startsWith("/pos/")) otrasEscrituras.push(ruta);
@@ -226,7 +228,7 @@ try {
         await control(page, "monto").press("Enter");
         await cobro(page).press("Enter");
         assert.equal(envios.length, antes);
-        await page.route(registro, async route => {
+        await page.context().route(registro, async route => {
             await esperar(300);
             await route.continue();
         }, {times: 1});
@@ -283,7 +285,7 @@ try {
         const existentes = await ventas(admin);
         await elegir(page, "modo-rapida");
         await control(page, "monto").fill("901");
-        await page.route(registro, async route => {
+        await page.context().route(registro, async route => {
             await esperar(300);
             await route.continue();
         }, {times: 1});
@@ -299,7 +301,7 @@ try {
         await elegir(page, "efectivo");
         await control(page, "monto").fill("723");
         const antes = await ventas(admin);
-        await page.route(registro, async route => {
+        await page.context().route(registro, async route => {
             const respuesta = await route.fetch();
             assert.equal(respuesta.status(), 201, await respuesta.text());
             await route.abort("failed");
@@ -333,15 +335,15 @@ try {
     await prueba("503 y caída de conexión conservan exactamente clave y cuerpo", async () => {
         const antes = await ventas(admin);
         await control(page, "monto").fill("724");
-        await page.route(registro, route => route.fulfill({status: 503, json: {error: "registro_temporalmente_ocupado"}}), {times: 1});
+        await page.context().route(registro, route => route.fulfill({status: 503, json: {error: "registro_temporalmente_ocupado"}}), {times: 1});
         await cobro(page).click();
         await page.getByText(/registro está ocupado/).waitFor();
         const intento = envios.at(-1);
-        await page.route(registro, route => route.abort("internetdisconnected"), {times: 1});
+        await page.context().route(registro, route => route.abort("internetdisconnected"), {times: 1});
         await cobro(page).click();
         await page.getByText(/No se pudo verificar el resultado/).waitFor();
         assert.deepEqual(envios.at(-1), intento);
-        await page.route(registro, route => route.fulfill({status: 200, json: {error: "respuesta_incompleta"}}), {times: 1});
+        await page.context().route(registro, route => route.fulfill({status: 200, json: {error: "respuesta_incompleta"}}), {times: 1});
         await cobro(page).click();
         await page.getByText(/No se pudo verificar el resultado/).waitFor();
         assert.deepEqual(await clave(page, usuario), intento);
@@ -355,7 +357,7 @@ try {
     await prueba("un comprobante incoherente conserva el intento hasta recuperar el importe confirmado", async () => {
         const antes = await ventas(admin);
         await control(page, "monto").fill("725");
-        await page.route(registro, async route => {
+        await page.context().route(registro, async route => {
             const respuesta = await route.fetch();
             assert.equal(respuesta.status(), 201);
             const datos = await respuesta.json();
@@ -378,7 +380,7 @@ try {
             window.setTimeout = (fn, demora, ...args) =>
                 window.posRelojOriginal(fn, demora === 12_000 ? 150 : demora, ...args);
         });
-        await page.route(registro, async route => {
+        await page.context().route(registro, async route => {
             await esperar(350);
             await route.abort("timedout").catch(() => {});
         }, {times: 1});
@@ -454,7 +456,7 @@ try {
         await elegir(page, "modo-rapida");
         await control(page, "monto").fill("725");
         const antes = await ventas(admin);
-        await page.route(registro, async route => {
+        await page.context().route(registro, async route => {
             const otrosDatos = {...route.request().postDataJSON(), monto: 726};
             const anterior = await route.fetch({postData: JSON.stringify(otrosDatos)});
             assert.equal(anterior.status(), 201);
@@ -478,7 +480,8 @@ try {
         let antes = await ventas(admin);
         await cobro(page).click();
         await page.getByText(/sesión venció o el acceso fue rechazado/).waitFor();
-        const intento = envios.at(-1);
+        const intento = await clave(page, usuario);
+        assert.ok(intento);
         assert.equal(await ventas(admin), antes);
         await iniciarSesion(page, usuarioA);
         await pos(page);
@@ -507,10 +510,12 @@ try {
 
     await prueba("dos pestañas conservan la identidad al cambiar de cuenta", async () => {
         const anterior = await context.newPage();
+        await iniciarSesion(anterior, usuarioA);
         await pos(anterior);
         await control(anterior, "monto").fill("983");
         const antes = await ventas(admin);
         const otra = await context.newPage();
+        await iniciarSesion(otra, usuarioA);
         await pos(otra);
         await salir(otra);
         await iniciarSesion(otra, usuarioB);
@@ -523,8 +528,9 @@ try {
         });
         await anterior.waitForFunction(usuarioAnterior => {
             const pos = document.querySelector("[data-punto-venta]");
-            return location.pathname === "/" || (pos && pos.dataset.usuario !== usuarioAnterior);
+            return location.pathname === "/login/" || (pos && pos.dataset.usuario !== usuarioAnterior);
         }, usuario);
+        await iniciarSesion(anterior, usuarioB);
         await pos(anterior);
         assert.notEqual(await anterior.locator("[data-punto-venta]").getAttribute("data-usuario"), usuario);
         assert.equal(await control(anterior, "monto").inputValue(), "");
@@ -533,6 +539,7 @@ try {
         await salir(otra);
         await iniciarSesion(otra, usuarioA);
         await otra.close();
+        await iniciarSesion(page, usuarioA);
         await pos(page);
     });
 
@@ -576,7 +583,7 @@ try {
     throw error;
 } finally {
     await chrome?.close();
-    if (django && django.exitCode === null) {
+    if (django?.exitCode === null && django.signalCode === null) {
         django.kill();
         await new Promise(resolve => django.once("exit", resolve));
     }
@@ -585,6 +592,7 @@ try {
 
 async function medir(context) {
     const tab = await context.newPage();
+    await iniciarSesion(tab, usuarioA);
     await pos(tab);
     const mediciones = {carga: [], refresco: [], rapida: [], detallada: [], listo: []};
     const mediana = lista => [...lista].sort((a, b) => a - b)[Math.floor(lista.length / 2)].toFixed(2);
@@ -646,7 +654,7 @@ async function medir(context) {
                 await (await buscar(tab, "000019", "Agua con gas")).click();
                 await (await buscar(tab, "Jugo de manzana")).click();
             }
-            const respuesta = tab.waitForResponse(res => res.url().endsWith("/pos/registrar-venta/"));
+            const respuesta = respuestaWeb(tab, res => res.url().endsWith("/pos/registrar-venta/"));
             await cobro(tab).click();
             assert.equal((await respuesta).status(), 201);
             await exito(tab, modalidad === "rapida" ? "$1.500" : "$2.501");

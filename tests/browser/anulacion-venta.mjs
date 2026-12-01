@@ -1,3 +1,4 @@
+import {peticionWeb, prepararSinJavaScript} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {spawn, spawnSync} from "node:child_process";
 import {createWriteStream, existsSync} from "node:fs";
@@ -93,14 +94,7 @@ async function entrar(usuario, javaScriptEnabled = true) {
     contexto.setDefaultTimeout(10_000);
     const page = await contexto.newPage();
     await page.goto(origen + "/login/");
-    if (!javaScriptEnabled) {
-        const csrf = await page.locator('#main-content input[name="csrfmiddlewaretoken"]').getAttribute("value");
-        const sesion = await contexto.request.post(origen + "/login/", {
-            form: {username: usuario, password, csrfmiddlewaretoken: csrf}, maxRedirects: 0,
-        });
-        assert.equal(sesion.status(), 302);
-        return page;
-    }
+    if (!javaScriptEnabled) await prepararSinJavaScript(page);
     await page.locator("#id_username").fill(usuario);
     await page.locator("#id_password").fill(password);
     await Promise.all([
@@ -173,7 +167,7 @@ try {
     assert.equal(await vendedor.locator("[data-form-anulacion]").count(), 0);
     const accion = new URL(await formulario.getAttribute("action"), origen).href;
     const csrf = await vendedor.locator('meta[name="csrf-token"]').getAttribute("content");
-    const prohibida = await vendedor.request.post(accion, {
+    const prohibida = await peticionWeb(vendedor, "post", accion, {
         headers: {"X-CSRFToken": csrf}, form: {motivo: "No autorizada"},
     });
     assert.equal(prohibida.status(), 403);
@@ -187,7 +181,7 @@ try {
 
     let envios = 0;
     let fase = "antes";
-    await administrador.route(url => url.href === accion, async ruta => {
+    await administrador.context().route(url => url.href === accion, async ruta => {
         if (ruta.request().method() !== "POST") return ruta.continue();
         envios += 1;
         if (fase === "despues") {
@@ -254,7 +248,7 @@ try {
     throw error;
 } finally {
     await navegador?.close();
-    if (django && django.exitCode === null) {
+    if (django?.exitCode === null && django.signalCode === null) {
         django.kill();
         await new Promise(resolve => django.once("exit", resolve));
     }

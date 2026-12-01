@@ -35,5 +35,5 @@ RUN mkdir -p /app/media /app/staticfiles /app/logs
 EXPOSE 8000
 
 # Comando por defecto (puede ser sobrescrito)
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "3", "control_stock.wsgi:application"]
+CMD ["python", "-m", "control_stock.arranque_web", "--bind", "0.0.0.0:8000", "--workers", "3"]
 

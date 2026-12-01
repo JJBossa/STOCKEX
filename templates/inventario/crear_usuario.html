@@ -3,25 +3,22 @@
 {% block title %}Crear Usuario - STOCKEX{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-person-plus" aria-hidden="true"></i> Crear Nuevo Usuario</h2>
-    <div class="d-flex gap-2">
-        <a href="{% url 'inicio' %}" class="btn btn-secondary">
-            <i class="bi bi-arrow-left" aria-hidden="true"></i> Volver al Inicio
-        </a>
+<div class="stockex-page-header">
+    <h1 class="mb-0">Nuevo usuario</h1>
+    <div class="stockex-page-actions">
         <a href="{% url 'listar_usuarios' %}" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left" aria-hidden="true"></i> Volver a Usuarios
         </a>
     </div>
 </div>
 
-<div class="card">
+<div class="card stockex-formulario">
     <div class="card-body">
         <form method="post" data-procesando="Creando operador…">
             {% csrf_token %}
             {% include "retroalimentacion/errores_formulario.html" %}
             
-            <div class="row mb-3">
+            <div class="row gy-3 mb-3">
                 <div class="col-md-6">
                     <label class="form-label" for="id_username">Nombre de Usuario <span class="text-danger">*</span></label>
                     <input type="text" 
@@ -42,7 +39,7 @@
                 </div>
             </div>
             
-            <div class="row mb-3">
+            <div class="row gy-3 mb-3">
                 <div class="col-md-6">
                     <label class="form-label" for="id_first_name">Nombre</label>
                     <input type="text" 
@@ -61,7 +58,7 @@
                 </div>
             </div>
             
-            <div class="row mb-3">
+            <div class="row gy-3 mb-3">
                 <div class="col-md-6">
                     <label class="form-label" for="id_password1">Contraseña <span class="text-danger">*</span></label>
                     <input type="password" 

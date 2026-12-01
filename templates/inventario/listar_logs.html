@@ -10,53 +10,28 @@
     </ol>
 </nav>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-journal-text text-warning"></i> Logs de Auditoría</h2>
-    <div>
-        <a href="{% url 'exportar_logs' %}" class="btn btn-primary me-2">
+<div class="stockex-page-header">
+    <h1 class="mb-0">Registros de auditoría</h1>
+    <div class="stockex-page-actions">
+        <a href="{% url 'exportar_logs' %}" class="btn btn-primary">
             <i class="bi bi-download"></i> Exportar CSV
-        </a>
-        <a href="{% url 'inicio' %}" class="btn btn-secondary">
-            <i class="bi bi-arrow-left"></i> Volver al Inicio
         </a>
     </div>
 </div>
 
-<!-- Estadísticas -->
-<div class="row mb-4">
-    <div class="col-md-4">
-        <div class="card bg-info text-white">
-            <div class="card-body">
-                <h5>Total Logs</h5>
-                <h3>{{ total_logs }}</h3>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card bg-success text-white">
-            <div class="card-body">
-                <h5>Hoy</h5>
-                <h3>{{ logs_hoy }}</h3>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card bg-primary text-white">
-            <div class="card-body">
-                <h5>Última Semana</h5>
-                <h3>{{ logs_semana }}</h3>
-            </div>
-        </div>
-    </div>
-</div>
+<dl class="stockex-list-summary">
+    <div><dt>Registros</dt><dd>{{ total_logs }}</dd></div>
+    <div><dt>Hoy</dt><dd>{{ logs_hoy }}</dd></div>
+    <div><dt>Últimos 7 días</dt><dd>{{ logs_semana }}</dd></div>
+</dl>
 
 <!-- Filtros -->
 <div class="card mb-4">
     <div class="card-body">
         <form method="get" class="row g-3" data-rango-fechas>
             <div class="col-md-3">
-                <label class="form-label">Módulo</label>
-                <select name="modulo" class="form-select">
+                <label class="form-label" for="filtro-modulo">Módulo</label>
+                <select name="modulo" id="filtro-modulo" class="form-select">
                     <option value="">Todos</option>
                     {% for value, label in modulos %}
                     <option value="{{ value }}" {% if filtros.modulo == value %}selected{% endif %}>{{ label }}</option>
@@ -75,8 +50,8 @@
                 </select>
             </div>
             <div class="col-md-3">
-                <label class="form-label">Tipo de Acción</label>
-                <select name="tipo_accion" class="form-select">
+                <label class="form-label" for="filtro-tipo_accion">Tipo de Acción</label>
+                <select name="tipo_accion" id="filtro-tipo_accion" class="form-select">
                     <option value="">Todos</option>
                     {% for value, label in tipos_accion %}
                     <option value="{{ value }}" {% if filtros.tipo_accion == value %}selected{% endif %}>{{ label }}</option>
@@ -100,7 +75,7 @@
             <div class="col-md-2">
                 {% include "retroalimentacion/campo_fecha.html" with campo=fechas.fecha_hasta only %}
             </div>
-            <div class="col-md-2 d-flex align-items-end">
+            <div class="col-md-2 stockex-page-actions align-items-end">
                 <button type="submit" class="btn btn-primary w-100">
                     <i class="bi bi-search"></i> Filtrar
                 </button>
@@ -112,7 +87,7 @@
 <!-- Tabla de Logs -->
 <div class="card">
     <div class="card-body">
-        <div class="table-responsive">
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Registros de auditoría">
             <table class="table table-hover">
                 <thead>
                     <tr>

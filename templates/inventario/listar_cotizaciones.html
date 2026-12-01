@@ -46,24 +46,25 @@
 {% if cotizaciones %}
 <p>{{ cotizaciones.paginator.count }} cotización{{ cotizaciones.paginator.count|pluralize:"es" }} · Total cotizado {{ total_cotizado|clp }}</p>
 <div class="card card-body">
+    {% querystring as filtros_actuales %}
     <div class="table-responsive" tabindex="0" role="region" aria-label="Listado de cotizaciones">
         <table class="table align-middle">
             <thead>
                 <tr>
                     <th scope="col">Número</th><th scope="col">Emisión</th><th scope="col">Cliente</th>
                     {% if es_admin %}<th scope="col">Vendedor</th>{% endif %}
-                    <th scope="col">Productos</th><th scope="col">Total</th><th scope="col">Válida hasta</th><th scope="col">Estado</th>
+                    <th scope="col">Productos</th><th scope="col" class="stockex-importe-celda">Total</th><th scope="col">Válida hasta</th><th scope="col">Estado</th>
                 </tr>
             </thead>
             <tbody>
                 {% for cotizacion in cotizaciones %}
                 <tr>
-                    <th scope="row"><a href="{% url 'detalle_cotizacion' cotizacion.pk %}" class="text-break">{{ cotizacion.numero_cotizacion }}</a></th>
+                    <th scope="row"><a href="{% url 'detalle_cotizacion' cotizacion.pk %}{{ filtros_actuales }}" class="text-break">{{ cotizacion.numero_cotizacion }}</a></th>
                     <td>{{ cotizacion.fecha_creacion|date:'d/m/Y H:i' }}</td>
                     <td>{{ cotizacion.cliente_nombre|default:"Sin identificar" }}</td>
                     {% if es_admin %}<td>{{ cotizacion.usuario|nombre_operador }}</td>{% endif %}
                     <td>{{ cotizacion.items.count }}</td>
-                    <td>{{ cotizacion.total|clp }}</td>
+                    <td class="stockex-importe-celda">{{ cotizacion.total|clp }}</td>
                     <td>{{ cotizacion.fecha_vencimiento|date:'d/m/Y' }}</td>
                     <td>{{ cotizacion.estado_visible }}</td>
                 </tr>

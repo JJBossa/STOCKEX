@@ -1,3 +1,4 @@
+import {peticionWeb, respuestaWeb} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {randomBytes, randomUUID} from "node:crypto";
 import {spawn, spawnSync} from "node:child_process";
@@ -98,14 +99,14 @@ async function anchoSinDesborde(pagina, etiqueta) {
 }
 
 async function pdf(pagina, ruta) {
-    const respuesta = await pagina.request.get(origen + ruta);
+    const respuesta = await peticionWeb(pagina, "get", origen + ruta);
     assert.equal(respuesta.status(), 200, ruta);
     assert.match(respuesta.headers()["content-type"], /application\/pdf/);
     assert.equal((await respuesta.body()).subarray(0, 5).toString(), "%PDF-");
 }
 
 async function operacion(pagina, cuenta, ruta, datos, clave = randomUUID()) {
-    return pagina.request.post(origen + ruta, {
+    return peticionWeb(pagina, "post", origen + ruta, {
         data: datos,
         headers: {"X-CSRFToken": await pagina.locator(token).getAttribute("content"),
             "X-Stockex-Account": String(cuenta), "Idempotency-Key": clave},
@@ -149,7 +150,7 @@ try {
     // Cambia el precio después de la vista previa y descarta una respuesta ya confirmada.
     django("shell", "-c", "from inventario.models import Producto; Producto.objects.filter(sku='000020').update(precio=1800)");
     let clave;
-    await pagina.route("**/cotizaciones/crear/", async ruta => {
+    await pagina.context().route("**/cotizaciones/crear/", async ruta => {
         clave = ruta.request().headers()["idempotency-key"];
         const respuesta = await ruta.fetch();
         assert.equal(respuesta.status(), 201);
@@ -159,7 +160,7 @@ try {
     await pagina.getByRole("alert").filter({hasText: "No se recibió confirmación"}).waitFor();
     await pagina.reload();
     const reintento = await Promise.all([
-        pagina.waitForResponse(resp => resp.url().endsWith("/cotizaciones/crear/") && resp.request().method() === "POST"),
+        respuestaWeb(pagina, resp => resp.url().endsWith("/cotizaciones/crear/") && resp.request().method() === "POST"),
         pagina.getByRole("button", {name: "Recuperar cotización"}).click(),
     ]);
     assert.equal(reintento[0].status(), 200);
@@ -184,11 +185,11 @@ try {
     await pdf(pagina, `/ventas/${idVenta}/ticket/`);
     await salir(pagina);
     await iniciarSesion(pagina, otro);
-    assert.equal((await pagina.request.get(origen + rutaCotizacion)).status(), 404);
-    assert.equal((await pagina.request.get(origen + rutaCotizacion + "imprimir/")).status(), 404);
+    assert.equal((await peticionWeb(pagina, "get", origen + rutaCotizacion)).status(), 404);
+    assert.equal((await peticionWeb(pagina, "get", origen + rutaCotizacion + "imprimir/")).status(), 404);
     await salir(pagina);
     await iniciarSesion(pagina, admin);
-    assert.equal((await pagina.request.get(origen + rutaCotizacion)).status(), 200);
+    assert.equal((await peticionWeb(pagina, "get", origen + rutaCotizacion)).status(), 200);
     const idProducto = django("shell", "-c", "from inventario.models import Producto; print(Producto.objects.get(sku='000020').pk)");
     for (const ruta of ["/imprimir/lista-precios/pdf/", `/imprimir/etiquetas/pdf/?producto_id=${idProducto}`, "/api/exportar-avanzado/?tipo=productos&formato=pdf"]) {
         await pdf(pagina, ruta);
@@ -265,7 +266,7 @@ try {
     console.log("OK ampliación CSS 200 %, axe-core en detalle y cierre de sesión");
 } finally {
     await browser?.close();
-    if (server) {
+    if (server?.exitCode === null && server.signalCode === null) {
         const cerrada = new Promise(resolve => server.once("close", resolve));
         server.kill();
         await cerrada;

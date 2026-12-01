@@ -1,3 +1,4 @@
+import {recuperacion as intentos} from "./recuperacion-web.js";
 import {montarBuscador, PRECIO} from "./buscador-productos.js";
 import {uuidV4} from "./solicitud-financiera.js";
 import {mostrarErrorCampo, validarNumero, validarVencimiento} from "./validacion-formularios.js";
@@ -93,16 +94,19 @@ buscador.addEventListener("producto-seleccionado", ({detail: producto}) => {
         return;
     }
     const fila = document.createElement("li");
-    fila.className = "d-flex flex-wrap align-items-center gap-2 border-bottom py-2";
-    const nombre = document.createElement("span");
-    nombre.className = "flex-grow-1 text-break";
-    nombre.textContent = `${producto.nombre} · ${PRECIO.format(producto.precio)} c/u`;
+    fila.className = "cotizacion-linea";
+    const detalle = document.createElement("div");
+    const nombre = document.createElement("strong");
+    nombre.textContent = producto.nombre;
+    const precio = document.createElement("small");
+    precio.className = "text-body-secondary";
+    precio.textContent = `${PRECIO.format(producto.precio)} c/u`;
+    detalle.append(nombre, precio);
     const cantidad = document.createElement("input");
     cantidad.id = `cotizacion-cantidad-${producto.id}`;
     cantidad.dataset.validarNumero = "";
     cantidad.type = "number";
-    cantidad.className = "form-control form-control-sm w-auto";
-    cantidad.style.maxWidth = "6em";
+    cantidad.className = "form-control form-control-sm";
     cantidad.min = "1";
     cantidad.max = String(Math.min(maxCantidad, Math.floor(maxSubtotalLinea / producto.precio)));
     cantidad.step = "1";
@@ -110,7 +114,16 @@ buscador.addEventListener("producto-seleccionado", ({detail: producto}) => {
     cantidad.value = "1";
     cantidad.setAttribute("aria-label", `Cantidad de ${producto.nombre}`);
     const importe = document.createElement("span");
+    importe.className = "cotizacion-importe";
+    const subtotal = document.createElement("div");
+    const etiquetaSubtotal = document.createElement("small");
+    etiquetaSubtotal.textContent = "Subtotal";
+    subtotal.append(etiquetaSubtotal, importe);
     const controles = document.createElement("div");
+    const etiquetaCantidad = document.createElement("label");
+    etiquetaCantidad.htmlFor = cantidad.id;
+    etiquetaCantidad.className = "small";
+    etiquetaCantidad.textContent = "Cantidad";
     const quitar = document.createElement("button");
     quitar.type = "button";
     quitar.className = "btn btn-outline-secondary btn-sm";
@@ -123,8 +136,8 @@ buscador.addEventListener("producto-seleccionado", ({detail: producto}) => {
         buscador.querySelector("[data-consulta]").focus();
     });
     cantidad.addEventListener("input", actualizarTotales);
-    controles.append(cantidad);
-    fila.append(nombre, controles, importe, quitar);
+    controles.append(etiquetaCantidad, cantidad);
+    fila.append(detalle, controles, subtotal, quitar);
     lista.append(fila);
     lineas.set(producto.id, {producto, cantidad, importe});
     actualizarTotales();
@@ -184,8 +197,8 @@ buscarCliente.addEventListener("click", async () => {
     }
 });
 
-function retirarIntento() {
-    sessionStorage.removeItem(almacen);
+async function retirarIntento() {
+    await intentos.removeItem(almacen);
     pendiente = null;
 }
 
@@ -195,6 +208,7 @@ async function guardar() {
     enviando = true;
     actualizarEstado();
     try {
+        await intentos.respaldar(almacen);
         const respuesta = await fetch(formulario.action, {
             method: "POST", redirect: "error", cache: "no-store",
             headers: {
@@ -206,10 +220,11 @@ async function guardar() {
             body: pendiente.cuerpo,
         });
         const datos = await respuesta.json();
+        if (datos.codigo === "sesion_web" || respuesta.status === 401) throw new Error("Sesión web vencida");
         if (respuesta.ok && datos.success === true && Number.isSafeInteger(datos.cotizacion_id)
             && datos.cotizacion_id > 0 && typeof datos.numero_cotizacion === "string"
             && Number.isSafeInteger(datos.total) && datos.total >= 0) {
-            retirarIntento();
+            await retirarIntento();
             if (datos.detalle) {
                 location.assign(formulario.dataset.detalle.replace(/0\/$/, `${datos.cotizacion_id}/`));
                 return;
@@ -223,7 +238,7 @@ async function guardar() {
             confirmacion.hidden = false;
             confirmacion.focus();
         } else if ([400, 403, 409, 413, 415].includes(respuesta.status) && typeof datos.error === "string") {
-            retirarIntento();
+            await retirarIntento();
             informar(lineas.size ? datos.error : `${datos.error} Vuelve a ingresar la cotización.`);
         } else {
             informar("El resultado está por verificar. Usa Recuperar cotización para consultar el mismo envío.");
@@ -260,7 +275,7 @@ formulario.addEventListener("submit", event => {
     datos.items = [...lineas].map(([producto_id, {cantidad}]) => ({producto_id, cantidad: Number(cantidad.value)}));
     try {
         const intento = {clave: uuidV4(), cuerpo: JSON.stringify(datos)};
-        sessionStorage.setItem(almacen, JSON.stringify(intento));
+        intentos.setItem(almacen, JSON.stringify(intento));
         pendiente = intento;
     } catch {
         informar("El navegador no pudo guardar la clave de recuperación.");
@@ -270,9 +285,13 @@ formulario.addEventListener("submit", event => {
 });
 cliente.addEventListener("invalid", () => mostrarErrorCampo(cliente, "Escribe el nombre del cliente."));
 
+enviando = true;
+actualizarEstado();
 try {
-    pendiente = JSON.parse(sessionStorage.getItem(almacen));
+    await intentos.cargar(almacen);
+    pendiente = JSON.parse(intentos.getItem(almacen));
 } catch {
     informar("No se pudo recuperar el último intento de esta pestaña.");
 }
+enviando = false;
 actualizarEstado();

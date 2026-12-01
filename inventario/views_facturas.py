@@ -246,15 +246,17 @@ def eliminar_factura(request, factura_id):
 @permiso_requerido("inventario.view_proveedor", administrativo=True)
 def gestionar_proveedores(request):
     """Gestionar proveedores"""
-    proveedores = Proveedor.objects.all().order_by("nombre")
+    proveedores = list(Proveedor.objects.order_by("nombre"))
+    alta = ProveedorForm()
+    edicion = None
 
     if request.method == "POST":
         if "agregar" in request.POST:
             if not request.user.has_perm("inventario.add_proveedor"):
                 raise PermissionDenied
-            form = ProveedorForm(request.POST)
-            if form.is_valid():
-                form.save()
+            alta = ProveedorForm(request.POST)
+            if alta.is_valid():
+                alta.save()
                 messages.success(request, "Proveedor agregado exitosamente.")
                 return redirect("gestionar_proveedores")
         elif "editar" in request.POST:
@@ -262,9 +264,11 @@ def gestionar_proveedores(request):
                 raise PermissionDenied
             proveedor_id = request.POST.get("proveedor_id")
             proveedor = get_object_or_404(Proveedor, id=proveedor_id)
-            form = ProveedorForm(request.POST, instance=proveedor)
-            if form.is_valid():
-                form.save()
+            edicion = ProveedorForm(
+                request.POST, instance=proveedor, auto_id=f"proveedor-{proveedor.pk}-%s"
+            )
+            if edicion.is_valid():
+                edicion.save()
                 messages.success(request, "Proveedor actualizado exitosamente.")
                 return redirect("gestionar_proveedores")
         elif "eliminar" in request.POST:
@@ -275,14 +279,30 @@ def gestionar_proveedores(request):
             proveedor.delete()
             messages.success(request, "Proveedor eliminado exitosamente.")
             return redirect("gestionar_proveedores")
-    else:
-        form = ProveedorForm()
-    
-    return render(request, 'inventario/gestionar_proveedores.html', {
-        'proveedores': proveedores,
-        'form': form,
-        'es_admin': True,
-    })
+
+    return render(
+        request,
+        "inventario/gestionar_proveedores.html",
+        {
+            "proveedores": proveedores,
+            "form": alta,
+            "edicion_id": edicion.instance.pk if edicion else None,
+            "formularios_edicion": [
+                (
+                    proveedor,
+                    (
+                        edicion
+                        if edicion and edicion.instance.pk == proveedor.pk
+                        else ProveedorForm(
+                            instance=proveedor, auto_id=f"proveedor-{proveedor.pk}-%s"
+                        )
+                    ),
+                )
+                for proveedor in proveedores
+            ],
+            "es_admin": True,
+        },
+    )
 
 
 @permiso_requerido("inventario.view_producto")

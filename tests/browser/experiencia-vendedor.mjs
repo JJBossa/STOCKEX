@@ -1,3 +1,4 @@
+import {prepararSinJavaScript} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {existsSync} from "node:fs";
 import {mkdir} from "node:fs/promises";
@@ -59,7 +60,7 @@ function controlarRecurso(page, patron) {
         await espera;
         await route.continue();
     };
-    return page.route(patron, manejar).then(() => ({interceptada, liberar, manejar}));
+    return page.context().route(patron, manejar).then(() => ({interceptada, liberar, manejar}));
 }
 
 async function probarLoader(browser, movimiento, tema) {
@@ -110,7 +111,7 @@ async function probarLoader(browser, movimiento, tema) {
         await submit;
         await page.waitForLoadState("domcontentloaded");
         assert.equal(await loader.isVisible(), false);
-        await page.unroute(patron, control.manejar);
+        await page.context().unroute(patron, control.manejar);
         await page.reload();
         assert.equal(await loader.count(), 0);
     } finally {
@@ -127,6 +128,8 @@ try {
 
     const sinJS = await contexto(browser, {javaScriptEnabled: false});
     const pageSinJS = await sinJS.newPage();
+    await pageSinJS.goto(origin + "/login/");
+    await prepararSinJavaScript(pageSinJS);
     await entrar(pageSinJS, cuentaPersonalizada, "/pos/");
     assert.equal(await pageSinJS.locator("#stockex-bienvenida").isVisible(), false);
     assert.equal(await pageSinJS.getByRole("heading", {name: "Punto de venta", exact: true}).isVisible(), true);
@@ -201,11 +204,11 @@ try {
     }
 
     await page.goto(origin + "/pos/");
-    await page.route("**/pos/estado-caja/", route => route.abort());
+    await page.context().route("**/pos/estado-caja/", route => route.abort());
     await page.locator("#pos-actualizar-caja").click();
     await page.getByText("Estado de caja no disponible").waitFor();
     assert.equal(await page.locator("#pos-registrar").isDisabled(), true);
-    await page.unroute("**/pos/estado-caja/");
+    await page.context().unroute("**/pos/estado-caja/");
     await page.locator("#pos-actualizar-caja").click();
     await page.getByText("Caja abierta", {exact: true}).waitFor();
 

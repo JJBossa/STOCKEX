@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 from django.contrib.auth.models import Permission
 from django.db import connection
-from django.test import Client
+from tests.cliente_web import ClienteWeb as Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone

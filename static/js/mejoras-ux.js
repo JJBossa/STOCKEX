@@ -9,7 +9,7 @@ function escaparTextoHTML(valor) {
 
 // ===== ATAJOS DE TECLADO GLOBALES =====
 document.addEventListener('keydown', function(e) {
-    if (e.target.closest('dialog, [role="dialog"], .dropdown-menu, [contenteditable="true"]')) return;
+    if (e.defaultPrevented || e.target.closest('dialog, [role="dialog"], .dropdown-menu, [contenteditable="true"]')) return;
     // Solo si no estamos escribiendo en un input/textarea
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') {
         // Permitir algunos atajos incluso en inputs
@@ -22,7 +22,7 @@ document.addEventListener('keydown', function(e) {
             });
             
             // Limpiar búsqueda si está enfocado
-            if (e.target.type === 'text' || e.target.type === 'search') {
+            if (e.target.type === 'search' && !e.target.closest('[data-buscador-manual], [data-buscador-productos]')) {
                 e.target.value = '';
                 e.target.dispatchEvent(new Event('input'));
             }
@@ -52,27 +52,20 @@ document.addEventListener('keydown', function(e) {
         if (helpButton) helpButton.click();
     }
     
-    // G + I: Ir a Inicio
-    if (key === 'g' && !ctrl && !shift) {
-        e.preventDefault();
-        const inicioLink = document.querySelector('a[data-stockex-section="inicio"]');
-        if (inicioLink) window.location.href = inicioLink.href;
+    const atajosLetra = document.documentElement.dataset.stockexAtajosLetra === 'true';
+    if (atajosLetra && !ctrl && !shift && !e.altKey) {
+        const destinos = {
+            g: 'a[data-stockex-section="inicio"]',
+            v: 'a[data-stockex-section="pos"]',
+            d: 'a[href*="dashboard"]',
+        };
+        const destino = destinos[key] && document.querySelector(destinos[key]);
+        if (destino) {
+            e.preventDefault();
+            window.location.href = destino.href;
+        }
     }
-    
-    // G + V: Ir a Ventas (si existe)
-    if (key === 'v' && !ctrl && !shift && document.querySelector('a[href*="pos/"]')) {
-        e.preventDefault();
-        const ventasLink = document.querySelector('a[href*="pos/"]');
-        if (ventasLink) window.location.href = ventasLink.href;
-    }
-    
-    // G + D: Ir a Dashboard
-    if (key === 'd' && !ctrl && !shift) {
-        e.preventDefault();
-        const dashboardLink = document.querySelector('a[href*="dashboard"]');
-        if (dashboardLink) window.location.href = dashboardLink.href;
-    }
-    
+
     // Escape: Cerrar modales, limpiar filtros
     if (key === 'escape') {
         const modales = document.querySelectorAll('.modal.show');
@@ -295,6 +288,14 @@ document.addEventListener('DOMContentLoaded', () => {
     initAutocompletado();
     initLazyLoading();
     initInfiniteScroll();
+    document.querySelectorAll('img[data-producto-imagen]').forEach(imagen => {
+        const mostrarAlternativa = () => {
+            imagen.hidden = true;
+            imagen.nextElementSibling.hidden = false;
+        };
+        imagen.addEventListener('error', mostrarAlternativa, {once: true});
+        if (imagen.complete && imagen.naturalWidth === 0) mostrarAlternativa();
+    });
 });
 
 document.addEventListener('shown.bs.modal', evento => {

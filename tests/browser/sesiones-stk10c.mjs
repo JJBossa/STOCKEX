@@ -1,3 +1,4 @@
+import {peticionWeb, respuestaWeb} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {randomBytes} from "node:crypto";
 import {spawn, spawnSync} from "node:child_process";
@@ -50,16 +51,15 @@ async function iniciar() {
 
 async function entrar(tab, username) {
     await tab.goto(origen + "/login/");
-    const csrfmiddlewaretoken = await tab.locator(meta).getAttribute("content");
-    const resp = await tab.request.post(origen + "/login/", {
-        form: {username, password, csrfmiddlewaretoken}, maxRedirects: 0,
-    });
-    assert.equal(resp.status(), 302);
+    await tab.locator("#id_username").fill(username);
+    await tab.locator("#id_password").fill(password);
+    await Promise.all([tab.waitForURL(url => url.pathname !== "/login/"),
+        tab.locator("form button[type=submit]").click()]);
 }
 
 async function salir(tab) {
     await tab.goto(origen + "/");
-    const respuesta = await tab.request.post(origen + "/logout/", {
+    const respuesta = await peticionWeb(tab, "post", origen + "/logout/", {
         headers: {"X-CSRFToken": await tab.locator(meta).getAttribute("content")}, maxRedirects: 0,
     });
     assert.equal(respuesta.status(), 302);
@@ -119,6 +119,7 @@ try {
     const actual = await contexto.newPage();
     const [a, b] = cfg.cuentas;
     await entrar(actual, a);
+    await entrar(anterior, a);
     const pendientes = [];
     let urlRecibo;
     for (const caso of cfg.casos) {
@@ -146,7 +147,7 @@ try {
     let liberarFallo, solicitudEnCurso;
     const enCurso = new Promise(resolve => { solicitudEnCurso = resolve; });
     const fallo = new Promise(resolve => { liberarFallo = resolve; });
-    await anterior.route(verificar, async route => {
+    await anterior.context().route(verificar, async route => {
         solicitudEnCurso();
         await fallo;
         await route.fulfill({status: 503});
@@ -169,19 +170,20 @@ try {
         const esperado = caso.clave ? 403 : firmados[caso.nombre];
         if (esperado !== undefined) {
             // El servidor coteja la cuenta del intento incluso con CSRF vigente.
-            const actualizada = await enviar(anterior, {...caso, token: tokenB});
+            assert.equal((await enviar(anterior, {...caso, token: tokenB})).estado, 403);
+            const actualizada = await enviar(actual, {...caso, token: tokenB});
             assert.equal(actualizada.estado, esperado, caso.nombre);
         }
         console.log("OK cambio de cuenta y rechazo de escritura · " + caso.nombre);
     }
     assert.equal(estado(), inicial);
-    assert.equal((await actual.request.get(urlRecibo)).status(), 404);
+    assert.equal((await peticionWeb(actual, "get", urlRecibo)).status(), 404);
 
     await salir(actual);
     await entrar(actual, a);
-    assert.equal((await actual.request.get(urlRecibo)).status(), 200);
-    await anterior.unroute(verificar);
-    await anterior.goto(origen + "/");
+    assert.equal((await peticionWeb(actual, "get", urlRecibo)).status(), 200);
+    await anterior.context().unroute(verificar);
+    await entrar(anterior, a);
     const ingreso = pendientes.find(caso => caso.nombre === "ingreso");
     const vigente = await anterior.locator(meta).getAttribute("content");
     const respuesta = await enviar(anterior, {...ingreso, token: vigente});
@@ -201,7 +203,7 @@ try {
     console.log("OK permiso revocado y sesión vencida sin escrituras");
 
     await entrar(actual, a);
-    await anterior.goto(origen + "/");
+    await entrar(anterior, a);
     await anterior.evaluate(() => {
         const abierto = document.createElement("div");
         abierto.id = "contenido-sintetico-visible";
@@ -209,7 +211,7 @@ try {
         abierto.textContent = "Contenido autorizado durante la sesión";
         document.body.append(abierto);
     });
-    await anterior.route(verificar, route => route.abort("internetdisconnected"), {times: 1});
+    await anterior.context().route(verificar, route => route.abort("internetdisconnected"), {times: 1});
     await cambioVisibilidad(anterior, true);
     await cambioVisibilidad(anterior, false);
     const aviso = anterior.locator("#stockex-sesion-sin-conexion");
@@ -217,7 +219,7 @@ try {
     await aviso.waitFor();
     assert.equal(await anterior.locator("main").isVisible(), false);
     assert.equal(await anterior.locator("#contenido-sintetico-visible").isVisible(), false);
-    await anterior.route(verificar, route => route.fulfill({status: 503}), {times: 1});
+    await anterior.context().route(verificar, route => route.fulfill({status: 503}), {times: 1});
     await reintentar.click();
     await aviso.waitFor();
     await anterior.evaluate(() => window.dispatchEvent(new Event("online")));
@@ -229,7 +231,7 @@ try {
     const continuar = new Promise(resolve => { soltar = resolve; });
     let indicarEntrega;
     const entrega = new Promise(resolve => { indicarEntrega = resolve; });
-    await anterior.route(verificar, async route => {
+    await anterior.context().route(verificar, async route => {
         const respuesta = await route.fetch();
         assert.equal(respuesta.status(), 204);
         confirmarSolicitud();
@@ -249,7 +251,7 @@ try {
     await entrega;
     assert.equal(await anterior.locator("main").isVisible(), false);
     await Promise.all([
-        anterior.waitForResponse(r => r.url().endsWith("/sesion/vigente/") && r.status() === 403),
+        respuestaWeb(anterior, r => r.url().endsWith("/sesion/vigente/") && r.status() === 403),
         cambioVisibilidad(anterior, false),
     ]);
     console.log("OK restauración y respuesta tardía de una sesión anterior descartada");
