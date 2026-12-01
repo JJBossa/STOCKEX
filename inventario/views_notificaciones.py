@@ -10,16 +10,20 @@ from django.utils import timezone
 from datetime import timedelta
 from .models import NotificacionUsuario, CuentaPorCobrar, OrdenCompra, Producto
 from .utils import es_administrador, logger
+from .soporte_opciones import ADMINISTRAR, PROPIAS
 
 
 def notificaciones_visibles(usuario):
     notificaciones = NotificacionUsuario.objects.filter(usuario=usuario)
     if not usuario.has_perm("inventario.view_cuentaporcobrar"):
         notificaciones = notificaciones.exclude(tipo="cuenta_vencida")
-    if not es_administrador(usuario) or not usuario.has_perm(
-        "inventario.view_ordencompra"
-    ):
+    es_admin = es_administrador(usuario)
+    if not es_admin or not usuario.has_perm("inventario.view_ordencompra"):
         notificaciones = notificaciones.exclude(tipo="orden_pendiente")
+    if not es_admin or not usuario.has_perm(f"inventario.{ADMINISTRAR}"):
+        notificaciones = notificaciones.exclude(tipo="soporte_admin")
+    if not usuario.has_perm(f"inventario.{PROPIAS}"):
+        notificaciones = notificaciones.exclude(tipo="soporte_propio")
     return notificaciones
 
 

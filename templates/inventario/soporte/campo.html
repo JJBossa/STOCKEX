@@ -1,0 +1,7 @@
+{% if campo.field.widget.input_type == "checkbox" %}
+    <div class="form-check">{{ campo }} <label class="form-check-label" for="{{ campo.id_for_label }}">{{ campo.label }}</label></div>
+{% else %}
+    <label class="form-label" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+    {{ campo }}
+{% endif %}
+<p id="{{ campo.auto_id }}_error" class="text-danger small my-1" data-soporte-error="{{ campo.name }}"{% if not campo.errors %} hidden{% endif %}>{{ campo.errors|join:" " }}</p>

@@ -1,6 +1,6 @@
 # Procesador de correo de cierre de STOCKEX
 
-La integración consta de `Codigo.gs` y `appsscript.json`. El disparador ejecuta `procesarCierres` cada 30 minutos. `MailApp` usa la identidad del propietario del disparador y el manifiesto concede permiso de envío sin acceso de lectura a Gmail.
+La integración consta de `Codigo.gs` y `appsscript.json`. El disparador ejecuta `procesarCierres` cada 15 minutos. `MailApp` usa la identidad del propietario del disparador y el manifiesto concede permiso de envío sin acceso de lectura a Gmail.
 
 ## Prueba aislada
 

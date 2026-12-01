@@ -1,3 +1,4 @@
+from . import views_soporte
 from django.urls import path
 from .views_catalogo import catalogo_productos, consultar_producto, productos
 from .views_importacion_productos import importar_productos_excel
@@ -300,6 +301,23 @@ urlpatterns = [
     path('logs/', views_logs_auditoria.listar_logs, name='listar_logs'),
     path('logs/<int:log_id>/', views_logs_auditoria.detalle_log, name='detalle_log'),
     path('logs/exportar/', views_logs_auditoria.exportar_logs, name='exportar_logs'),
+    path("ayuda/", views_soporte.ayuda, name="soporte_ayuda"),
+    path("ayuda/reportar/", views_soporte.nuevo, name="soporte_nuevo"),
+    path("ayuda/mis-reportes/", views_soporte.propios, name="soporte_propios"),
+    path(
+        "ayuda/mis-reportes/<uuid:pk>/", views_soporte.detalle, name="soporte_detalle"
+    ),
+    path("ayuda/mesa/", views_soporte.administracion, name="soporte_admin"),
+    path(
+        "ayuda/mesa/<uuid:pk>/",
+        views_soporte.detalle_admin,
+        name="soporte_detalle_admin",
+    ),
+    path(
+        "ayuda/foto/<uuid:pk>/<uuid:foto>/",
+        views_soporte.fotografia,
+        name="soporte_foto",
+    ),
     # Notificaciones
     path('notificaciones/', views_notificaciones.centro_notificaciones, name='centro_notificaciones'),
     path('api/notificaciones/', views_notificaciones.obtener_notificaciones_api, name='obtener_notificaciones_api'),

@@ -2,8 +2,21 @@ from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from inventario.soporte_opciones import (
+    ADJUNTOS,
+    ADMINISTRAR,
+    CREAR,
+    GESTIONAR,
+    PROPIAS,
+    RESPONDER,
+)
+
 VENDEDOR = {
     "inventario": {
+        CREAR,
+        PROPIAS,
+        RESPONDER,
+        ADJUNTOS,
         "view_producto",
         "view_categoria",
         "view_venta",
@@ -79,6 +92,8 @@ ADMINISTRADOR["inventario"].update(
         "consultar_correo_cierre",
         "recuperar_correo_cierre",
         "recuperar_correo_documento",
+        ADMINISTRAR,
+        GESTIONAR,
     }
 )
 

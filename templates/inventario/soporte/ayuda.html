@@ -1,0 +1,18 @@
+{% extends "inventario/soporte/base.html" %}
+{% block title %}Ayuda de STOCKEX{% endblock %}
+{% block content %}
+<div class="stockex-page-header">
+    <h1>Ayuda de STOCKEX</h1>
+    {% include "inventario/soporte/enlaces.html" %}
+</div>
+<section class="card" aria-labelledby="soporte-instrucciones">
+    <div class="card-body">
+        <h2 class="h5" id="soporte-instrucciones">Instrucciones de uso</h2>
+        {% if es_administrador_nav %}
+            {% include "inventario/soporte/instrucciones_admin.html" %}
+        {% else %}
+            {% include "inventario/soporte/instrucciones_vendedor.html" %}
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

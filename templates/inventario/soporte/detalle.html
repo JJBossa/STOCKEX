@@ -1,0 +1,96 @@
+{% extends "inventario/soporte/base.html" %}
+{% load tz %}
+{% block title %}Detalle de reporte · STOCKEX{% endblock %}
+{% block content %}
+{% timezone "America/Santiago" %}
+<nav aria-label="Ubicación" class="mb-2">
+    {% if administracion %}<a href="{% url 'soporte_admin' %}">Volver a Mesa de ayuda</a>
+    {% else %}<a href="{% url 'soporte_propios' %}">Volver a Mis reportes</a>{% endif %}
+</nav>
+<div class="stockex-page-header"><h1>{{ incidencia.asunto }}</h1></div>
+<div class="row g-3">
+    <div class="col-12 col-xl-8">
+        <section class="card mb-3" aria-labelledby="soporte-detalle">
+            <div class="card-body text-break">
+                <h2 class="h5" id="soporte-detalle">Información del reporte</h2>
+                <dl class="row g-1">
+                    <dt class="col-5 col-sm-4">Identificador</dt><dd class="col-7 col-sm-8">{{ incidencia.pk }}</dd>
+                    <dt class="col-5 col-sm-4">Enviado</dt><dd class="col-7 col-sm-8">{{ incidencia.publicada|date:"d/m/Y H:i" }} (Chile)</dd>
+                    {% if administracion %}
+                    <dt class="col-5 col-sm-4">Creado por</dt><dd class="col-7 col-sm-8">{{ incidencia.creador.get_username }}</dd>
+                    {% endif %}
+                    <dt class="col-5 col-sm-4">Módulo</dt><dd class="col-7 col-sm-8">{{ incidencia.get_modulo_display }}</dd>
+                    <dt class="col-5 col-sm-4">Categoría</dt><dd class="col-7 col-sm-8">{{ incidencia.get_categoria_display }}</dd>
+                    <dt class="col-5 col-sm-4">Impacto</dt><dd class="col-7 col-sm-8">{{ incidencia.get_impacto_display }}</dd>
+                    <dt class="col-5 col-sm-4">Estado</dt><dd class="col-7 col-sm-8">{{ incidencia.get_estado_display }}</dd>
+                    <dt class="col-5 col-sm-4">Prioridad</dt><dd class="col-7 col-sm-8">{{ incidencia.get_prioridad_display }}</dd>
+                </dl>
+                {% if incidencia.reapertura_pendiente %}<p class="alert alert-warning">Solicitud de reapertura pendiente.</p>{% endif %}
+                <h3 class="h6">Descripción</h3>
+                <p class="soporte-texto mb-0">{{ incidencia.descripcion }}</p>
+                {% if administracion and incidencia.contexto %}
+                <details class="mt-3">
+                    <summary>Información técnica</summary>
+                    <dl class="mb-0 mt-2">
+                        {% if incidencia.contexto.version %}<dt>Versión</dt><dd>{{ incidencia.contexto.version }}</dd>{% endif %}
+                        {% if incidencia.contexto.ruta %}<dt>Ruta interna</dt><dd>{{ incidencia.contexto.ruta }}</dd>{% endif %}
+                        {% if incidencia.contexto.navegador %}<dt>Navegador</dt><dd>{{ incidencia.contexto.navegador }}</dd>{% endif %}
+                        {% if incidencia.contexto.sistema %}<dt>Sistema</dt><dd>{{ incidencia.contexto.sistema }}</dd>{% endif %}
+                    </dl>
+                </details>
+                {% endif %}
+                {% if adjuntos %}
+                <h3 class="h6 mt-3">Fotografías</h3>
+                <ul class="list-unstyled row g-2 mb-0">
+                    {% for adjunto in adjuntos %}
+                    {% url 'soporte_foto' incidencia.pk adjunto.pk as foto %}
+                    <li class="col-12 col-sm-6 col-lg-4">
+                        <a class="btn btn-outline-primary w-100" href="{{ foto }}">
+                            <img class="soporte-vista img-fluid rounded d-block mx-auto mb-2" src="{{ foto }}" crossorigin="anonymous" loading="lazy" alt="">
+                            Abrir fotografía {{ forloop.counter }}
+                        </a>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+        </section>
+        <section class="card mb-3" aria-labelledby="soporte-historial">
+            <div class="card-body">
+                <h2 class="h5" id="soporte-historial">Historial</h2>
+                <ol class="list-group list-group-flush">
+                    {% for evento in historial %}
+                    <li class="list-group-item px-0 text-break">
+                        <h3 class="h6 mb-1">{{ evento.get_tipo_display }}</h3>
+                        <p class="text-body-secondary small mb-1">{{ evento.fecha|date:"d/m/Y H:i" }} · {{ evento.autor.get_username }}</p>
+                        {% if evento.cambio %}<p class="mb-1">{{ evento.cambio }}</p>{% endif %}
+                        {% if evento.texto %}<p class="soporte-texto mb-0">{{ evento.texto }}</p>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ol>
+            </div>
+        </section>
+    </div>
+    {% if form %}
+    <section class="col-12 col-xl-4" aria-labelledby="soporte-seguimiento">
+        <div class="card"><div class="card-body">
+            <h2 class="h5" id="soporte-seguimiento">Seguimiento</h2>
+            <form method="post">
+                {% csrf_token %}
+                {{ form.operacion }}
+                {% include "inventario/soporte/errores.html" %}
+                {% for campo in form.visible_fields %}<div class="mb-3">{% include "inventario/soporte/campo.html" %}</div>{% endfor %}
+                {% if administracion %}
+                    <button type="submit" class="btn btn-primary">Guardar seguimiento</button>
+                {% elif puede_reabrir %}
+                    <button type="submit" class="btn btn-primary" name="accion" value="reabrir">Solicitar reapertura</button>
+                {% else %}
+                    <button type="submit" class="btn btn-primary">Enviar información</button>
+                {% endif %}
+            </form>
+        </div></div>
+    </section>
+    {% endif %}
+</div>
+{% endtimezone %}
+{% endblock %}

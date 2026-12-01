@@ -261,3 +261,42 @@ test("el disparador sin activación rechaza un adjunto inesperado", () => {
   assert.deepEqual(sim.llamadas, [{operacion: "reservar", datos: {}}]);
   assert.equal(sim.correos.length, 0);
 });
+
+
+test("el instalador deja un solo disparador de 15 minutos y respeta los demás", () => {
+  const disparadores = [
+    {nombre: "otroProceso", minutos: 30},
+    {nombre: "procesarCierres", minutos: 30},
+    {nombre: "procesarCierres", minutos: 30},
+  ];
+  let bloqueado = false;
+  const contexto = {
+    PropertiesService: {getScriptProperties: () => ({
+      getProperty: clave => ({STOCKEX_ORIGEN: origen, STOCKEX_SECRETO: secreto})[clave] ?? null,
+    })},
+    LockService: {getScriptLock: () => ({
+      waitLock: () => { assert(!bloqueado); bloqueado = true; },
+      releaseLock: () => { bloqueado = false; },
+    })},
+    ScriptApp: {
+      getProjectTriggers: () => disparadores.map(registro => ({
+        registro, getHandlerFunction: () => registro.nombre,
+      })),
+      deleteTrigger: ({registro}) => {
+        assert(bloqueado);
+        disparadores.splice(disparadores.indexOf(registro), 1);
+      },
+      newTrigger: nombre => ({timeBased: () => ({everyMinutes: minutos => ({create: () => {
+        assert(bloqueado);
+        disparadores.push({nombre, minutos});
+      }})})}),
+    },
+  };
+  runInNewContext(codigo, contexto);
+  contexto.instalarDisparadorCierres();
+  contexto.instalarDisparadorCierres();
+  assert.deepEqual(disparadores, [
+    {nombre: "otroProceso", minutos: 30}, {nombre: "procesarCierres", minutos: 15},
+  ]);
+  assert.equal(bloqueado, false);
+});

@@ -8,14 +8,13 @@
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h2 class="modal-title" id="ayuda-vendedor-titulo">Ayuda para vender</h2>
+                <h2 class="modal-title" id="ayuda-vendedor-titulo">Ayuda de STOCKEX</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
-                <p><strong>Venta rápida.</strong> Escribe el monto y elige el método de pago. Para un pago en efectivo exacto, deja vacío el importe recibido.</p>
-                <p><strong>Venta detallada.</strong> Escribe el nombre o escanea el código con el buscador enfocado. Usa las flechas y Enter para seleccionar el producto.</p>
-                <p class="mb-0"><strong>Mis ventas.</strong> Consulta ventas vigentes y anuladas. Si una operación queda pendiente, reintenta desde la misma cuenta y pestaña.</p>
+                {% include "inventario/soporte/instrucciones_vendedor.html" %}
             </div>
+            <div class="modal-footer">{% include "inventario/soporte/enlaces.html" with mostrar_ayuda=True %}</div>
         </div>
     </div>
 </div>

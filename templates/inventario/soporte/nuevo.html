@@ -1,0 +1,13 @@
+{% extends "inventario/soporte/base.html" %}
+{% load static %}
+{% block title %}Reportar un problema · STOCKEX{% endblock %}
+{% block content %}
+<div class="stockex-page-header">
+    <h1>Reportar un problema</h1>
+    {% include "inventario/soporte/enlaces.html" with mostrar_ayuda=True ocultar_reporte=True ocultar_mesa=True %}
+</div>
+<div class="card soporte-formulario"><div class="card-body">
+    {% include "inventario/soporte/formulario.html" %}
+</div></div>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'js/soporte.js' %}" defer></script>{% endblock %}

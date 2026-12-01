@@ -372,7 +372,18 @@ def test_migracion_aditiva_repetible_y_permiso_antes_de_post_migrate():
         call_command("migrate", "inventario", verbosity=0)
         call_command("crear_grupos_permisos", stdout=StringIO())
         permisos_correo = {"consultar_correo_documento", "solicitar_correo_documento"}
-        esperados = permisos | {"view_cotizacion", "add_cotizacion"} | permisos_correo
+        permisos_soporte = {
+            "crear_incidencia_soporte",
+            "consultar_incidencias_propias",
+            "responder_incidencias_propias",
+            "consultar_adjuntos_soporte",
+        }
+        esperados = (
+            permisos
+            | {"view_cotizacion", "add_cotizacion"}
+            | permisos_correo
+            | permisos_soporte
+        )
         assert set(vendedor.permissions.values_list("codename", flat=True)) == esperados
         assert administrador.permissions.filter(pk=otro.pk).exists()
         assert User.objects.get(pk=usuario.pk).groups.get() == vendedor
@@ -380,7 +391,7 @@ def test_migracion_aditiva_repetible_y_permiso_antes_de_post_migrate():
 
         MigrationExecutor(connection).migrate(anterior)
         assert set(vendedor.permissions.values_list("codename", flat=True)) == (
-            esperados - permisos_correo
+            esperados - permisos_correo - permisos_soporte
         )
     finally:
         ejecutor = MigrationExecutor(connection)
