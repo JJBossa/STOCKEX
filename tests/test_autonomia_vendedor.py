@@ -371,14 +371,17 @@ def test_migracion_aditiva_repetible_y_permiso_antes_de_post_migrate():
             migracion.asignar_permisos(estado.apps, editor)
         call_command("migrate", "inventario", verbosity=0)
         call_command("crear_grupos_permisos", stdout=StringIO())
-        esperados = permisos | {"view_cotizacion", "add_cotizacion"}
+        permisos_correo = {"consultar_correo_documento", "solicitar_correo_documento"}
+        esperados = permisos | {"view_cotizacion", "add_cotizacion"} | permisos_correo
         assert set(vendedor.permissions.values_list("codename", flat=True)) == esperados
         assert administrador.permissions.filter(pk=otro.pk).exists()
         assert User.objects.get(pk=usuario.pk).groups.get() == vendedor
         assert Cliente.objects.get(pk=existente.pk).limite_credito == 300
 
         MigrationExecutor(connection).migrate(anterior)
-        assert set(vendedor.permissions.values_list("codename", flat=True)) == esperados
+        assert set(vendedor.permissions.values_list("codename", flat=True)) == (
+            esperados - permisos_correo
+        )
     finally:
         ejecutor = MigrationExecutor(connection)
         ejecutor.migrate(ejecutor.loader.graph.leaf_nodes())

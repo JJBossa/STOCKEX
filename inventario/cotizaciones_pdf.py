@@ -1,5 +1,6 @@
 from io import BytesIO
 from xml.sax.saxutils import escape
+from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 from reportlab.lib import colors
@@ -12,7 +13,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from .templatetags.ventas_tags import clp
 
 
-def generar_pdf(cotizacion, *, termica):
+def generar_pdf(cotizacion, *, termica, items=None):
     archivo = BytesIO()
     pagina = (80 * mm, 300 * mm) if termica else A4
     margen = (3 if termica else 16) * mm
@@ -44,7 +45,9 @@ def generar_pdf(cotizacion, *, termica):
     responsable = (
         (vendedor.get_full_name() or vendedor.username) if vendedor else "Sin asignar"
     )
-    emision = timezone.localtime(cotizacion.fecha_creacion)
+    emision = timezone.localtime(
+        cotizacion.fecha_creacion, ZoneInfo("America/Santiago")
+    )
     elementos = [
         parrafo("BOTILLERÍA LA PREVIA", titulo),
         parrafo("Lautaro 948 · Santa Juana, Chile"),
@@ -71,7 +74,7 @@ def generar_pdf(cotizacion, *, termica):
             for etiqueta in ("Cant.", "Producto", "Precio", "Subtotal")
         ]
     ]
-    for item in cotizacion.items.all():
+    for item in cotizacion.items.all() if items is None else items:
         filas.append(
             [
                 parrafo(item.cantidad),

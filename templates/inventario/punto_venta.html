@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load static %}
+{% load static stockex_nav %}
 
 {% block title %}Punto de venta - STOCKEX{% endblock %}
 
@@ -231,6 +231,11 @@
             <div id="pos-venta-efectivo"><dt>Recibido</dt><dd id="pos-venta-recibido"></dd></div>
             <div id="pos-venta-cambio"><dt>Vuelto</dt><dd id="pos-venta-vuelto"></dd></div>
         </dl>
+        {% correo_documentos_activo as correo_activo %}
+        {% if correo_activo and perms.inventario.view_venta and perms.inventario.consultar_correo_documento and perms.inventario.solicitar_correo_documento %}
+        <a id="pos-venta-correo" data-destino="{% url 'correo_documento' 'venta' 0 %}"
+           class="btn btn-outline-primary btn-sm mt-2" hidden>Enviar comprobante por correo</a>
+        {% endif %}
     </section>
 
     <template id="pos-plantilla-linea">

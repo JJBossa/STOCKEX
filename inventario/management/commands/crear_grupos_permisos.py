@@ -18,6 +18,8 @@ VENDEDOR = {
         "crear_cliente_pos",
         "view_cotizacion",
         "add_cotizacion",
+        "solicitar_correo_documento",
+        "consultar_correo_documento",
     },
 }
 ADMINISTRADOR = {
@@ -76,6 +78,7 @@ ADMINISTRADOR["inventario"].update(
         "supervisar_cajas",
         "consultar_correo_cierre",
         "recuperar_correo_cierre",
+        "recuperar_correo_documento",
     }
 )
 

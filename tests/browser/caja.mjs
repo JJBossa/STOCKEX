@@ -983,6 +983,7 @@ try {
         await btn(abonoA, "Revisar abono").click();
         await texto(abonoA.getByRole("dialog"), new RegExp(`Mi caja #${sa}`));
 
+        await cajaA.bringToFront();
         await revisar(cajaA, 1100);
         await btn(cajaA, "Cerrar caja").click();
         await texto(el(cajaA, "confirmado"), /Cierre de caja #/);

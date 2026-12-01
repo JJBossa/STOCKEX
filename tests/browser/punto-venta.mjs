@@ -469,6 +469,7 @@ try {
         assert.equal(await cobro(page).isDisabled(), true);
         assert.equal(await ventas(admin), antes + 1);
         await control(page, "cerrar-intento").click();
+        await page.waitForFunction(() => document.querySelector("#pos-monto").value === "");
         assert.equal(await clave(page, usuario), null);
         assert.equal(await control(page, "monto").inputValue(), "");
         assert.equal(await ventas(admin), antes + 1);

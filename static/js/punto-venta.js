@@ -534,6 +534,11 @@ async function montarPuntoVenta(raiz) {
         elemento("venta-efectivo").hidden = elemento("venta-cambio").hidden = !efectivo;
         elemento("venta-fiada").hidden = venta.metodo_pago !== "credito";
         elemento("venta-cuenta").textContent = venta.cuenta_id ? `#${venta.cuenta_id}` : "";
+        const enviarComprobante = elemento("venta-correo");
+        if (enviarComprobante) {
+            enviarComprobante.href = enviarComprobante.dataset.destino.replace(/0\/$/, `${venta.id}/`);
+            enviarComprobante.hidden = false;
+        }
         elemento("ultima").hidden = false;
         estado.textContent = venta.repetida ? "Venta recuperada. Ya estaba registrada." : "Venta registrada.";
         await limpiarVenta();

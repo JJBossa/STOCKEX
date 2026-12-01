@@ -38,6 +38,8 @@ function simulador({cuota = 100, obtenerCuota, enviar, peticion, bloquear = fals
     })},
     Utilities: {
       getUuid: randomUUID,
+      base64Decode: datos => [...Buffer.from(datos, "base64")],
+      newBlob: (datos, tipo, nombre) => ({datos, tipo, nombre}),
       sleep: ms => esperas.push(ms),
       Charset: {UTF_8: "UTF-8"},
       computeHmacSha256Signature: (cuerpo, clave) =>
@@ -183,4 +185,79 @@ test("un arranque en frío admite una sola espera con una nueva firma", () => {
   assert(sim.esperas[0] <= 65000 && sim.esperas[0] > 0);
   assert.deepEqual(sim.llamadas.map(l => l.operacion), ["reservar", "reservar", "iniciar", "confirmar", "reservar"]);
   assert.equal(sim.correos.length, 1);
+});
+
+
+const trabajoDocumento = {
+  ...trabajo,
+  asunto: "[STOCKEX] Cotización #STK-10E2",
+  archivo: {
+    nombre: "cotizacion-17.pdf",
+    pdf: Buffer.from("%PDF-1.4\nContenido sintético").toString("base64"),
+  },
+};
+
+function reservarDocumento(envio) {
+  let ofrecido = false;
+  return (operacion, datos) => {
+    if (operacion !== "reservar") return null;
+    if (ofrecido) return respuesta(204);
+    assert.deepEqual(datos, {documentos: true});
+    ofrecido = true;
+    return respuesta(200, envio);
+  };
+}
+
+test("el mismo disparador envía el adjunto PDF y confirma con el contrato de cierres", () => {
+  const sim = simulador({peticion: reservarDocumento(trabajoDocumento)});
+  sim.propiedades.set("STOCKEX_DOCUMENTOS", "true");
+  sim.procesar();
+  assert.equal(sim.correos.length, 1);
+  const [archivo] = sim.correos[0].attachments;
+  assert.equal(archivo.nombre, "cotizacion-17.pdf");
+  assert.equal(archivo.tipo, "application/pdf");
+  assert.equal(Buffer.from(archivo.datos).toString(), "%PDF-1.4\nContenido sintético");
+  assert.equal(sim.llamadas.find(l => l.operacion === "confirmar").datos.resultado, "enviado");
+});
+
+test("la cuota y un adjunto inválido impiden invocar el proveedor", () => {
+  for (const [cuota, envio, esperado] of [
+    [0, trabajoDocumento, "cuota"],
+    [100, {...trabajoDocumento, archivo: {...trabajoDocumento.archivo, pdf: "Tk9QREY="}}, "previo"],
+  ]) {
+    const sim = simulador({cuota, peticion: reservarDocumento(envio)});
+    sim.propiedades.set("STOCKEX_DOCUMENTOS", "true");
+    sim.procesar();
+    assert.equal(sim.correos.length, 0);
+    assert.equal(sim.llamadas.some(l => l.operacion === "iniciar"), false);
+    assert.equal(sim.llamadas.find(l => l.operacion === "confirmar").datos.resultado, esperado);
+  }
+});
+
+test("la confirmación perdida de un PDF usa el mismo diario y no reenvía", () => {
+  let perdida = true;
+  const reservar = reservarDocumento(trabajoDocumento);
+  const sim = simulador({peticion: (operacion, datos) => {
+    if (operacion === "confirmar" && perdida) {
+      perdida = false;
+      throw new Error("confirmación perdida");
+    }
+    return reservar(operacion, datos);
+  }});
+  sim.propiedades.set("STOCKEX_DOCUMENTOS", "true");
+  sim.procesar();
+  const contenido = sim.propiedades.get(diario);
+  assert.equal(JSON.parse(contenido).fase, "enviado");
+  assert(!contenido.includes(trabajoDocumento.archivo.pdf));
+  sim.procesar();
+  assert.equal(sim.correos.length, 1);
+  assert.equal(sim.llamadas.filter(l => l.operacion === "confirmar").length, 2);
+});
+
+test("el disparador sin activación rechaza un adjunto inesperado", () => {
+  const sim = simulador({peticion: operacion => operacion === "reservar"
+    ? respuesta(200, trabajoDocumento) : null});
+  sim.procesar();
+  assert.deepEqual(sim.llamadas, [{operacion: "reservar", datos: {}}]);
+  assert.equal(sim.correos.length, 0);
 });

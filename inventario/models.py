@@ -2047,6 +2047,10 @@ class MovimientoCaja(models.Model):
 
 
 class EnvioCierreCaja(models.Model):
+    class TipoDocumento(models.TextChoices):
+        COTIZACION = "cotizacion", "Cotización"
+        VENTA = "venta", "Comprobante de venta"
+
     class Estado(models.TextChoices):
         PENDIENTE = "pendiente", "Pendiente"
         PROCESANDO = "procesando", "En procesamiento"
@@ -2057,12 +2061,22 @@ class EnvioCierreCaja(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     sesion = models.ForeignKey(
-        SesionCaja, on_delete=models.PROTECT, related_name="envios_cierre"
+        SesionCaja, on_delete=models.PROTECT, related_name="envios_cierre", null=True
     )
+    tipo_documento = models.CharField(
+        max_length=12, choices=TipoDocumento.choices, blank=True, default=""
+    )
+    documento_id = models.PositiveBigIntegerField(null=True)
+    numero_documento = models.CharField(max_length=50, blank=True, default="")
+    solicitante = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, related_name="correos_documentos"
+    )
+    clave_solicitud = models.UUIDField(null=True, unique=True, editable=False)
+    pdf = models.BinaryField(null=True, max_length=512 * 1024, editable=False)
     destinatario = models.EmailField()
     comercio = models.CharField(max_length=80)
-    responsable_apertura = models.CharField(max_length=150)
-    responsable_cierre = models.CharField(max_length=150)
+    responsable_apertura = models.CharField(max_length=150, blank=True)
+    responsable_cierre = models.CharField(max_length=150, blank=True)
     estado = models.CharField(
         max_length=12, choices=Estado.choices, default=Estado.PENDIENTE
     )
@@ -2090,8 +2104,30 @@ class EnvioCierreCaja(models.Model):
                 "Puede consultar el estado de correos de cierre",
             ),
             ("recuperar_correo_cierre", "Puede recuperar correos de cierre"),
+            ("solicitar_correo_documento", "Puede solicitar correos de documentos"),
+            ("consultar_correo_documento", "Puede consultar correos de documentos"),
+            ("recuperar_correo_documento", "Puede recuperar correos de documentos"),
         )
         constraints = (
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        sesion__isnull=False,
+                        tipo_documento="",
+                        documento_id__isnull=True,
+                        clave_solicitud__isnull=True,
+                        pdf__isnull=True,
+                    )
+                    | models.Q(
+                        sesion__isnull=True,
+                        tipo_documento__in=["cotizacion", "venta"],
+                        documento_id__isnull=False,
+                        clave_solicitud__isnull=False,
+                        pdf__isnull=False,
+                    )
+                ),
+                name="correo_documento_origen_coherente",
+            ),
             models.UniqueConstraint(
                 models.functions.Lower("destinatario"),
                 "sesion",
@@ -2137,6 +2173,10 @@ class EnvioCierreCaja(models.Model):
         )
         indexes = (
             models.Index(
+                fields=["tipo_documento", "documento_id", "destinatario", "-creado_en"],
+                name="correo_documento_historial",
+            ),
+            models.Index(
                 fields=["estado", "proximo_intento", "creado_en"],
                 name="correo_cierre_disponible",
             ),
@@ -2144,6 +2184,15 @@ class EnvioCierreCaja(models.Model):
                 fields=["estado", "reserva_hasta"], name="correo_cierre_expira"
             ),
         )
+
+
+class CuotaCorreoDocumento(models.Model):
+    clave = models.CharField(max_length=70, primary_key=True)
+    dia = models.DateField()
+    cantidad = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        default_permissions = ()
 
 
 class SolicitudCorreoCierre(models.Model):

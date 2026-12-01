@@ -15,6 +15,7 @@ class ConfigCorreoCierre:
     max_intentos: int = 5
     reserva_segundos: int = 600
     reintento_minutos: int = 30
+    documentos_habilitados: bool = False
 
 
 def correo_cierre_desde_entorno(entorno):
@@ -28,10 +29,15 @@ def correo_cierre_desde_entorno(entorno):
         return int(valor)
 
     activar = leer("HABILITADO", "false").strip().lower()
-    if activar == "false":
-        return ConfigCorreoCierre()
-    if activar != "true":
+    documentos = entorno.get("DOCUMENTOS_CORREO_HABILITADO", "false").strip().lower()
+    if activar not in {"true", "false"}:
         raise ImproperlyConfigured("CIERRE_CORREO_HABILITADO debe ser true o false.")
+    if documentos not in {"true", "false"}:
+        raise ImproperlyConfigured(
+            "DOCUMENTOS_CORREO_HABILITADO debe ser true o false."
+        )
+    if activar == documentos == "false":
+        return ConfigCorreoCierre()
 
     destinatarios = tuple(
         dict.fromkeys(
@@ -39,6 +45,8 @@ def correo_cierre_desde_entorno(entorno):
             for direccion in leer("DESTINATARIOS", "").split(",")
         )
     )
+    if activar == "false":
+        destinatarios = ()
     try:
         if len(destinatarios) > 10:
             raise ValidationError("Demasiados destinatarios.")
@@ -64,7 +72,8 @@ def correo_cierre_desde_entorno(entorno):
         )
 
     return ConfigCorreoCierre(
-        habilitado=True,
+        habilitado=activar == "true",
+        documentos_habilitados=documentos == "true",
         destinatarios=destinatarios,
         comercio=comercio,
         proveedor=proveedor,
