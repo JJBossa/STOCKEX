@@ -63,7 +63,7 @@ async function salir(pagina) {
     await pagina.getByRole("button", {name: /^Cuenta de /}).click();
     await Promise.all([
         pagina.waitForURL("**/login/"),
-        pagina.getByRole("button", {name: "Salir", exact: true}).click(),
+        pagina.getByRole("button", {name: "Cerrar sesión", exact: true}).click(),
     ]);
 }
 

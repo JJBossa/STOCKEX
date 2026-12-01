@@ -87,9 +87,10 @@ async function entrar(pagina, usuario) {
 }
 
 async function abrirReporte(pagina) {
-    const boton = pagina.locator('.stockex-topbar-actions > [data-soporte-abrir]');
+    const boton = pagina.locator('#stockex-soporte-toggle');
     await boton.focus();
     await boton.press('Enter');
+    await pagina.locator('#stockex-soporte-panel [data-soporte-abrir]').press('Enter');
     const dialogo = pagina.getByRole('dialog', {name: 'Reportar un problema'});
     await dialogo.locator(modulo).waitFor();
     return dialogo;
@@ -139,7 +140,7 @@ try {
         await pagina.keyboard.press('Escape');
         await dialogo.waitFor({state: 'hidden'});
         assert.equal(new URL(pagina.url()).pathname, ruta);
-        assert.equal(await pagina.locator('[data-soporte-abrir]').first().evaluate(n => n === document.activeElement), true);
+        assert.equal(await pagina.locator('#stockex-soporte-toggle').evaluate(n => n === document.activeElement), true);
     }
     console.log('OK ayuda en Caja, Fiados, Productos y Cotizaciones, teclado y retorno de foco');
 
@@ -271,12 +272,13 @@ try {
     await operador.setViewportSize({width: 320, height: 844});
     await operador.goto(origen + '/ayuda/reportar/');
     await operador.getByRole('button', {name: /^Cuenta de /}).click();
-    await operador.getByRole('button', {name: 'Alto contraste'}).click();
+    await operador.emulateMedia({forcedColors: 'active'});
+    assert.equal(await operador.locator('#btn-alto-contraste, #stockex-idioma').count(), 0);
     await operador.keyboard.press('Escape');
-    assert.equal(await operador.locator('html').getAttribute('data-stockex-contrast'), 'true');
-    await validarAncho(operador, 'alto contraste 320px');
+    await validarAncho(operador, 'colores forzados a 320px');
+    await operador.emulateMedia({forcedColors: 'none'});
     await accesibilidad(operador, '#main-content');
-    console.log('OK alto contraste y axe-core a 320px');
+    console.log('OK reflujo con colores forzados y axe-core en tema estándar a 320px');
     await perfilAdmin.close();
     await perfil.close();
 } catch (error) {

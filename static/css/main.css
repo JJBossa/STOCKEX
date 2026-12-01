@@ -72,7 +72,7 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.stockex-section-title { font-weight: 650; font-size: var(--stockex-texto-sm); }
+.stockex-section-title { min-width: 0; font-weight: 650; font-size: var(--stockex-texto-sm); }
 .stockex-topbar-actions { display: flex; gap: var(--stockex-espacio-2); margin-inline-start: auto; flex: none; }
 
 .stockex-icon-button, .stockex-account {
@@ -89,18 +89,107 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
     color: inherit;
     line-height: 1.2;
 }
-.stockex-icon-button:hover, .stockex-account:hover, .stockex-account.show { background: var(--stockex-hover); }
+.stockex-icon-button:hover, .stockex-icon-button.show, .stockex-account:hover, .stockex-account.show { background: var(--stockex-hover); }
 .stockex-account { font-size: var(--stockex-texto-sm); font-weight: 600; }
 .stockex-account-name { max-width: 18ch; }
-.stockex-account-menu {
-    max-width: calc(100vw - 1rem);
-    min-width: min(12rem, calc(100vw - 1rem));
-    max-height: calc(100dvh - var(--stockex-barra-alto) - .5rem);
+/* Los tres paneles se anclan al borde de la barra y comparten el espacio disponible. */
+.stockex-topbar-dropdown { position: static; }
+.stockex-topbar .stockex-topbar-panel {
+    inset: calc(100% + .375rem) var(--stockex-espacio-2) auto auto;
+    width: min(23rem, calc(100% - var(--stockex-espacio-4)));
+    max-height: min(30rem, calc(100dvh - var(--stockex-barra-alto) - 1.5rem));
     overflow: auto;
+    overscroll-behavior: contain;
+    border-color: var(--stockex-borde);
+    border-radius: var(--stockex-radio);
 }
-.stockex-account-menu .dropdown-item { min-height: var(--stockex-control); align-content: center; white-space: normal; }
+.stockex-topbar .stockex-account-menu { width: min(17rem, calc(100% - var(--stockex-espacio-4))); }
+.stockex-topbar-panel .dropdown-item {
+    min-height: var(--stockex-control);
+    align-content: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.stockex-panel-title, .stockex-panel-status {
+    margin: 0;
+    padding: var(--stockex-espacio-2) var(--stockex-espacio-4);
+}
+.stockex-panel-title { font-size: var(--stockex-texto-md); font-weight: 700; }
+.stockex-panel-status { color: var(--stockex-texto-secundario); }
+.stockex-panel-status:empty { display: none; }
+.stockex-panel-footer { border-top: 1px solid var(--stockex-borde); margin-top: var(--stockex-espacio-1); }
+.stockex-support-item, .stockex-accessibility-summary {
+    display: flex;
+    align-items: center;
+    gap: var(--stockex-espacio-2);
+}
+.stockex-support-item small {
+    display: block;
+    color: var(--stockex-texto-secundario);
+}
+.stockex-support-item .bi, .stockex-accessibility-summary .bi { flex: none; }
+.stockex-accessibility-summary { list-style: none; }
+.stockex-accessibility-summary::-webkit-details-marker { display: none; }
+.stockex-account-menu details[open] .bi-chevron-down { transform: rotate(180deg); }
+.stockex-account-header {
+    display: flex;
+    align-items: center;
+    gap: var(--stockex-espacio-3);
+    padding: var(--stockex-espacio-3) var(--stockex-espacio-4);
+    margin-bottom: var(--stockex-espacio-1);
+    border-bottom: 1px solid var(--stockex-borde);
+}
+.stockex-avatar {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 1px solid var(--stockex-borde-control);
+    border-radius: 50%;
+    background: var(--stockex-seleccion);
+    color: var(--stockex-texto);
+    font-weight: 700;
+}
+.stockex-account-header .stockex-avatar { width: 2.25rem; height: 2.25rem; }
+.stockex-signout { color: var(--stockex-error); }
+.stockex-signout:hover, .stockex-signout:focus { color: var(--stockex-error); }
 .stockex-account-settings { display: grid; gap: var(--stockex-espacio-2); padding: var(--stockex-espacio-2) var(--stockex-espacio-4); }
 .stockex-account-settings .form-label { margin: 0; }
+.stockex-bell { position: relative; }
+.stockex-bell-count {
+    position: absolute;
+    inset: -.125rem -.15rem auto auto;
+    min-width: 1.1rem;
+    padding: .1rem .2rem;
+    border: 1px solid var(--stockex-accion-borde);
+    border-radius: 1rem;
+    background: var(--stockex-accion);
+    color: var(--stockex-accion-texto);
+    font-size: .625rem;
+    font-weight: 700;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.stockex-bell-unknown {
+    background: var(--stockex-superficie);
+    color: var(--stockex-texto);
+    border-color: var(--stockex-borde-control);
+}
+.stockex-notification-item {
+    display: block;
+    border-block-start: 1px solid var(--stockex-borde);
+    padding-block: var(--stockex-espacio-2);
+}
+.stockex-notification-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .25rem .5rem;
+    color: var(--stockex-texto-secundario);
+    font-size: var(--stockex-texto-sm);
+}
+
 #stockex-nav-toggle, .stockex-sidebar-close { display: none; }
 .stockex-nav-ready #stockex-nav-toggle, .stockex-nav-ready .stockex-sidebar-close { display: inline-flex; }
 
@@ -241,8 +330,14 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
     :root:not(.stockex-js) .stockex-nav ul { display: flex; flex-wrap: wrap; gap: var(--stockex-espacio-2); }
 }
 @media (max-width: 575.98px) {
-    .stockex-account-name { display: none; }
-    .stockex-topbar { gap: var(--stockex-espacio-2); }
+    .stockex-account-name, .stockex-account.dropdown-toggle::after { display: none; }
+    .stockex-topbar { gap: .375rem; padding: .375rem .5rem; }
+    .stockex-topbar-actions { gap: .25rem; }
+    .stockex-topbar :is(.stockex-icon-button, .stockex-account) {
+        min-width: 44px;
+        min-height: 44px;
+        padding-inline: .25rem;
+    }
 }
 @media (max-width: 320px) {
     .stockex-brand { letter-spacing: .04em; gap: var(--stockex-espacio-2); }

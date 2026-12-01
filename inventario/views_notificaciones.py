@@ -4,7 +4,9 @@ Vistas para sistema de notificaciones en tiempo real
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST, require_safe
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.db.models import Q, Count, F
 from django.utils import timezone
 from datetime import timedelta
@@ -62,27 +64,61 @@ def marcar_todas_leidas(request):
     return JsonResponse({"success": True, "total": pendientes.count()})
 
 
+def _entrada_panel(notificacion):
+    url = notificacion.url_relacionada or ""
+    autorizada = (
+        url.startswith("/")
+        and not url.startswith("//")
+        and url_has_allowed_host_and_scheme(url, allowed_hosts=set())
+    )
+    return {
+        "id": notificacion.pk,
+        "titulo": (
+            "Actualización de la mesa de ayuda"
+            if notificacion.tipo in ("soporte_admin", "soporte_propio")
+            else notificacion.titulo
+        ),
+        "fecha": notificacion.fecha.isoformat(),
+        "leida": notificacion.leida,
+        "url": url if autorizada else "",
+    }
+
+
 @login_required
+@require_safe
+@never_cache
 def obtener_notificaciones_api(request):
-    """API para obtener notificaciones no leídas (para polling)"""
-    notificaciones = notificaciones_visibles(request.user).filter(leida=False)
-    
+    """Conserva la respuesta histórica y sirve el contador y panel bajo demanda."""
+    visibles = notificaciones_visibles(request.user)
+    pendientes = visibles.filter(leida=False)
+    vista = request.GET.get("vista")
+    if vista == "contador":
+        return JsonResponse({"total": pendientes.count()})
+    if vista == "panel":
+        recientes = visibles.only(
+            "id", "tipo", "titulo", "fecha", "leida", "url_relacionada"
+        )
+        return JsonResponse(
+            {
+                "total": pendientes.count(),
+                "notificaciones": [
+                    _entrada_panel(n) for n in recientes.order_by("-fecha", "-pk")[:5]
+                ],
+            }
+        )
     datos = [
         {
-            'id': n.id,
-            'tipo': n.tipo,
-            'titulo': n.titulo,
-            'mensaje': n.mensaje,
-            'fecha': n.fecha.isoformat(),
-            'url': n.url_relacionada or ''
+            "id": n.id,
+            "tipo": n.tipo,
+            "titulo": n.titulo,
+            "mensaje": n.mensaje,
+            "fecha": n.fecha.isoformat(),
+            "url": n.url_relacionada or "",
         }
-        for n in notificaciones.order_by('-fecha')[:10]
+        for n in pendientes.order_by("-fecha")[:10]
     ]
-    
-    return JsonResponse({
-        'notificaciones': datos,
-        'total': notificaciones.count()
-    })
+    return JsonResponse({"notificaciones": datos, "total": pendientes.count()})
+
 
 def crear_notificaciones_automaticas():
     """Crea notificaciones automáticas para eventos del sistema"""

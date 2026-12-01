@@ -38,7 +38,6 @@ from . import views_notificaciones
 from . import views_historial_precios
 from . import views_ajustes
 from . import views_devoluciones
-from . import views_idioma
 from . import views_reportes_programados
 
 urlpatterns = [
@@ -340,7 +339,6 @@ urlpatterns = [
     path('devoluciones/<int:devolucion_id>/procesar/', views_devoluciones.procesar_devolucion, name='procesar_devolucion'),
     path('devoluciones/<int:devolucion_id>/rechazar/', views_devoluciones.rechazar_devolucion, name='rechazar_devolucion'),
     # Cambio de idioma
-    path('cambiar-idioma/', views_idioma.cambiar_idioma, name='cambiar_idioma'),
     # Reportes Programados
     path('reportes-programados/', views_reportes_programados.listar_reportes_programados, name='listar_reportes_programados'),
     path('reportes-programados/crear/', views_reportes_programados.crear_reporte_programado, name='crear_reporte_programado'),

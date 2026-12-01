@@ -12,74 +12,16 @@
         </span>
     {% endif %}
     <div class="stockex-topbar-actions">
-        {% if seccion.modulo_soporte and perms.inventario.crear_incidencia_soporte %}
-        <a class="stockex-icon-button" href="{% url 'soporte_nuevo' %}?modulo={{ seccion.modulo_soporte }}"
-           target="_blank" rel="noopener" data-soporte-abrir aria-label="Reportar un problema" title="Reportar un problema">
-            <i class="bi bi-life-preserver" aria-hidden="true"></i>
-        </a>
+        {% if user.is_authenticated %}
+            {% include "navegacion/notificaciones.html" %}
+            {% include "navegacion/soporte.html" %}
         {% endif %}
         <button class="stockex-icon-button" type="button" id="dark-mode-toggle" aria-label="Tema oscuro"
                 aria-pressed="false" title="Tema oscuro">
             <i class="bi bi-moon-stars" id="dark-mode-icon" aria-hidden="true"></i>
         </button>
         {% if user.is_authenticated %}
-        <div class="dropdown">
-            <button class="stockex-account dropdown-toggle" type="button" data-bs-toggle="dropdown"
-                    aria-expanded="false" aria-label="Cuenta de {{ user.get_username }}">
-                <i class="bi bi-person-circle" aria-hidden="true"></i>
-                <span class="stockex-account-name">{{ user.get_username }}</span>
-            </button>
-            <ul class="dropdown-menu dropdown-menu-end stockex-account-menu">
-                {% if not es_administrador_nav %}
-                <li><a class="dropdown-item" href="{% url 'dashboard_usuario' %}"><i class="bi bi-speedometer2" aria-hidden="true"></i> {{ t.Dashboard|default:'Dashboard' }}</a></li>
-                {% endif %}
-                <li><a class="dropdown-item" href="{% url 'centro_notificaciones' %}"><i class="bi bi-bell" aria-hidden="true"></i> Notificaciones</a></li>
-                <li><a class="dropdown-item" href="{% url 'mis_favoritos' %}"><i class="bi bi-star" aria-hidden="true"></i> Mis favoritos</a></li>
-                <li><a class="dropdown-item" href="{% url 'inicio' %}#ayuda-flotante"><i class="bi bi-question-circle" aria-hidden="true"></i> Ayuda</a></li>
-                {% if perms.inventario.crear_incidencia_soporte %}
-                <li><a class="dropdown-item" href="{% url 'soporte_nuevo' %}{% if seccion.modulo_soporte %}?modulo={{ seccion.modulo_soporte }}{% endif %}"
-                    {% if seccion.modulo_soporte %}target="_blank" rel="noopener" data-soporte-abrir{% endif %}>Reportar un problema</a></li>
-                {% endif %}
-                {% if perms.inventario.consultar_incidencias_propias %}
-                <li><a class="dropdown-item" href="{% url 'soporte_propios' %}">Mis reportes</a></li>
-                {% endif %}
-                <li><hr class="dropdown-divider"></li>
-                <li><h2 class="dropdown-header">Configuración</h2></li>
-                <li>
-                    <form class="stockex-account-settings" action="{% url 'cambiar_idioma' %}" method="post">
-                        {% csrf_token %}
-                        <label class="form-label" for="stockex-idioma"><i class="bi bi-translate" aria-hidden="true"></i> Idioma</label>
-                        <select class="form-select form-select-sm" id="stockex-idioma" name="idioma">
-                            <option value="es" {% if current_language == 'es' %}selected{% endif %}>Español</option>
-                            <option value="en" {% if current_language == 'en' %}selected{% endif %}>English</option>
-                            <option value="pt" {% if current_language == 'pt' %}selected{% endif %}>Português</option>
-                        </select>
-                        <button class="btn btn-outline-secondary btn-sm" type="submit">Aplicar</button>
-                    </form>
-                </li>
-                <li id="accesibilidad-controls" class="stockex-account-settings">
-                    <span class="form-label" id="stockex-text-size">Tamaño del texto</span>
-                    <div class="d-flex gap-2" role="group" aria-labelledby="stockex-text-size">
-                        <button class="btn btn-outline-secondary btn-sm" type="button" id="btn-disminuir-fuente" aria-label="Disminuir tamaño de fuente">A−</button>
-                        <button class="btn btn-outline-secondary btn-sm" type="button" id="btn-aumentar-fuente" aria-label="Aumentar tamaño de fuente">A+</button>
-                    </div>
-                    <button class="btn btn-outline-secondary btn-sm" type="button" id="btn-alto-contraste" aria-pressed="false">
-                        <i class="bi bi-circle-half" aria-hidden="true"></i> Alto contraste
-                    </button>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="stockex-atajos-letra">
-                        <label class="form-check-label" for="stockex-atajos-letra">Atajos con una sola letra</label>
-                    </div>
-                </li>
-                <li><hr class="dropdown-divider"></li>
-                <li>
-                    <form method="post" action="{% url 'logout' %}">
-                        {% csrf_token %}
-                        <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Salir</button>
-                    </form>
-                </li>
-            </ul>
-        </div>
+            {% include "navegacion/cuenta.html" %}
         {% endif %}
     </div>
 </header>

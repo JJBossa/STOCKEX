@@ -38,7 +38,7 @@ Los bordes de controles y las superficies de selección usan valores propios par
 
 ## Tokens y componentes
 
-- [design-tokens.css](../../static/css/design-tokens.css) define los tokens `--stockex-*`, las variantes `data-bs-theme` y alto contraste. Los alias transitorios mantienen compatibilidad con variables heredadas. La misma hoja adapta las variables globales de Bootstrap.
+- [design-tokens.css](../../static/css/design-tokens.css) define los tokens `--stockex-*`, las variantes claro y oscuro de `data-bs-theme`. Los alias transitorios mantienen compatibilidad con variables heredadas. La misma hoja adapta las variables globales de Bootstrap.
 - [main.css](../../static/css/main.css) aplica los tokens a botones, campos, búsqueda, tablas, tarjetas, alertas, badges, dropdowns, modales, diálogos nativos, paginación, breadcrumbs, estados vacíos, carga y tooltips. Reúne los estilos útiles de `mejoras-ui.css`. [accesibilidad.css](../../static/css/accesibilidad.css) define el foco visible, el enlace de salto y la reducción de movimiento. Se retiró la hoja oscura duplicada.
 - La tipografía usa Segoe UI y alternativas del sistema. El texto normal es de 1 rem, las etiquetas y el texto secundario de .875 rem, y los títulos de página de 1.5 a 1.875 rem. Los títulos de sección parten de 1.125 rem. Los importes y tablas operativas usan números tabulares.
 - El ritmo de espaciado va de .25 a 2 rem, con radios de .375, .625 y .875 rem. Las sombras se reservan principalmente para menús, ayudas y superficies elevadas.
@@ -46,11 +46,9 @@ Los bordes de controles y las superficies de selección usan valores propios par
 
 ## Navegación y preferencias
 
-La barra superior de 60 px muestra la sección, el selector de tema y el menú de cuenta. El lateral mide 232 px expandido y 68 px plegado con la tipografía predeterminada. Prioriza Inicio, POS, Historial, Caja, Fiados, Productos y Clientes, con accesos de gestión según los permisos que ya usa Django. El menú de cuenta conserva Dashboard, favoritos, ayuda, idioma, accesibilidad, copias de seguridad cuando corresponde y salida con POST y CSRF. Productos apunta al catálogo existente de Inicio.
+La barra superior muestra la sección, Notificaciones, Soporte, el selector de tema y el menú de cuenta. El lateral mide 232 px expandido y 68 px plegado con la tipografía predeterminada. Prioriza Inicio, POS, Historial, Caja, Fiados, Productos y Clientes, con accesos de gestión según los permisos de Django. El menú de cuenta conserva Mi panel para vendedores, favoritos, Accesibilidad y cierre de sesión con POST y CSRF. [Navegación STK-10E4B](../funcionalidades/STK_10E4B_NAVEGACION_SUPERIOR.md)
 
-Por debajo de 992 px, el lateral funciona como offcanvas de Bootstrap. El foco entra al panel, permanece dentro mientras está abierto y regresa al control al cerrarlo con Escape. Los enlaces actualizan `aria-current` y el botón informa `aria-expanded`. La navegación queda visible en el flujo si JavaScript o Bootstrap no están disponibles.
-
-`darkMode`, `stockexSidebarCollapsed`, `fontSize` y `altoContraste` guardan preferencias en `localStorage`. El documento las aplica antes de las hojas de estilo. Con almacenamiento bloqueado, los controles funcionan durante la página actual y recuperan sus valores predeterminados al recargar. Las operaciones pendientes siguen usando su mecanismo existente.
+`darkMode`, `stockexSidebarCollapsed`, `fontSize` y `stockexAtajosLetra` guardan preferencias en `localStorage`. El documento las aplica antes de las hojas de estilo. STOCKEX usa español y admite los colores forzados del sistema operativo. El ajuste local anterior `altoContraste` queda inactivo. Las operaciones pendientes siguen usando su mecanismo existente.
 
 ## Validación de contraste
 

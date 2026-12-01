@@ -1,0 +1,48 @@
+<div class="dropdown stockex-topbar-dropdown">
+    <button class="stockex-account dropdown-toggle" type="button" id="stockex-cuenta-toggle" data-bs-toggle="dropdown"
+            data-bs-display="static" data-bs-auto-close="outside" aria-expanded="false" aria-controls="stockex-cuenta-panel"
+            aria-label="Cuenta de {{ user.get_username }}" title="Cuenta de {{ user.get_username }}">
+        <span class="stockex-avatar" aria-hidden="true">{{ user.get_username|upper|first }}</span>
+        <span class="stockex-account-name">{{ user.get_username }}</span>
+    </button>
+    <section id="stockex-cuenta-panel" class="dropdown-menu stockex-topbar-panel stockex-account-menu" aria-label="Cuenta de {{ user.get_username }}">
+        <div class="stockex-account-header">
+            <span class="stockex-avatar" aria-hidden="true">{{ user.get_username|upper|first }}</span>
+            <div class="text-break">
+                <strong>{{ user.get_username }}</strong>
+                {% if rol_navegacion %}<small class="d-block text-body-secondary">{{ rol_navegacion }}</small>{% endif %}
+            </div>
+        </div>
+        <ul class="list-unstyled mb-0">
+            {% if not es_administrador_nav %}
+            <li><a class="dropdown-item" href="{% url 'dashboard_usuario' %}"><i class="bi bi-speedometer2" aria-hidden="true"></i> Mi panel</a></li>
+            {% endif %}
+            <li><a class="dropdown-item" href="{% url 'mis_favoritos' %}"><i class="bi bi-star" aria-hidden="true"></i> Mis favoritos</a></li>
+            <li>
+                <details>
+                    <summary class="dropdown-item stockex-accessibility-summary">
+                        <i class="bi bi-universal-access" aria-hidden="true"></i> Accesibilidad
+                        <i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i>
+                    </summary>
+                    <div class="stockex-account-settings">
+                        <span class="form-label" id="stockex-text-size">Tamaño del texto</span>
+                        <div class="d-flex gap-2" role="group" aria-labelledby="stockex-text-size">
+                            <button class="btn btn-outline-secondary btn-sm" type="button" id="btn-disminuir-fuente" aria-label="Disminuir tamaño del texto" title="Disminuir tamaño del texto">A−</button>
+                            <button class="btn btn-outline-secondary btn-sm" type="button" id="btn-aumentar-fuente" aria-label="Aumentar tamaño del texto" title="Aumentar tamaño del texto">A+</button>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="stockex-atajos-letra">
+                            <label class="form-check-label" for="stockex-atajos-letra">Atajos con una sola letra</label>
+                        </div>
+                    </div>
+                </details>
+            </li>
+        </ul>
+        <div class="stockex-panel-footer">
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="dropdown-item stockex-signout"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Cerrar sesión</button>
+            </form>
+        </div>
+    </section>
+</div>

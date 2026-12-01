@@ -217,11 +217,7 @@ assert Producto.objects.get(sku='000020').stock == 5`);
     await contrasteAvisos(page);
     const cuenta = page.getByRole("button", {name: "Cuenta de " + usuario});
     await cuenta.click();
-    const altoContraste = page.getByRole("button", {name: "Alto contraste"});
-    await altoContraste.press("Space");
-    assert.equal(await altoContraste.getAttribute("aria-pressed"), "true");
-    await contrasteAvisos(page);
-    await altoContraste.press("Space");
+    assert.equal(await page.locator("#btn-alto-contraste, #stockex-idioma").count(), 0);
     await cuenta.click();
     for (const width of [320, 390, 768, 1366]) {
         await page.setViewportSize({width, height: 900});

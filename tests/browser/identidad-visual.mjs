@@ -57,7 +57,7 @@ try {
     await entrar(page, "pos-administrador");
     const links = await nav(page).getByRole("link").allTextContents();
     assert.deepEqual(links.map(texto => texto.trim()), [
-        "Inicio", "Estadísticas", "Punto de venta", "Historial de ventas", "Caja", "Fiados y abonos",
+        "Inicio", "Estadísticas", "Mesa de ayuda", "Punto de venta", "Historial de ventas", "Caja", "Fiados y abonos",
         "Cotizaciones",
     ]);
     const gestion = page.locator("#stockex-nav-gestion");
@@ -130,16 +130,14 @@ try {
 
     const cuenta = restoredPage.getByRole("button", {name: "Cuenta de pos-administrador"});
     await cuenta.click();
-    await restoredPage.getByRole("button", {name: "Aumentar tamaño de fuente"}).click();
+    await restoredPage.locator("#stockex-cuenta-panel summary").click();
+    await restoredPage.getByRole("button", {name: "Aumentar tamaño del texto"}).click();
     assert.equal(await restoredPage.locator("html").evaluate(el => getComputedStyle(el).fontSize), "17.6px");
-    await restoredPage.getByRole("button", {name: "Alto contraste"}).click();
-    assert.equal(await restoredPage.locator("html").getAttribute("data-stockex-contrast"), "true");
-    await restoredPage.getByRole("button", {name: "Alto contraste"}).click();
-    await restoredPage.getByRole("button", {name: "Disminuir tamaño de fuente"}).click();
-    await restoredPage.getByRole("link", {name: "Ayuda", exact: true}).click();
-    await restoredPage.locator("#modalAyuda").waitFor();
-    await restoredPage.keyboard.press("Escape");
-    await restoredPage.locator("#modalAyuda").waitFor({state: "hidden"});
+    assert.equal(await restoredPage.locator("#btn-alto-contraste, #stockex-idioma").count(), 0);
+    await restoredPage.getByRole("button", {name: "Disminuir tamaño del texto"}).click();
+    await restoredPage.getByRole("button", {name: "Soporte", exact: true}).click();
+    await restoredPage.getByRole("link", {name: /^Ayuda de STOCKEX/}).click();
+    await restoredPage.getByRole("heading", {name: "Ayuda de STOCKEX", exact: true}).waitFor();
 
     if (process.env.STOCKEX_EXCEL_SINTETICO) {
         await restoredPage.goto(origin + "/productos/");
@@ -157,7 +155,10 @@ try {
     const seller = await roles.newPage();
     await entrar(seller, "pos-vendedor-a");
     assert.deepEqual((await nav(seller).getByRole("link").allTextContents()).map(x => x.trim()),
-        ["Inicio", "Punto de venta", "Mis ventas", "Caja", "Fiados", "Productos", "Cotizaciones"]);
+        [
+            "Inicio", "Punto de venta", "Mis ventas", "Caja", "Fiados", "Productos", "Cotizaciones",
+            "Reportar un problema", "Mis reportes",
+        ]);
     await roles.clearCookies();
     await entrar(seller, "pos-consulta");
     for (const name of ["Mis ventas", "Caja", "Fiados", "Usuarios"]) await link(seller, name).waitFor();

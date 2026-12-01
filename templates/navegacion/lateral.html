@@ -51,6 +51,24 @@
             {% endif %}
         </ul>
         {% endif %}
+        {% if perms.inventario.crear_incidencia_soporte or perms.inventario.consultar_incidencias_propias %}
+        <h2 class="stockex-nav-group" id="stockex-nav-soporte">Soporte</h2>
+        <ul aria-labelledby="stockex-nav-soporte">
+            {% if perms.inventario.crear_incidencia_soporte %}
+            <li><a class="stockex-nav-link" href="{% url 'soporte_nuevo' %}{% if seccion.modulo_soporte %}?modulo={{ seccion.modulo_soporte }}{% endif %}"
+                   title="Reportar un problema" {% if seccion.modulo_soporte %}target="_blank" rel="noopener" data-soporte-abrir{% endif %}
+                   {% if seccion.ruta == 'soporte_nuevo' %}aria-current="page"{% endif %}>
+                <i class="bi bi-chat-left-text" aria-hidden="true"></i><span class="stockex-nav-label">Reportar un problema</span>
+            </a></li>
+            {% endif %}
+            {% if perms.inventario.consultar_incidencias_propias %}
+            <li><a class="stockex-nav-link" href="{% url 'soporte_propios' %}" {% include "navegacion/pestana_operativa.html" %}
+                   {% if seccion.ruta == 'soporte_propios' %}aria-current="page"{% elif seccion.ruta == 'soporte_detalle' %}aria-current="location"{% endif %}>
+                <i class="bi bi-inbox" aria-hidden="true"></i><span class="stockex-nav-label">Mis reportes</span>
+            </a></li>
+            {% endif %}
+        </ul>
+        {% endif %}
         {% endif %}
     </nav>
 </aside>

@@ -1,0 +1,42 @@
+<div class="dropdown stockex-topbar-dropdown">
+    <button type="button" id="stockex-soporte-toggle" class="stockex-icon-button" data-bs-toggle="dropdown"
+            data-bs-display="static" aria-expanded="false" aria-controls="stockex-soporte-panel" aria-label="Soporte" title="Soporte">
+        <i class="bi bi-life-preserver" aria-hidden="true"></i>
+    </button>
+    <section id="stockex-soporte-panel" class="dropdown-menu stockex-topbar-panel" aria-labelledby="stockex-soporte-menu-titulo">
+        <h2 id="stockex-soporte-menu-titulo" class="stockex-panel-title">Soporte</h2>
+        <ul class="list-unstyled mb-0">
+            {% if perms.inventario.crear_incidencia_soporte %}
+            <li>
+                <a class="dropdown-item stockex-support-item" href="{% url 'soporte_nuevo' %}{% if seccion.modulo_soporte %}?modulo={{ seccion.modulo_soporte }}{% endif %}"
+                   {% if seccion.modulo_soporte %}target="_blank" rel="noopener" data-soporte-abrir{% endif %}>
+                    <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+                    <span>Reportar un problema<small>Envía una incidencia o una consulta.</small></span>
+                </a>
+            </li>
+            {% endif %}
+            {% if perms.inventario.consultar_incidencias_propias %}
+            <li>
+                <a class="dropdown-item stockex-support-item" href="{% url 'soporte_propios' %}" {% include "navegacion/pestana_operativa.html" %}>
+                    <i class="bi bi-inbox" aria-hidden="true"></i>
+                    <span>Mis reportes<small>Consulta el estado y las respuestas.</small></span>
+                </a>
+            </li>
+            {% endif %}
+            {% if es_administrador_nav and perms.inventario.administrar_incidencias_soporte %}
+            <li>
+                <a class="dropdown-item stockex-support-item" href="{% url 'soporte_admin' %}" {% include "navegacion/pestana_operativa.html" %}>
+                    <i class="bi bi-headset" aria-hidden="true"></i>
+                    <span>Mesa de ayuda<small>Revisa y responde incidencias.</small></span>
+                </a>
+            </li>
+            {% endif %}
+            <li>
+                <a class="dropdown-item stockex-support-item" href="{% url 'soporte_ayuda' %}" {% include "navegacion/pestana_operativa.html" %}>
+                    <i class="bi bi-question-circle" aria-hidden="true"></i>
+                    <span>Ayuda de STOCKEX<small>Consulta las instrucciones de uso.</small></span>
+                </a>
+            </li>
+        </ul>
+    </section>
+</div>

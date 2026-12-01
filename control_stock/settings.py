@@ -160,20 +160,16 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
 
-LANGUAGE_CODE = 'es'  # Cambiado de 'es-es' a 'es' para coincidir con LANGUAGES
+LANGUAGE_CODE = "es"
 
-TIME_ZONE = 'America/Santiago'
+TIME_ZONE = "America/Santiago"
 
 USE_I18N = True
 USE_L10N = True
 USE_TZ = True
 
-# Idiomas soportados
-LANGUAGES = [
-    ('es', 'Español'),
-    ('en', 'English'),
-    ('pt', 'Português'),
-]
+# LocaleMiddleware ignora variantes fuera de este idioma operativo.
+LANGUAGES = [("es", "Español")]
 
 LOCALE_PATHS = [
     BASE_DIR / 'locale',
