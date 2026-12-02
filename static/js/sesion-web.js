@@ -49,13 +49,17 @@
         panel.close();
         const destino = foco;
         foco = null;
-        setTimeout(() => {
-            if (cuerpo.hasAttribute(bloqueo)) return;
-            if (destino?.isConnected) destino.focus({preventScroll: true});
-            if (document.activeElement === cuerpo) {
-                cuerpo.querySelector("dialog[open]:modal [autofocus]")?.focus({preventScroll: true});
-            }
-        }, 0);
+        const focoSuspendido = () => document.activeElement === cuerpo || panel.contains(document.activeElement);
+        function restaurarFoco(reintentar) {
+            if (cuerpo.hasAttribute(bloqueo) || !focoSuspendido()) return;
+            const objetivo = destino?.isConnected && destino !== cuerpo ? destino
+                : cuerpo.querySelector("dialog[open]:modal [autofocus]");
+            if (!objetivo) return;
+            if (getComputedStyle(objetivo).visibility === "visible") objetivo.focus({preventScroll: true});
+            // Al cerrar un modal nativo, Chromium puede liberar el foco tras actualizar la vista.
+            if (reintentar && focoSuspendido()) setTimeout(restaurarFoco, 100, false);
+        }
+        setTimeout(restaurarFoco, 0, true);
     }
 
     async function comprobar() {

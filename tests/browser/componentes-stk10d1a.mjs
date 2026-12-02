@@ -294,7 +294,7 @@ try {
             document.dispatchEvent(new Event("visibilitychange"));
         }
     });
-    await telefono.getByRole("button", {name: "Volver a intentar"}).click();
+    await telefono.getByRole("button", {name: "Volver a intentar"}).press("Enter");
     await cambio.waitFor();
     await telefono.waitForFunction(() => document.activeElement.matches('#stockex-confirmacion-accion [value="cancelar"]'));
     await cambio.getByRole("button", {name: "Cancelar"}).click();
