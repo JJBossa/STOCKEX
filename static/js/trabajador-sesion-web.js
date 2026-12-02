@@ -133,6 +133,11 @@ async function enviar(evento, url) {
 
 self.addEventListener("fetch", evento => {
     const url = new URL(evento.request.url);
-    if (url.origin !== self.location.origin || url.pathname.startsWith("/static/")) return;
+    if (
+        url.origin !== self.location.origin
+        || url.pathname.startsWith("/static/")
+        || url.pathname === "/favicon.ico"
+        || url.pathname === "/manifest.webmanifest"
+    ) return;
     evento.respondWith(enviar(evento, url));
 });

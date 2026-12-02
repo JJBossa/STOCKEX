@@ -16,6 +16,7 @@ import os
 
 from django.core.management.utils import get_random_secret_key
 from .correo_cierre import correo_cierre_desde_entorno
+from .origen_publico import origen_publico_desde_entorno
 
 try:
     import dj_database_url
@@ -476,6 +477,7 @@ if CELERY_TASK_ALWAYS_EAGER:
 
 # Integración de correo de Caja mediante HTTPS.
 CORREO_CIERRE = correo_cierre_desde_entorno(os.environ)
+STOCKEX_PUBLIC_ORIGIN = origen_publico_desde_entorno(os.environ)
 if os.environ.get("CIERRE_CORREO_PROXY_HTTPS") == "true":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 

@@ -5,9 +5,10 @@ La nueva identidad se aplica en el acceso, la navegación, la bienvenida, la pes
 | Referencia | Commit |
 | --- | --- |
 | Base verificada en `origin/main` | `f667d05aba0a750254c35abbd335c018eb76a241` |
-| Implementación final | `2e7c3223c6920974a5b657c9bf65a9f35c3263fe` |
+| Implementación de la identidad visual | `2e7c3223c6920974a5b657c9bf65a9f35c3263fe` |
+| Entrega visual revisada antes de la corrección | `ef655fc7462a7aec7e119e03d9252df66eb4cb01` |
 
-La documentación y las capturas se entregan en el commit siguiente de la [rama de entrega](https://github.com/JJBossa/STOCKEX/commits/fix/stk-brand-01-logo-favicon/).
+La corrección del origen de correo y de las rutas públicas se entrega en la misma rama que la implementación y las capturas. [Historial de la rama](https://github.com/JJBossa/STOCKEX/commits/fix/stk-brand-01-logo-favicon/)
 
 ## Recursos preparados
 
@@ -40,10 +41,22 @@ Las versiones finales son raster. La compresión JPEG de origen limita el detall
 | Acceso y barra pública | `templates/navegacion/superior.html` elige la variante con el tema activo. `templates/inventario/login.html` hereda la barra. La barra autenticada presenta el título de la sección. |
 | Bienvenida y vista previa | `templates/navegacion/bienvenida.html` y `static/css/bienvenida.css` sustituyen la firma tipográfica por el logo de fondo oscuro. |
 | Pestaña y accesos directos | `templates/marca/iconos.html` se comparte entre `templates/base.html` y el admin de Django. Declara ICO, dos PNG, icono de Apple, manifiesto y color de tema. |
-| Manifiesto y favicon alternativo | `control_stock/urls.py` sirve `/manifest.webmanifest` como `application/manifest+json` y dirige `/favicon.ico` al recurso estático. El manifiesto resuelve iconos mediante la etiqueta `static` de Django. |
-| Correos HTML | `templates/marca/correo.html` aporta el logo oscuro a los mensajes de cierre y documento. El gráfico público usa HTTPS en el dominio de STOCKEX y texto alternativo cuando el lector bloquea imágenes. El rótulo del comercio sigue en el contenido del mensaje. |
+| Manifiesto y favicon alternativo | `control_stock/urls.py` sirve `/manifest.webmanifest` como `application/manifest+json` y dirige `/favicon.ico` a la URL que resuelve el almacenamiento estático de Django. El manifiesto usa el mismo almacenamiento para sus iconos. |
+| Correos HTML | `templates/marca/correo.html` comparte la firma de STOCKEX entre el cierre de caja, las cotizaciones y los comprobantes. El rótulo de La Previa sigue en el contenido del mensaje. |
 | Salidas impresas | `inventario/views_impresion.py` incorpora el monocromático negro en la firma del ticket térmico, con un máximo de 25 × 6 mm. El encabezado del ticket, los comprobantes A4 y las cotizaciones identifican a La Previa. |
 
-La ruta de recursos incluye la versión `stk-brand-01` y la hoja de estilos principal usa esa misma versión en su URL. `collectstatic` entrega los gráficos a WhiteNoise. El trabajador de sesión excluye `/static/` de su manejador de peticiones.
+La ruta de recursos incluye la versión `stk-brand-01` y la hoja de estilos principal usa esa misma versión en su URL. `collectstatic` entrega los gráficos a WhiteNoise.
+
+## Origen público de los correos
+
+Django lee `STOCKEX_PUBLIC_ORIGIN` al iniciar. Un dominio personalizado se puede configurar con esa variable. Cuando está vacía, Django usa `RENDER_EXTERNAL_URL`, la variable proporcionada por Render. Con el origen de producción indicado por el propietario, la URL del logo resuelve bajo `https://stockex-3wjf.onrender.com`.
+
+El origen debe contener HTTPS y un nombre de dominio. Se admite la barra final y se descartan valores con ruta, consulta, fragmento, credenciales o un puerto inválido. Un valor explícito inválido produce la firma textual **STOCKEX**, igual que la ausencia de origen. Con un origen válido, la etiqueta estática de Django resuelve el PNG, incluidos los nombres con huella de `collectstatic`. Un `STATIC_URL` absoluto se acepta para el logo cuando su origen también cumple la validación HTTPS.
+
+La generación del HTML usa la configuración del proceso y el almacenamiento estático. No usa cabeceras de la petición ni realiza consultas de red para preparar el logo. El texto alternativo identifica a STOCKEX en clientes que bloquean imágenes. Los mensajes en texto plano conservan su firma y los datos del comercio.
+
+## Acceso público de los iconos
+
+`inventario/sesion_web.py` reconoce las rutas con nombre `marca_favicon` y `marca_manifest` antes de verificar la credencial de pestaña. El trabajador de servicio deja pasar directamente `/favicon.ico` y `/manifest.webmanifest`, además de la exclusión existente para `/static/`. Las páginas y operaciones privadas siguen sujetas al control de sesión y a sus permisos.
 
 [Pruebas y capturas antes y después](../calidad/STK_BRAND_01_PROGRESO.md)

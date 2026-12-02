@@ -3,12 +3,31 @@
 | Referencia | Valor |
 | --- | --- |
 | Base confirmada en `origin/main` | `f667d05aba0a750254c35abbd335c018eb76a241` |
-| Commit final de implementación | `2e7c3223c6920974a5b657c9bf65a9f35c3263fe` |
+| Implementación visual | `2e7c3223c6920974a5b657c9bf65a9f35c3263fe` |
+| Base de la corrección previa al PR | `ef655fc7462a7aec7e119e03d9252df66eb4cb01` |
 | Entrega con evidencias | [fix/stk-brand-01-logo-favicon](https://github.com/JJBossa/STOCKEX/commits/fix/stk-brand-01-logo-favicon/) |
 
 La skill de inicio de STOCKEX no estaba disponible. Se siguieron las instrucciones del repositorio y se usaron Django local, SQLite temporal y perfiles sintéticos. La documentación de integración incluye las superficies, dimensiones, variantes y limitaciones de los doce archivos generados. [Integración y recursos](../funcionalidades/STK_BRAND_01_LOGO_FAVICON.md)
 
-## Resultados
+## Corrección previa al PR
+
+La firma de correo obtiene su origen HTTPS de `STOCKEX_PUBLIC_ORIGIN` o, cuando esa variable está vacía, de `RENDER_EXTERNAL_URL`. Con el origen de producción indicado, el HTML incluye la URL de `stockex-3wjf.onrender.com`. Con una configuración ausente o inválida, incluye una firma de texto. La prueba cubre el cierre de caja, la cotización y el comprobante de venta, incluidos el nombre La Previa y el mensaje en texto plano.
+
+El control de sesión permite las dos rutas públicas identificadas por nombre y el trabajador de servicio las deja pasar por su ruta exacta. El favicon usa la URL del almacenamiento estático al redirigir. Se conservaron los doce gráficos y todas las capturas de la revisión visual.
+
+| Comprobación de la corrección | Evidencia |
+| --- | --- |
+| Origen y correo | `tests/test_marca_stk_brand_01.py` prueba el dominio actual, la prioridad del dominio personalizado, el origen vacío o inválido, las cabeceras de cliente, la URL absoluta HTTPS de estáticos y la firma textual. Usa las funciones que generan los correos de cierre, cotización y venta. |
+| WhiteNoise con `DEBUG=False` | La prueba ejecuta `collectstatic` con el almacenamiento activo y con el backend de manifiesto comprimido que conserva solo nombres con huella. En ambos casos comprueba la ruta canónica `/favicon.ico`, su redirección, el manifiesto y los iconos estáticos para los tres estados de sesión y con cabeceras de recarga. Sin credencial de pestaña, Inicio redirige al acceso y la verificación de sesión devuelve 403. |
+| Chromium 156.0.8078.79 con Django | `tests/browser/sesiones-stk10c.mjs` comprueba los iconos y el manifiesto sin sesión, con pestaña autorizada y con solo la cookie, incluso tras una recarga por DevTools con caché omitida. El ensayo del favicon añade una consulta para evitar el tratamiento de la ruta canónica como una petición interna del navegador instrumentado. La prueba HTTP de Django cubre la ruta canónica exacta. También pasaron las regresiones de aislamiento, bloqueo de escrituras, recuperación y navegación de `tests/browser/sesiones-stk10c.mjs` y `tests/browser/navegacion-stk10e4b.mjs`. |
+| Suite dirigida de Django | 222 aprobadas y 4 omitidas en SQLite. Incluye las pruebas de branding, correo, navegación, impresión y seguridad de sesión. |
+| Suite completa de SQLite | 593 aprobadas y 17 omitidas. Las omisiones requieren características de PostgreSQL. |
+| Suite completa de PostgreSQL 17.12 | 609 aprobadas y 1 omitida por ser específica de SQLite. Pytest emitió un aviso al retirar la base temporal, porque había dos conexiones abiertas. La suite terminó con código 0. |
+| Comprobaciones estáticas | Django `check`, Flake8, Black, sintaxis JavaScript y `git diff --check`. |
+
+Las suites usan datos sintéticos y servicios locales. La configuración del dominio de producción se probó como entrada del proceso Django. La disponibilidad del PNG en un despliegue de producción y su visualización en un proveedor real de correo quedan fuera de esta verificación.
+
+## Resultados de la revisión visual original
 
 | Verificación | Resultado |
 | --- | --- |
