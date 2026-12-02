@@ -1,5 +1,6 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
+from django.contrib.staticfiles import finders
 from django.http import HttpResponse
 from django.db.models import Q
 from django.utils import timezone
@@ -427,7 +428,15 @@ def imprimir_ticket_venta_termica(request, venta_id):
     elements.append(Spacer(1, 5*mm))
     elements.append(Paragraph("¡Gracias por su compra!", style_center))
     elements.append(Spacer(1, 2*mm))
-    elements.append(Paragraph("--- STOCKEX ---", style_center))
+    elements.append(
+        RLImage(
+            finders.find("branding/stk-brand-01/stockex-logo-black.png"),
+            width=25 * mm,
+            height=6 * mm,
+            kind="proportional",
+            hAlign="CENTER",
+        )
+    )
     
     doc.build(elements)
     buffer.seek(0)

@@ -1,8 +1,11 @@
+{% load static %}
 <aside id="stockex-sidebar" class="offcanvas-lg offcanvas-start stockex-sidebar" tabindex="-1" aria-labelledby="stockex-sidebar-title">
     <div class="stockex-sidebar-head">
-        <a id="stockex-sidebar-title" class="stockex-brand" href="{% url 'inicio' %}" title="STOCKEX, inicio">
-            <span class="stockex-brand-mark"><i class="bi bi-box-seam" aria-hidden="true"></i></span>
-            <span class="stockex-nav-label">STOCKEX</span>
+        <a id="stockex-sidebar-title" class="stockex-brand" href="{% url 'inicio' %}" aria-label="STOCKEX" title="STOCKEX, inicio">
+            <img class="stockex-brand-logo" src="{% static 'branding/stk-brand-01/stockex-logo-dark.png' %}"
+                 width="569" height="142" alt="">
+            <img class="stockex-brand-mark" src="{% static 'branding/stk-brand-01/stockex-isotipo.png' %}"
+                 width="147" height="156" alt="">
         </a>
         <button class="stockex-icon-button stockex-sidebar-close" type="button" data-bs-dismiss="offcanvas"
                 data-bs-target="#stockex-sidebar" aria-label="Cerrar navegación">

@@ -1,3 +1,4 @@
+{% load static %}
 <header class="stockex-topbar">
     {% if user.is_authenticated %}
         <button id="stockex-nav-toggle" class="stockex-icon-button" type="button"
@@ -7,8 +8,10 @@
         <span id="stockex-section-title" class="stockex-section-title" data-section="{{ seccion.clave }}">{{ seccion.titulo }}</span>
     {% else %}
         <span class="stockex-brand stockex-guest-brand">
-            <span class="stockex-brand-mark"><i class="bi bi-box-seam" aria-hidden="true"></i></span>
-            STOCKEX
+            <img class="stockex-brand-logo stockex-brand-light" src="{% static 'branding/stk-brand-01/stockex-logo-light.png' %}"
+                 width="574" height="143" alt="STOCKEX">
+            <img class="stockex-brand-logo stockex-brand-dark" src="{% static 'branding/stk-brand-01/stockex-logo-dark.png' %}"
+                 width="569" height="142" alt="STOCKEX">
         </span>
     {% endif %}
     <div class="stockex-topbar-actions">

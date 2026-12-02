@@ -23,11 +23,9 @@
 }
 .stockex-bienvenida-contenido p { margin: 0; }
 .stockex-bienvenida-marca {
-    font-size: 28px;
-    font-weight: 700;
-    letter-spacing: 4px;
+    width: min(12rem, 70vw);
+    height: auto;
 }
-.stockex-bienvenida-marca span { color: var(--stockex-petroleo-claro); }
 .stockex-bienvenida-spinner {
     width: 36px;
     height: 36px;

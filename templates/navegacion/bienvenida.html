@@ -1,5 +1,7 @@
+{% load static %}
 <div class="stockex-bienvenida-contenido">
-    <p class="stockex-bienvenida-marca">STOCK<span>EX</span></p>
+    <img class="stockex-bienvenida-marca" src="{% static 'branding/stk-brand-01/stockex-logo-dark.png' %}"
+         width="569" height="142" alt="STOCKEX">
     <span class="stockex-bienvenida-spinner" aria-hidden="true"></span>
     <p class="stockex-bienvenida-mensaje" data-mensaje-bienvenida>{{ mensaje }}</p>
     <p class="stockex-bienvenida-estado">Preparando tu espacio de trabajo...</p>

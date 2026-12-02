@@ -18,9 +18,24 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from django.views.generic import RedirectView, TemplateView
 from inventario.views import login_view
 
 urlpatterns = [
+    path(
+        "favicon.ico",
+        RedirectView.as_view(
+            url=f"{settings.STATIC_URL}branding/stk-brand-01/stockex-favicon.ico",
+        ),
+    ),
+    path(
+        "manifest.webmanifest",
+        TemplateView.as_view(
+            template_name="marca/manifest.webmanifest",
+            content_type="application/manifest+json",
+        ),
+        name="marca_manifest",
+    ),
     path(
         "admin/login/",
         login_view,
