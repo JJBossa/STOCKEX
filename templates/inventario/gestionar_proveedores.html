@@ -64,7 +64,7 @@
                                             {% csrf_token %}
                                             <input type="hidden" name="eliminar" value="1">
                                             <input type="hidden" name="proveedor_id" value="{{ proveedor.id }}">
-                                            <button type="submit" class="btn btn-danger" aria-label="Eliminar proveedor {{ proveedor.nombre }}" data-confirmar="Eliminar proveedor" data-consecuencia="Se eliminará la ficha de este proveedor." data-procesando="Eliminando proveedor…">
+                                            <button type="submit" class="btn btn-danger" aria-label="Eliminar proveedor {{ proveedor.nombre }}" data-confirmar="Eliminar proveedor" data-confirmar-peligro data-consecuencia="Se eliminará la ficha de «{{ proveedor.nombre }}»." data-procesando="Eliminando proveedor…">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>

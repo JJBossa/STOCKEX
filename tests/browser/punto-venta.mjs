@@ -85,6 +85,7 @@ async function iniciarSesion(page, usuario) {
 async function salir(page) {
     const respuesta = await peticionWeb(page, "post", origen + "/logout/", {headers: {"X-CSRFToken": await token(page)}, maxRedirects: 0});
     assert.equal(respuesta.status(), 302);
+    await page.waitForURL(url => url.pathname === "/login/");
 }
 
 async function detallar(page) {
@@ -269,14 +270,22 @@ try {
     await prueba("carrito detallado sin guardar advierte al salir y conserva las líneas al cancelar", async () => {
         await (await buscar(page, "000019", "Agua con gas")).click();
         const antes = await ventas(admin);
+        const inicio = page.locator('#stockex-sidebar a[data-stockex-section="inicio"]');
+        const descartar = page.getByRole("dialog", {name: "Descartar cambios"});
+        await inicio.click();
+        await descartar.getByRole("button", {name: "Cancelar"}).click();
+        assert.equal(await control(page, "total").textContent(), "$1");
         const dialogo = page.waitForEvent("dialog").then(async aviso => {
             assert.equal(aviso.type(), "beforeunload");
             await aviso.dismiss();
         });
         await Promise.all([dialogo, page.evaluate(() => location.reload())]);
         assert.equal(await control(page, "total").textContent(), "$1");
-        await page.getByRole("button", {name: "Quitar Agua con gas"}).click();
+        await inicio.click();
+        await descartar.getByRole("button", {name: "Descartar cambios"}).click();
+        await page.waitForURL(origen + "/");
         await pos(page);
+        assert.equal(await page.getByRole("button", {name: "Quitar Agua con gas"}).count(), 0);
         assert.equal(await ventas(admin), antes);
     });
 
@@ -469,6 +478,7 @@ try {
         assert.equal(await cobro(page).isDisabled(), true);
         assert.equal(await ventas(admin), antes + 1);
         await control(page, "cerrar-intento").click();
+        await page.getByRole("dialog", {name: "Cerrar intento de venta"}).getByRole("button", {name: "Cerrar intento"}).click();
         await page.waitForFunction(() => document.querySelector("#pos-monto").value === "");
         assert.equal(await clave(page, usuario), null);
         assert.equal(await control(page, "monto").inputValue(), "");
@@ -553,7 +563,9 @@ try {
         await page.getByRole("dialog", {name: "Ayuda del punto de venta"}).waitFor();
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({state: "hidden"});
-        await page.waitForFunction(() => getComputedStyle(document.querySelector("#accesibilidad-controls")).opacity === "1");
+        await page.locator("#stockex-cuenta-toggle").click();
+        await page.locator("#stockex-cuenta-panel").getByText("Accesibilidad", {exact: true}).waitFor();
+        await page.keyboard.press("Escape");
         assert.equal(await page.locator(".primer-uso-mensaje").count(), 0);
         if (salida) {
             await mkdir(salida, {recursive: true});
@@ -607,7 +619,8 @@ async function medir(context) {
         await tab.waitForFunction(() => document.activeElement.id === "pos-monto");
         const inicial = await tab.evaluate(() => {
             const nav = performance.getEntriesByType("navigation")[0];
-            const js = performance.getEntriesByName(new URL("/static/js/punto-venta.js", location.href).href)[0];
+            const script = document.querySelector('script[src*="/js/punto-venta.js"]');
+            const js = performance.getEntriesByName(script.src)[0];
             return {carga: nav.loadEventEnd - nav.startTime, posJs: js.decodedBodySize};
         });
         tab.off("request", registrarPeticion);

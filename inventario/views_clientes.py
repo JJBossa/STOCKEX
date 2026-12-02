@@ -191,6 +191,8 @@ def editar_cliente(request, cliente_id):
     cliente = get_object_or_404(Cliente, pk=cliente_id)
     if cliente.principal_id:
         return HttpResponse("La ficha vinculada es de solo lectura.", status=409)
+    limite_original = cliente.limite_credito
+    activo_original = cliente.activo
     if request.method == "POST":
         for campo in (
             "nombre",
@@ -208,7 +210,13 @@ def editar_cliente(request, cliente_id):
     return render(
         request,
         "inventario/editar_cliente.html",
-        {"cliente": cliente, "errores": errores, "es_admin": True},
+        {
+            "cliente": cliente,
+            "limite_original": limite_original,
+            "activo_original": activo_original,
+            "errores": errores,
+            "es_admin": True,
+        },
     )
 
 

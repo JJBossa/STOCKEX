@@ -21,8 +21,9 @@ const entorno = {
     DOCUMENTOS_CORREO_HABILITADOS: 'false',
 };
 const capturas = process.env.STOCKEX_CAPTURAS;
-const vendedor = 'pos-vendedor-a';
-const admin = 'pos-administrador';
+const vendedor = 'Valentina.Fernandez.Gonzalez';
+const admin = 'Alejandro.Rodriguez.Montenegro';
+const nombreLargo = 'Administracion' + 'Operaciones'.repeat(12);
 let browser, django, origen;
 const log = [];
 const errores = [];
@@ -35,7 +36,7 @@ function gestionar(...argumentos) {
     return resultado.stdout;
 }
 
-async function contexto() {
+async function contexto({avisosPrimerUso = false} = {}) {
     const perfil = await browser.newContext({locale: 'pt-BR', reducedMotion: 'reduce'});
     if (process.env.POS_CDN_LOCAL) {
         await perfil.route('https://cdn.jsdelivr.net/**', ruta => {
@@ -46,6 +47,7 @@ async function contexto() {
     }
     await perfil.addCookies([{name: 'django_language', value: 'en', url: origen}]);
     await perfil.addInitScript(() => localStorage.setItem('altoContraste', 'true'));
+    if (!avisosPrimerUso) await perfil.addInitScript(() => localStorage.setItem('primer_uso_favoritos', 'true'));
     return perfil;
 }
 
@@ -83,6 +85,56 @@ async function sinDesborde(pagina, ancho, tema, nombre) {
         `${nombre}, ${tema}, ${ancho}: ${medida}`);
 }
 
+async function verificarBarra(pagina, usuario, ancho, tema) {
+    const cuenta = boton(pagina, 'cuenta');
+    const soporte = boton(pagina, 'soporte');
+    assert.equal(await cuenta.getAttribute('aria-label'), `Cuenta de ${usuario}`);
+    assert.equal(await soporte.getAttribute('aria-label'), 'Soporte');
+    assert.equal(await soporte.getAttribute('title'), 'Soporte');
+    assert.equal(await soporte.locator('.bi-question-circle').count(), 1);
+    assert.equal(await soporte.getByText('Soporte').isVisible(), ancho >= 576);
+    const nombre = cuenta.locator('.stockex-account-name');
+    assert.equal(await nombre.isVisible(), ancho >= 576);
+    if (ancho >= 576) {
+        assert.equal(await nombre.textContent(), usuario);
+        assert.ok(await nombre.evaluate(n => n.scrollWidth <= n.clientWidth + 1), `${usuario}, ${ancho}, ${tema}`);
+    }
+    const medidas = await pagina.locator('.stockex-topbar').evaluate(barra => {
+        const borde = barra.getBoundingClientRect();
+        const controles = [...barra.querySelectorAll('button[aria-controls]:not(.dropdown-item), #dark-mode-toggle')]
+            .map(n => n.getBoundingClientRect());
+        const titulo = barra.querySelector('.stockex-section-title').getBoundingClientRect();
+        return {
+            altura: borde.height,
+            alineados: controles.every(r => Math.abs((r.top + r.bottom) / 2 - (borde.top + borde.bottom) / 2) <= 1),
+            separados: controles.every((r, i) => r.left >= (controles[i - 1]?.right ?? borde.left) && r.right <= borde.right),
+            tituloLibre: titulo.left >= controles[0].right && titulo.right <= controles[1].left,
+        };
+    });
+    assert.deepEqual(medidas, {altura: 60, alineados: true, separados: true, tituloLibre: true}, `${ancho}, ${tema}`);
+}
+
+async function verificarTextosCuenta(cuenta, usuario, unaLinea = false) {
+    const nombre = cuenta.locator('.stockex-account-header strong');
+    assert.equal(await nombre.textContent(), usuario);
+    if (unaLinea) assert.equal(await nombre.evaluate(n => {
+        const texto = document.createRange();
+        texto.selectNodeContents(n);
+        return texto.getClientRects().length;
+    }), 1);
+    const recortados = await cuenta.evaluate(panel => {
+        const borde = panel.getBoundingClientRect();
+        return [...panel.querySelectorAll('.stockex-account-header strong, .stockex-account-header small, .dropdown-item')]
+            .filter(n => {
+                const texto = document.createRange();
+                texto.selectNodeContents(n);
+                return [...texto.getClientRects()].some(r => r.left < borde.left || r.right > borde.right || r.bottom > borde.bottom);
+            }).map(n => n.textContent.trim());
+    });
+    assert.deepEqual(recortados, []);
+    assert.equal(await cuenta.evaluate(n => n.scrollWidth <= n.clientWidth + 1), true);
+}
+
 async function axe(pagina, ambito) {
     if (!process.env.AXE_MODULE) return;
     if (!await pagina.evaluate(() => Boolean(window.axe))) await pagina.addScriptTag({path: process.env.AXE_MODULE});
@@ -102,11 +154,15 @@ async function foto(pagina, nombre) {
 try {
     gestionar('migrate', '--noinput', '--verbosity', '0');
     gestionar('shell', '-c', `
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from inventario.models import NotificacionUsuario
 from tests.browser.punto_venta_django import preparar_datos
 preparar_datos()
 admin = User.objects.get(username="pos-administrador")
+admin.username = "${admin}"
+admin.save(update_fields=["username"])
+User.objects.filter(username="pos-vendedor-a").update(username="${vendedor}")
+User.objects.create_user("${nombreLargo}", password="Prueba-local-STK04B!").groups.add(Group.objects.get(name="Administrador"))
 NotificacionUsuario.objects.bulk_create([
     NotificacionUsuario(usuario=admin, tipo="info", titulo=f"Aviso administrativo {i}", mensaje="Texto privado")
     for i in range(101)
@@ -214,7 +270,7 @@ NotificacionUsuario.objects.create(usuario=admin, tipo="soporte_admin", titulo="
     await comercial.keyboard.press('Escape');
     assert.equal(await cantidad.inputValue(), '2');
     await comercial.goto(origen + '/');
-    gestionar('shell', '-c', 'from django.contrib.auth.models import User; from inventario.models import NotificacionUsuario; NotificacionUsuario.objects.create(usuario=User.objects.get(username="pos-vendedor-a"), tipo="info", titulo="<b>Prueba literal</b>", mensaje="Detalle")');
+    gestionar('shell', '-c', `from django.contrib.auth.models import User; from inventario.models import NotificacionUsuario; NotificacionUsuario.objects.create(usuario=User.objects.get(username="${vendedor}"), tipo="info", titulo="<b>Prueba literal</b>", mensaje="Detalle")`);
     await abrir(comercial, 'notificaciones');
     await total(comercial, 1);
     await panel(comercial, 'notificaciones').getByText('<b>Prueba literal</b>').waitFor();
@@ -287,28 +343,44 @@ NotificacionUsuario.objects.create(usuario=admin, tipo="soporte_admin", titulo="
     await otra.close();
     console.log('OK administrador, 99+, cinco avisos con estado, fallo, reintento y sincronización entre pestañas');
 
-    for (const [rol, pagina, ruta] of [['vendedor', comercial, '/pos/'], ['administrador', operador, '/']]) {
+    for (const [rol, pagina, ruta, usuario] of [['vendedor', comercial, '/pos/', vendedor], ['administrador', operador, '/', admin]]) {
         await pagina.goto(origen + ruta);
         for (const ancho of [320, 390, 768, 1024, 1366]) {
             await pagina.setViewportSize({width: ancho, height: ancho < 768 ? 844 : 900});
             for (const [tema, nombreTema] of [['light', 'claro'], ['dark', 'oscuro']]) {
                 if (await pagina.locator('html').getAttribute('data-bs-theme') !== tema) await pagina.locator('#dark-mode-toggle').click();
+                await verificarBarra(pagina, usuario, ancho, tema);
                 for (const vista of ['notificaciones', 'soporte', 'cuenta']) {
                     await abrir(pagina, vista);
                     if (vista === 'notificaciones') await pagina.waitForFunction(
                         () => !document.querySelector('[data-notificaciones-estado]').textContent.startsWith('Cargando'),
                     );
                     await sinDesborde(pagina, ancho, tema, vista);
+                    if (vista === 'cuenta') await verificarTextosCuenta(panel(pagina, vista), usuario, ancho >= 390);
                     if (ancho === 320 || ancho === 1366) await axe(pagina, '.stockex-topbar');
                     if (vista === 'cuenta' && [390, 1366].includes(ancho)) {
                         await foto(pagina, `despues-${rol}-${ancho}-${nombreTema}`);
                     }
                     await pagina.keyboard.press('Escape');
                     await panel(pagina, vista).waitFor({state: 'hidden'});
+                    assert.equal(await pagina.locator(':focus').getAttribute('id'), `stockex-${vista}-toggle`);
                 }
             }
         }
         await pagina.setViewportSize({width: 320, height: 680});
+        await pagina.locator('#dark-mode-toggle').focus();
+        await pagina.keyboard.press('Tab');
+        assert.equal(await pagina.locator(':focus').getAttribute('id'), 'stockex-cuenta-toggle');
+        assert.equal(await boton(pagina, 'cuenta').evaluate(n => n.matches(':focus-visible')), true);
+        await pagina.keyboard.press('Enter');
+        await panel(pagina, 'cuenta').waitFor();
+        await pagina.keyboard.press('Tab');
+        assert.ok(await panel(pagina, 'cuenta').evaluate(n => n.contains(document.activeElement)));
+        await pagina.keyboard.press('Escape');
+        assert.equal(await pagina.locator(':focus').getAttribute('id'), 'stockex-cuenta-toggle');
+        await abrir(pagina, 'cuenta');
+        await pagina.locator('#stockex-section-title').click();
+        await panel(pagina, 'cuenta').waitFor({state: 'hidden'});
         await pagina.evaluate(() => localStorage.setItem('fontSize', '150'));
         await pagina.reload();
         await pagina.emulateMedia({forcedColors: 'active'});
@@ -320,6 +392,41 @@ NotificacionUsuario.objects.create(usuario=admin, tipo="soporte_admin", titulo="
         await pagina.emulateMedia({forcedColors: 'none'});
         console.log(`OK ${rol} · cinco anchos, ambos temas, foco y colores forzados con texto ampliado`);
     }
+
+    const perfilLargo = await contexto({avisosPrimerUso: true});
+    const cuentaLarga = await perfilLargo.newPage();
+    await entrar(cuentaLarga, nombreLargo);
+    for (const ancho of [320, 1366]) {
+        await cuentaLarga.setViewportSize({width: ancho, height: 844});
+        if (ancho === 1366) {
+            assert.ok(await cuentaLarga.locator('.stockex-account-name').evaluate(n =>
+                n.scrollWidth > n.clientWidth && getComputedStyle(n).textOverflow === 'ellipsis'));
+        }
+        await abrir(cuentaLarga, 'cuenta');
+        await sinDesborde(cuentaLarga, ancho, 'claro, nombre largo', 'cuenta');
+        await verificarTextosCuenta(panel(cuentaLarga, 'cuenta'), nombreLargo);
+        if (ancho === 1366) {
+            await cuentaLarga.locator('.primer-uso-mensaje').waitFor();
+            assert.ok(await panel(cuentaLarga, 'cuenta').locator('.stockex-account-header strong').evaluate(n => {
+                const r = n.getBoundingClientRect();
+                return n.contains(document.elementFromPoint(r.right - 8, r.top + 12));
+            }));
+        }
+        await cuentaLarga.keyboard.press('Escape');
+    }
+    await cuentaLarga.setViewportSize({width: 320, height: 280});
+    await abrir(cuentaLarga, 'cuenta');
+    const panelLargo = panel(cuentaLarga, 'cuenta');
+    await panelLargo.getByText('Accesibilidad', {exact: true}).click();
+    await sinDesborde(cuentaLarga, 320, 'claro, altura reducida', 'cuenta');
+    const salir = panelLargo.getByRole('button', {name: 'Cerrar sesión'});
+    await salir.scrollIntoViewIfNeeded();
+    assert.ok(await salir.evaluate(n => {
+        const r = n.getBoundingClientRect();
+        return n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }));
+    await perfilLargo.close();
+    console.log('OK nombre largo con elipsis en el botón, nombre completo en el menú y desplazamiento con altura reducida');
 
     await abrir(operador, 'cuenta');
     await Promise.all([operador.waitForURL(origen + '/login/'), panel(operador, 'cuenta').getByRole('button', {name: 'Cerrar sesión'}).click()]);

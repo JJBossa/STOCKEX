@@ -20,7 +20,11 @@
     <div class="col-md-8 mx-auto">
         <div class="card">
             <div class="card-body">
-                <form method="post" data-procesando="Guardando cambios…">
+                <form method="post" data-proteger-cambios data-validar-numeros data-procesando="Guardando cambios…"
+                      data-confirmar="Actualizar condiciones del cliente" data-accion-confirmacion="Guardar condiciones"
+                      data-consecuencia="El límite de crédito y el estado de esta ficha se aplicarán a las próximas operaciones."
+                      data-confirmar-cambios="limite_credito activo" data-confirmar-campos="nombre limite_credito activo"
+                      data-valor-limite_credito="{{ limite_original|unlocalize }}" data-valor-activo="{{ activo_original|yesno:'true,false' }}">
                     {% csrf_token %}
                     {% if errores %}
                     {% include "retroalimentacion/aviso.html" with nivel="error" texto="Revisa los campos destacados antes de continuar." only %}
@@ -28,7 +32,7 @@
                     <div class="row mb-3">
                         <div class="col-md-8">
                             <label class="form-label" for="cliente-nombre">Nombre o razón social (obligatorio)</label>
-                            <input type="text" name="nombre" id="cliente-nombre" {% if errores.nombre %}aria-invalid="true" aria-describedby="cliente-nombre-error"{% endif %} class="form-control" value="{{ cliente.nombre }}" required>
+                            <input type="text" name="nombre" id="cliente-nombre" {% if errores.nombre %}aria-invalid="true" aria-describedby="cliente-nombre-error"{% endif %} class="form-control" value="{{ cliente.nombre }}" required data-validar-texto="Ingresa el nombre del cliente.">
                             {% if errores.nombre %}<div class="text-danger" id="cliente-nombre-error">{{ errores.nombre|join:" " }}</div>{% endif %}
                         </div>
                         <div class="col-md-4">

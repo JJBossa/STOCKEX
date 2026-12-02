@@ -55,14 +55,15 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
 }
 
 .stockex-topbar {
+    --stockex-topbar-gutter: clamp(.875rem, 2vw, 1.75rem);
     position: sticky;
     top: 0;
-    z-index: 1020;
+    z-index: 1030;
     display: flex;
     align-items: center;
     gap: var(--stockex-espacio-3);
     min-height: var(--stockex-barra-alto);
-    padding: var(--stockex-espacio-2) clamp(.875rem, 2vw, 1.75rem);
+    padding: var(--stockex-espacio-2) var(--stockex-topbar-gutter);
     background: var(--stockex-superficie);
     border-bottom: 1px solid var(--stockex-borde);
 }
@@ -73,7 +74,12 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
     white-space: nowrap;
 }
 .stockex-section-title { min-width: 0; font-weight: 650; font-size: var(--stockex-texto-sm); }
-.stockex-topbar-actions { display: flex; gap: var(--stockex-espacio-2); margin-inline-start: auto; flex: none; }
+.stockex-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--stockex-espacio-2);
+    margin-inline-start: auto;
+}
 
 .stockex-icon-button, .stockex-account {
     display: inline-flex;
@@ -90,10 +96,20 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
     line-height: 1.2;
 }
 .stockex-icon-button:hover, .stockex-icon-button.show, .stockex-account:hover, .stockex-account.show { background: var(--stockex-hover); }
-.stockex-account { font-size: var(--stockex-texto-sm); font-weight: 600; }
-.stockex-account-name { max-width: 18ch; }
-/* Los tres paneles se anclan al borde de la barra y comparten el espacio disponible. */
+.stockex-topbar .stockex-icon-button { display: flex; flex: none; }
+.stockex-account, .stockex-support-toggle { font-size: var(--stockex-texto-sm); font-weight: 600; }
+.stockex-support-toggle .bi { color: var(--stockex-enlace); font-size: 1.125rem; line-height: 1; }
+.stockex-account {
+    display: flex;
+    max-width: 100%;
+    padding-inline: var(--stockex-espacio-3);
+    border-color: var(--stockex-borde);
+}
+.stockex-account.dropdown-toggle::after { flex: none; margin-inline-start: 0; }
+.stockex-account-name { min-width: 0; max-width: 34ch; }
+/* Los paneles se anclan a la barra para aprovechar su ancho en pantallas pequeñas. */
 .stockex-topbar-dropdown { position: static; }
+.stockex-account-dropdown { min-width: 5rem; }
 .stockex-topbar .stockex-topbar-panel {
     inset: calc(100% + .375rem) var(--stockex-espacio-2) auto auto;
     width: min(23rem, calc(100% - var(--stockex-espacio-4)));
@@ -103,7 +119,14 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
     border-color: var(--stockex-borde);
     border-radius: var(--stockex-radio);
 }
-.stockex-topbar .stockex-account-menu { width: min(17rem, calc(100% - var(--stockex-espacio-4))); }
+.stockex-topbar .stockex-account-menu {
+    --bs-dropdown-min-width: 0;
+    --bs-dropdown-item-padding-x: var(--stockex-espacio-3);
+    --bs-dropdown-item-padding-y: var(--stockex-espacio-2);
+    inset-inline-end: var(--stockex-topbar-gutter);
+    width: min(24rem, calc(100% - 2 * var(--stockex-topbar-gutter)));
+    padding: var(--stockex-espacio-2);
+}
 .stockex-topbar-panel .dropdown-item {
     min-height: var(--stockex-control);
     align-content: center;
@@ -118,7 +141,7 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
 .stockex-panel-status { color: var(--stockex-texto-secundario); }
 .stockex-panel-status:empty { display: none; }
 .stockex-panel-footer { border-top: 1px solid var(--stockex-borde); margin-top: var(--stockex-espacio-1); }
-.stockex-support-item, .stockex-accessibility-summary {
+.stockex-support-item, .stockex-account-menu .dropdown-item {
     display: flex;
     align-items: center;
     gap: var(--stockex-espacio-2);
@@ -127,7 +150,14 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
     display: block;
     color: var(--stockex-texto-secundario);
 }
-.stockex-support-item .bi, .stockex-accessibility-summary .bi { flex: none; }
+.stockex-support-item .bi, .stockex-account-menu .dropdown-item .bi { flex: none; }
+.stockex-account-menu .dropdown-item .bi {
+    width: 1.125em;
+    margin-inline-end: 0;
+    line-height: 1;
+    text-align: center;
+}
+.stockex-account-menu .dropdown-item { border-radius: var(--stockex-radio-sm); }
 .stockex-accessibility-summary { list-style: none; }
 .stockex-accessibility-summary::-webkit-details-marker { display: none; }
 .stockex-account-menu details[open] .bi-chevron-down { transform: rotate(180deg); }
@@ -135,10 +165,13 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
     display: flex;
     align-items: center;
     gap: var(--stockex-espacio-3);
-    padding: var(--stockex-espacio-3) var(--stockex-espacio-4);
-    margin-bottom: var(--stockex-espacio-1);
+    padding: var(--stockex-espacio-2) var(--stockex-espacio-3) var(--stockex-espacio-3);
+    margin-bottom: var(--stockex-espacio-2);
     border-bottom: 1px solid var(--stockex-borde);
 }
+.stockex-account-identity { min-width: 0; overflow-wrap: anywhere; }
+.stockex-account-identity strong, .stockex-account-identity small { display: block; }
+.stockex-account-identity small { margin-top: var(--stockex-espacio-1); color: var(--stockex-texto-secundario); }
 .stockex-avatar {
     display: inline-grid;
     place-items: center;
@@ -152,6 +185,7 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
     font-weight: 700;
 }
 .stockex-account-header .stockex-avatar { width: 2.25rem; height: 2.25rem; }
+.stockex-account-menu .stockex-panel-footer { margin-top: var(--stockex-espacio-2); padding-top: var(--stockex-espacio-2); }
 .stockex-signout { color: var(--stockex-error); }
 .stockex-signout:hover, .stockex-signout:focus { color: var(--stockex-error); }
 .stockex-account-settings { display: grid; gap: var(--stockex-espacio-2); padding: var(--stockex-espacio-2) var(--stockex-espacio-4); }
@@ -330,9 +364,10 @@ h3, .h3, h4, .h4, h5, .h5 { font-size: var(--stockex-texto-md); font-weight: 650
     :root:not(.stockex-js) .stockex-nav ul { display: flex; flex-wrap: wrap; gap: var(--stockex-espacio-2); }
 }
 @media (max-width: 575.98px) {
-    .stockex-account-name, .stockex-account.dropdown-toggle::after { display: none; }
-    .stockex-topbar { gap: .375rem; padding: .375rem .5rem; }
-    .stockex-topbar-actions { gap: .25rem; }
+    .stockex-account-name, .stockex-account.dropdown-toggle::after, .stockex-support-label { display: none; }
+    .stockex-topbar { --stockex-topbar-gutter: .5rem; gap: .375rem; padding-block: .375rem; }
+    .stockex-topbar-actions { flex: none; gap: .25rem; }
+    .stockex-account-dropdown { min-width: 0; }
     .stockex-topbar :is(.stockex-icon-button, .stockex-account) {
         min-width: 44px;
         min-height: 44px;
@@ -1018,9 +1053,29 @@ dialog::backdrop { background: var(--stockex-overlay); }
 }
 
 .primer-uso-mensaje { border-inline-start: 4px solid var(--stockex-info); }
+body:has(.stockex-topbar-panel.show) > .primer-uso-mensaje {
+    /* El aviso de primer uso declara su capa en línea. */
+    z-index: 1025 !important;
+}
 .spin { display: inline-block; animation: stockex-giro 1s linear infinite; }
 
-/* Mantiene privada la página mientras se comprueba la sesión. */
-body[data-stockex-sesion-pendiente] > :not(#stockex-verificacion-sesion) {
-    display: none !important;
+.stockex-verificacion-sesion {
+    position: fixed;
+    inset: auto var(--stockex-espacio-3) var(--stockex-espacio-3) auto;
+    z-index: 1095;
+    width: min(23rem, calc(100% - 2 * var(--stockex-espacio-3)));
+    margin: 0;
+    padding: var(--stockex-espacio-3);
+    border: 1px solid var(--stockex-borde);
+    border-radius: var(--stockex-radio);
+    background: var(--stockex-superficie);
+    box-shadow: var(--stockex-sombra-elevada);
+}
+.stockex-verificacion-sesion .alert { margin-bottom: 0; }
+.stockex-verificacion-sesion button { margin-top: var(--stockex-espacio-2); }
+/* Preserva la posición de desplazamiento incluso cuando es necesario ocultar el documento. */
+body[data-stockex-sesion-pendiente]:not([data-stockex-sesion-pendiente="visible"]) > :not(#stockex-verificacion-sesion),
+body[data-stockex-sesion-pendiente]:not([data-stockex-sesion-pendiente="visible"]) > :not(#stockex-verificacion-sesion) *,
+body[data-stockex-sesion-pendiente]:not([data-stockex-sesion-pendiente="visible"]) dialog::backdrop {
+    visibility: hidden !important;
 }

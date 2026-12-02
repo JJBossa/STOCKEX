@@ -62,7 +62,7 @@ document.addEventListener('keydown', function(e) {
         const destino = destinos[key] && document.querySelector(destinos[key]);
         if (destino) {
             e.preventDefault();
-            window.location.href = destino.href;
+            destino.click();
         }
     }
 
@@ -303,21 +303,63 @@ document.addEventListener('shown.bs.modal', evento => {
 });
 
 const scriptMejoras = document.currentScript;
-if (document.querySelector('[data-rango-fechas], [data-reporte-programado], [data-linea-factura], [data-validar-texto]')) {
-    import(new URL('./validacion-formularios.js', scriptMejoras.src));
+if (document.querySelector('[data-rango-fechas], [data-reporte-programado], [data-linea-factura], [data-validar-texto], [data-validar-numeros]')) {
+    import(new URL('./validacion-formularios.js?v=stk10e4c', scriptMejoras.src));
 }
 
-function stockexConfirmar({titulo, detalle, accion}) {
+function stockexConfirmar({titulo, detalle, accion, resumen = '', peligro = false, origen = document.activeElement}) {
     const dialogo = document.getElementById('stockex-confirmacion-accion');
-    if (!dialogo || dialogo.open) return Promise.resolve(false);
+    const pendiente = () => document.body.hasAttribute('data-stockex-sesion-pendiente');
+    if (!dialogo || dialogo.open || pendiente()) return Promise.resolve(false);
     dialogo.querySelector('h2').textContent = titulo;
-    dialogo.querySelector('p').textContent = detalle;
-    dialogo.querySelector('[data-aceptar]').textContent = accion;
+    dialogo.querySelector('#stockex-confirmacion-detalle').textContent = detalle;
+    const contexto = dialogo.querySelector('#stockex-confirmacion-resumen');
+    contexto.textContent = resumen;
+    contexto.hidden = !resumen;
+    const aceptar = dialogo.querySelector('[data-aceptar]');
+    aceptar.classList.toggle('btn-danger', peligro);
+    aceptar.classList.toggle('btn-primary', !peligro);
+    aceptar.querySelector('i').hidden = !peligro;
+    aceptar.querySelector('span').textContent = accion;
     dialogo.returnValue = '';
     dialogo.showModal();
     return new Promise(resolve => {
-        dialogo.addEventListener('close', () => resolve(dialogo.returnValue === 'confirmar'), {once: true});
+        dialogo.addEventListener('close', () => {
+            origen?.focus({preventScroll: true});
+            resolve(dialogo.returnValue === 'confirmar' && !pendiente());
+        }, {once: true});
     });
+}
+
+function requiereConfirmacion(formulario, datos) {
+    if (!datos.confirmar) return false;
+    if (datos.confirmarCambios) {
+        return datos.confirmarCambios.split(' ').some(nombre => {
+            const campo = formulario.elements.namedItem(nombre);
+            const original = formulario.getAttribute(`data-valor-${nombre}`) ?? campo.defaultValue;
+            if (campo.type === 'checkbox') return campo.checked !== (original === undefined ? campo.defaultChecked : original === 'true');
+            if (campo.type === 'number' && original && campo.value) return Number(campo.value) !== Number(original);
+            return campo.value !== original;
+        });
+    }
+    if (datos.confirmarValor) {
+        const [nombre, ...valores] = datos.confirmarValor.split(' ');
+        const campo = formulario.elements.namedItem(nombre);
+        return campo && valores.includes(campo.type === 'checkbox' ? String(campo.checked) : campo.value);
+    }
+    return true;
+}
+
+function resumenConfirmacion(formulario, datos) {
+    if (!datos.confirmarCampos) return '';
+    return datos.confirmarCampos.split(' ').map(nombre => {
+        const campo = formulario.elements.namedItem(nombre);
+        if (!campo) return '';
+        const etiqueta = campo.labels?.[0]?.textContent.trim().replace(/\s+/g, ' ').replace(/ \(obligatorio\)$/, '');
+        const valor = campo.type === 'checkbox' ? (campo.checked ? 'Sí' : 'No')
+            : campo.selectedOptions?.[0]?.textContent.trim() || campo.value || 'Sin valor';
+        return etiqueta ? `${etiqueta} · ${valor}` : valor;
+    }).filter(Boolean).join(' / ');
 }
 
 const confirmacionesStockex = new WeakSet();
@@ -325,10 +367,12 @@ document.addEventListener('submit', async evento => {
     const formulario = evento.target;
     const boton = evento.submitter;
     const datos = boton?.dataset.confirmar ? boton.dataset : formulario.dataset;
-    if (!datos.confirmar || evento.defaultPrevented || confirmacionesStockex.has(formulario)) return;
+    if (evento.defaultPrevented || confirmacionesStockex.has(formulario) || !requiereConfirmacion(formulario, datos)) return;
     evento.preventDefault();
+    evento.stopPropagation();
     const aceptada = await stockexConfirmar({
-        titulo: datos.confirmar, detalle: datos.consecuencia, accion: datos.confirmar,
+        titulo: datos.confirmar, detalle: datos.consecuencia, accion: datos.accionConfirmacion || datos.confirmar,
+        resumen: resumenConfirmacion(formulario, datos), peligro: 'confirmarPeligro' in datos, origen: boton || document.activeElement,
     });
     if (!aceptada || !formulario.isConnected || (boton && (boton.form !== formulario || boton.disabled))) return;
     confirmacionesStockex.add(formulario);
@@ -338,6 +382,46 @@ document.addEventListener('submit', async evento => {
         confirmacionesStockex.delete(formulario);
     }
 }, true);
+
+const borradoresStockex = new WeakMap();
+function datosBorradorStockex(formulario) {
+    return JSON.stringify([...new FormData(formulario)].filter(([clave]) => clave !== 'csrfmiddlewaretoken')
+        .map(([clave, valor]) => [clave, valor instanceof File ? [valor.name, valor.size, valor.name ? valor.lastModified : 0] : valor]));
+}
+
+function protegerBorradorStockex(formulario, pendiente, confirmarSalida) {
+    if (!pendiente) {
+        const inicial = datosBorradorStockex(formulario);
+        pendiente = () => inicial !== datosBorradorStockex(formulario);
+    }
+    borradoresStockex.set(formulario, {pendiente, confirmarSalida});
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    for (const formulario of document.querySelectorAll('form[data-proteger-cambios]')) {
+        if (!borradoresStockex.has(formulario)) protegerBorradorStockex(formulario);
+    }
+});
+
+document.addEventListener('click', async evento => {
+    const enlace = evento.target.closest('a[href]');
+    if (evento.defaultPrevented || !enlace || evento.button !== 0 || evento.ctrlKey || evento.metaKey
+        || evento.shiftKey || evento.altKey || enlace.matches('[download], [data-bs-toggle], [data-soporte-abrir]')
+        || (enlace.target && enlace.target !== '_self')) return;
+    const destino = new URL(enlace.href);
+    if (destino.origin !== location.origin || destino.pathname === location.pathname && destino.search === location.search) return;
+    const cambios = [...document.querySelectorAll('form[data-proteger-cambios]')]
+        .map(formulario => borradoresStockex.get(formulario)).filter(borrador => borrador?.pendiente());
+    if (!cambios.length) return;
+    evento.preventDefault();
+    if (await stockexConfirmar({
+        titulo: 'Descartar cambios', detalle: 'Si sales de esta página, perderás los cambios que todavía no has guardado.',
+        accion: 'Descartar cambios', peligro: true, origen: enlace,
+    })) {
+        cambios.forEach(borrador => borrador.confirmarSalida?.());
+        location.assign(destino);
+    }
+});
 
 // Los formularios HTML conservan el nombre y el valor del botón que se envía.
 const enviosStockex = new Map();

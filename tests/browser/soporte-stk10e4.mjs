@@ -244,6 +244,17 @@ try {
     await pagina.getByLabel('Agregar información').fill('Ocurre desde hoy en la mañana.');
     await pagina.getByRole('button', {name: 'Enviar información'}).click();
     await pagina.getByText('Ocurre desde hoy en la mañana.').waitFor();
+    await operador.reload();
+    await operador.getByLabel('Respuesta al vendedor').fill('Prueba de resolución del reporte.');
+    await operador.getByLabel('Estado', {exact: true}).selectOption('resuelto');
+    await operador.getByRole('button', {name: 'Guardar seguimiento'}).click();
+    const resolver = operador.getByRole('dialog', {name: 'Cambiar estado del reporte'});
+    await resolver.getByText(/Resuelto/).waitFor();
+    await resolver.getByRole('button', {name: 'Cancelar'}).click();
+    assert.equal(await operador.getByLabel('Respuesta al vendedor').inputValue(), 'Prueba de resolución del reporte.');
+    await operador.getByRole('button', {name: 'Guardar seguimiento'}).click();
+    await resolver.getByRole('button', {name: 'Guardar estado'}).click();
+    await operador.getByText('Prueba de resolución del reporte.', {exact: true}).waitFor();
     assert.equal(finanzas(), integridad);
     console.log('OK notificaciones autorizadas, respuesta administrativa y seguimiento del vendedor');
 

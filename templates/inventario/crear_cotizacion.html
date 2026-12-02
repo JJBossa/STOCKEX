@@ -17,7 +17,7 @@
         <p>Hay un envío pendiente. Recupéralo para verificar si la cotización ya quedó guardada.</p>
         <button id="cotizacion-recuperar" type="button" class="btn btn-outline-secondary">Recuperar cotización</button>
     </div>
-    <form id="cotizacion-formulario" method="post" data-cliente-url="{% url 'buscar_clientes_cotizacion' %}"
+    <form id="cotizacion-formulario" method="post" data-proteger-cambios data-cliente-url="{% url 'buscar_clientes_cotizacion' %}"
           data-cuenta="{{ user.pk }}" data-detalle="{% url 'detalle_cotizacion' 0 %}"
           data-max-lineas="{{ max_lineas|stringformat:'d' }}" data-max-cantidad="{{ max_cantidad|stringformat:'d' }}"
           data-max-subtotal-linea="{{ max_subtotal_linea|stringformat:'d' }}" data-buscador-manual>

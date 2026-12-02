@@ -1,4 +1,4 @@
-<div class="dropdown stockex-topbar-dropdown">
+<div class="dropdown stockex-topbar-dropdown stockex-account-dropdown">
     <button class="stockex-account dropdown-toggle" type="button" id="stockex-cuenta-toggle" data-bs-toggle="dropdown"
             data-bs-display="static" data-bs-auto-close="outside" aria-expanded="false" aria-controls="stockex-cuenta-panel"
             aria-label="Cuenta de {{ user.get_username }}" title="Cuenta de {{ user.get_username }}">
@@ -8,9 +8,9 @@
     <section id="stockex-cuenta-panel" class="dropdown-menu stockex-topbar-panel stockex-account-menu" aria-label="Cuenta de {{ user.get_username }}">
         <div class="stockex-account-header">
             <span class="stockex-avatar" aria-hidden="true">{{ user.get_username|upper|first }}</span>
-            <div class="text-break">
+            <div class="stockex-account-identity">
                 <strong>{{ user.get_username }}</strong>
-                {% if rol_navegacion %}<small class="d-block text-body-secondary">{{ rol_navegacion }}</small>{% endif %}
+                {% if rol_navegacion %}<small>{{ rol_navegacion }}</small>{% endif %}
             </div>
         </div>
         <ul class="list-unstyled mb-0">

@@ -69,7 +69,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
+    "inventario.sesion_web.SesionConReferenciaWeb",
     "django.middleware.locale.LocaleMiddleware",  # Para multi-idioma
     "django.middleware.common.CommonMiddleware",
     "inventario.soporte_http.LimiteCargaSoporte",

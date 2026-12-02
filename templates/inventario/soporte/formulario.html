@@ -1,4 +1,4 @@
-<form action="{% url 'soporte_nuevo' %}" method="post" enctype="multipart/form-data" data-soporte-form>
+<form action="{% url 'soporte_nuevo' %}" method="post" enctype="multipart/form-data" data-soporte-form data-proteger-cambios>
     {% csrf_token %}
     {{ form.envio }}
     {% include "inventario/soporte/errores.html" %}

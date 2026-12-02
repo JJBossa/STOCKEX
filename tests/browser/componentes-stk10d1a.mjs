@@ -113,6 +113,9 @@ try {
     await pagina.goto(origen + "/caja/");
     await pagina.locator("#caja-inicial").fill("1000");
     await pagina.getByRole("button", {name: "Abrir caja", exact: true}).click();
+    await pagina.getByRole("dialog", {name: "Abrir caja"}).getByText(/\$1\.000/).waitFor();
+    await foto(pagina, "confirmacion-apertura");
+    await pagina.getByRole("button", {name: "Confirmar apertura", exact: true}).click();
     const dialogo = await revisarCierre(pagina);
     const corto = await geometria(dialogo);
     assert.equal(corto.estilo, "fixed");
@@ -268,6 +271,40 @@ try {
     ]);
     await fila.waitFor({state: "detached"});
     console.log("OK confirmación compartida de eliminación, cancelación por teclado y envío confirmado por Django");
+
+    const producto = django("shell", "-c", "from inventario.models import Producto; print(Producto.objects.get(sku='000020').pk)");
+    const edicion = origen + `/editar-producto/${producto}/`;
+    await telefono.goto(edicion);
+    const precio = telefono.locator("#id_precio");
+    const guardar = telefono.locator('form[data-confirmar-cambios] button[type="submit"]');
+    const consultarPrecio = () => django("shell", "-c", "from inventario.models import Producto; print(Producto.objects.get(sku='000020').precio)");
+    const cambio = telefono.getByRole("dialog", {name: "Actualizar precios o existencias"});
+    await precio.fill("-1");
+    await guardar.click();
+    assert.match(await telefono.locator("#id_precio-error-campo").textContent(), /Ingresa un valor desde/);
+    assert.equal(await cambio.isVisible(), false);
+    await precio.fill("1900");
+    await guardar.click();
+    await cambio.getByText(/Precio de Venta.*1900/).waitFor();
+    await cambio.getByRole("button", {name: "Cancelar"}).focus();
+    await movil.route("**/sesion/vigente/", ruta => ruta.fulfill({status: 503}), {times: 1});
+    await telefono.evaluate(() => {
+        for (const value of [true, false]) {
+            Object.defineProperty(document, "hidden", {value, configurable: true});
+            document.dispatchEvent(new Event("visibilitychange"));
+        }
+    });
+    await telefono.getByRole("button", {name: "Volver a intentar"}).press("Enter");
+    await cambio.waitFor();
+    await telefono.waitForFunction(() => document.activeElement.matches('#stockex-confirmacion-accion [value="cancelar"]'));
+    await cambio.getByRole("button", {name: "Cancelar"}).click();
+    assert.equal(await precio.inputValue(), "1900");
+    assert.equal(consultarPrecio(), "1700");
+    await guardar.click();
+    await cambio.getByRole("button", {name: "Guardar cambios"}).click();
+    await telefono.waitForURL(origen + "/");
+    assert.equal(consultarPrecio(), "1900");
+    console.log("OK validación preventiva de precio, recuperación del foco tras desconexión, cancelación y guardado");
 
     assert.deepEqual(errores, []);
 } finally {

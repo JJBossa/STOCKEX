@@ -17,7 +17,9 @@
 
 <div class="card stockex-formulario">
     <div class="card-body">
-        <form method="post" data-procesando="Guardando cambios…">
+        <form method="post" data-procesando="Guardando cambios…" data-proteger-cambios
+              {% if usuario.is_active %}data-confirmar="Desactivar usuario" data-confirmar-valor="is_active false" data-confirmar-peligro
+              data-consecuencia="«{{ usuario.username }}» perderá el acceso a STOCKEX al guardar."{% endif %}>
             {% csrf_token %}
             {% include "retroalimentacion/errores_formulario.html" %}
             

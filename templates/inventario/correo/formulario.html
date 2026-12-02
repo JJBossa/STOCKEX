@@ -10,7 +10,10 @@
     {% if form and activa %}
     <section class="card card-body mb-4" aria-labelledby="correo-envio">
         <h2 id="correo-envio" class="h5">Enviar por correo</h2>
-        <form method="post" data-procesando="Registrando envío…">
+        <form method="post" data-procesando="Registrando envío…" data-proteger-cambios
+              data-confirmar="Programar envío" data-accion-confirmacion="Programar envío"
+              data-consecuencia="El PDF de {{ etiqueta }} {{ numero }} quedará en cola para enviarse al destinatario indicado."
+              data-confirmar-campos="destinatario">>
             {% csrf_token %}
             {{ form.solicitud }}
             {% if form.non_field_errors or form.solicitud.errors %}

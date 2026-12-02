@@ -197,6 +197,7 @@
                 const formulario = html.querySelector('[data-soporte-form]');
                 if (!formulario) throw new Error();
                 cuerpo.replaceChildren(formulario);
+                protegerBorradorStockex(formulario);
                 preparar(formulario, ({id}) => {
                     mensajeDialogo(`Reporte enviado. Identificador ${id}. Puedes seguirlo en Mis reportes.`, 'alert alert-success text-break mb-0', 'status');
                 });

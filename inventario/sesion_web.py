@@ -2,6 +2,7 @@ from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.auth.views import redirect_to_login
+from django.contrib.sessions.middleware import SessionMiddleware
 from django.contrib.staticfiles import finders
 from django.http import FileResponse, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.utils.cache import add_never_cache_headers
@@ -12,6 +13,7 @@ from django.views.decorators.http import require_GET
 
 CLAVE_ARRANQUE = "stockex_arranque_web"
 CABECERA_PESTANA = "X-Stockex-Tab"
+COOKIE_REFERENCIA = "stockex_referencia_web"
 RUTAS_PUBLICAS = {
     "login",
     "login_administracion",
@@ -76,6 +78,34 @@ def referencia_sesion(request):
     return salted_hmac(
         "stockex.sesion-web.v1", request.session.session_key, algorithm="sha256"
     ).hexdigest()
+
+
+class SesionConReferenciaWeb(SessionMiddleware):
+    def process_response(self, request, response):
+        response = super().process_response(request, response)
+        cookie = response.cookies.get(settings.SESSION_COOKIE_NAME)
+        if cookie is None:
+            return response
+        # Solo cambia junto a la cookie de sesión, incluso si llegan respuestas en otro orden.
+        referencia = referencia_sesion(request) if cookie.value else ""
+        if referencia:
+            response.set_cookie(
+                COOKIE_REFERENCIA,
+                referencia,
+                expires=cookie["expires"] or None,
+                path=cookie["path"],
+                domain=cookie["domain"] or None,
+                secure=bool(cookie["secure"]),
+                samesite=cookie["samesite"] or None,
+            )
+        else:
+            response.delete_cookie(
+                COOKIE_REFERENCIA,
+                path=cookie["path"],
+                domain=cookie["domain"] or None,
+                samesite=cookie["samesite"] or None,
+            )
+        return response
 
 
 @never_cache

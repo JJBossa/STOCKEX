@@ -14,7 +14,7 @@
             <div class="card-body p-4">
 
 
-                <form method="post" enctype="multipart/form-data" data-procesando="Guardando producto…">
+                <form method="post" data-proteger-cambios data-validar-numeros enctype="multipart/form-data" data-procesando="Guardando producto…">
                     {% csrf_token %}
                     {% include "retroalimentacion/errores_formulario.html" %}
                     
