@@ -102,7 +102,7 @@ function validarCampo(evento) {
     const mostrarVacio = evento.type === "invalid";
     if (campo.matches("[data-vencimiento-vigente]")) validarVencimiento(campo, mostrarVacio);
     if (campo.matches("[data-validar-fecha]")) validarFechaOpcional(campo);
-    if (campo.matches("[data-validar-numero]")) validarNumero(campo, mostrarVacio);
+    if (campo.matches("[data-validar-numero], [data-validar-numeros] input[type=number]")) validarNumero(campo, mostrarVacio);
     if (campo.matches("[data-validar-texto]")) {
         let mensaje = "";
         if (campo.validity.patternMismatch) mensaje = campo.dataset.errorPatron;

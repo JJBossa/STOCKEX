@@ -45,7 +45,9 @@
     {% if puede_anular %}
     <details class="hist-panel" {% if error_anulacion %}open{% endif %}>
         <summary class="fw-semibold text-decoration-underline">Anular venta</summary>
-        <form method="post" action="{{ url_anular }}" class="mt-3" data-form-anulacion data-venta="{{ venta.pk }}">
+        <form method="post" action="{{ url_anular }}" class="mt-3" data-form-anulacion data-venta="{{ venta.pk }}" data-proteger-cambios
+              data-confirmar="Anular venta {{ venta.numero_venta }}" data-accion-confirmacion="Anular venta" data-confirmar-peligro
+              data-consecuencia="La anulación de {{ venta.total|clp }} es irreversible. Este ajuste interno no devuelve dinero.">
             {% csrf_token %}
             <p class="fw-semibold">La anulación es irreversible. Este ajuste interno no devuelve dinero.</p>
             <dl class="hist-datos-venta">
@@ -59,7 +61,7 @@
                       required maxlength="{{ max_motivo }}" data-validar-texto="Indica el motivo de la anulación.">{{ motivo }}</textarea>
             <p role="status" class="mb-2" data-estado-anulacion>{{ error_anulacion|default_if_none:"" }}</p>
             <div class="d-flex flex-wrap gap-2">
-                <button type="submit" class="btn btn-danger">Confirmar anulación</button>
+                <button type="submit" class="btn btn-danger"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Revisar anulación</button>
                 <a href="{{ url_detalle }}" class="btn btn-outline-secondary" data-revisar-anulacion hidden>Comprobar estado</a>
             </div>
         </form>

@@ -1,11 +1,14 @@
 <dialog id="stockex-confirmacion-accion" class="stockex-confirmacion"
-        aria-labelledby="stockex-confirmacion-titulo" aria-describedby="stockex-confirmacion-detalle">
+        aria-labelledby="stockex-confirmacion-titulo" aria-describedby="stockex-confirmacion-detalle stockex-confirmacion-resumen">
     <h2 id="stockex-confirmacion-titulo" class="h5 stockex-dialogo-titulo"></h2>
     <div class="stockex-dialogo-cuerpo">
-        <p id="stockex-confirmacion-detalle"></p>
+        <p class="mb-0" id="stockex-confirmacion-detalle"></p>
+        <p class="fw-semibold mt-2 mb-0" id="stockex-confirmacion-resumen" hidden></p>
     </div>
     <form method="dialog" class="stockex-dialogo-acciones">
         <button class="btn btn-outline-secondary" value="cancelar" autofocus>Cancelar</button>
-        <button class="btn btn-danger" value="confirmar" data-aceptar></button>
+        <button class="btn btn-primary" value="confirmar" data-aceptar>
+            <i class="bi bi-exclamation-triangle me-2" aria-hidden="true" hidden></i><span></span>
+        </button>
     </form>
 </dialog>

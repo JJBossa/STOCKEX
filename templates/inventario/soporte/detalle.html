@@ -75,17 +75,20 @@
     <section class="col-12 col-xl-4" aria-labelledby="soporte-seguimiento">
         <div class="card"><div class="card-body">
             <h2 class="h5" id="soporte-seguimiento">Seguimiento</h2>
-            <form method="post">
+            <form method="post" data-proteger-cambios
+                  {% if administracion %}data-confirmar="Cambiar estado del reporte" data-confirmar-valor="estado resuelto cerrado"
+                  data-consecuencia="Se guardará el nuevo estado y el seguimiento del reporte «{{ incidencia.asunto }}»."
+                  data-confirmar-campos="estado" data-accion-confirmacion="Guardar estado"{% endif %}>
                 {% csrf_token %}
                 {{ form.operacion }}
                 {% include "inventario/soporte/errores.html" %}
                 {% for campo in form.visible_fields %}<div class="mb-3">{% include "inventario/soporte/campo.html" %}</div>{% endfor %}
                 {% if administracion %}
-                    <button type="submit" class="btn btn-primary">Guardar seguimiento</button>
+                    <button type="submit" class="btn btn-primary" data-procesando="Guardando seguimiento…">Guardar seguimiento</button>
                 {% elif puede_reabrir %}
-                    <button type="submit" class="btn btn-primary" name="accion" value="reabrir">Solicitar reapertura</button>
+                    <button type="submit" class="btn btn-primary" name="accion" value="reabrir" data-procesando="Solicitando reapertura…">Solicitar reapertura</button>
                 {% else %}
-                    <button type="submit" class="btn btn-primary">Enviar información</button>
+                    <button type="submit" class="btn btn-primary" data-procesando="Enviando información…">Enviar información</button>
                 {% endif %}
             </form>
         </div></div>

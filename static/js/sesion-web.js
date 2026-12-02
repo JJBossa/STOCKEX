@@ -4,69 +4,154 @@
     const comprobando = document.querySelector("#stockex-sesion-comprobando");
     const sinConexion = document.querySelector("#stockex-sesion-sin-conexion");
     const reintentar = panel.querySelector("button");
-    let consulta;
-    let pendiente = document.hidden;
+    const cuerpo = document.body;
+    const bloqueo = "data-stockex-sesion-pendiente";
+    const nombreReferencia = "stockex_referencia_web=";
+    const referenciaActual = () => document.cookie.split(/;\s*/)
+        .find(cookie => cookie.startsWith(nombreReferencia))?.slice(nombreReferencia.length);
+    const inertes = new Set();
+    let control, demora, foco;
+    let restaurando = false;
+    let referenciaObservada = referenciaActual();
+    let identidadConocida = referenciaObservada === sesion.content;
+    let ocultarHastaValidar = false;
 
-    function proteger() {
-        document.body.setAttribute("data-stockex-sesion-pendiente", "");
-        panel.hidden = false;
-        comprobando.hidden = false;
-        sinConexion.hidden = reintentar.hidden = true;
+    function bloquear(oculta) {
+        if (!cuerpo.hasAttribute(bloqueo)) {
+            foco = document.activeElement;
+            navigator.serviceWorker.controller?.postMessage({sesionPendiente: true});
+        }
+        cuerpo.setAttribute(bloqueo, oculta ? "oculta" : "visible");
+        for (const nodo of [...cuerpo.children, ...cuerpo.querySelectorAll("dialog[open]")]) {
+            if (nodo === panel || nodo.inert || nodo.matches("script, style, template")) continue;
+            nodo.inert = true;
+            inertes.add(nodo);
+        }
+    }
+
+    function detener() {
+        control?.abort();
+        control = null;
+        clearTimeout(demora);
+        panel.close();
     }
 
     function suspender() {
-        pendiente = true;
-        consulta?.abort();
-        consulta = null;
-        proteger();
+        bloquear(true);
+        detener();
+    }
+
+    function reanudar() {
+        for (const nodo of inertes) nodo.inert = false;
+        inertes.clear();
+        navigator.serviceWorker.controller?.postMessage({sesionPendiente: false});
+        cuerpo.removeAttribute(bloqueo);
+        panel.close();
+        const destino = foco;
+        foco = null;
+        setTimeout(() => {
+            if (cuerpo.hasAttribute(bloqueo)) return;
+            if (destino?.isConnected) destino.focus({preventScroll: true});
+            if (document.activeElement === cuerpo) {
+                cuerpo.querySelector("dialog[open]:modal [autofocus]")?.focus({preventScroll: true});
+            }
+        }, 0);
     }
 
     async function comprobar() {
-        if (consulta || document.hidden) return;
-        const control = new AbortController();
-        consulta = control;
-        proteger();
+        if (control || document.hidden) return;
+        const referencia = referenciaActual();
+        referenciaObservada = referencia;
+        const conservada = referencia === sesion.content;
+        identidadConocida ||= conservada;
+        bloquear(restaurando || ocultarHastaValidar || !conservada);
+        comprobando.hidden = false;
+        sinConexion.hidden = reintentar.hidden = true;
+        const actual = new AbortController();
+        control = actual;
+        demora = setTimeout(() => { if (!panel.open) panel.show(); }, 800);
         try {
             const respuesta = await fetch(sesion.dataset.verificar, {
                 headers: {"X-Stockex-Session": sesion.content},
                 cache: "no-store",
                 redirect: "error",
-                signal: AbortSignal.any([control.signal, AbortSignal.timeout(5000)]),
+                signal: AbortSignal.any([actual.signal, AbortSignal.timeout(5000)]),
             });
-            if (consulta !== control || document.hidden) return;
-            if (respuesta.status === 403) {
+            if (control !== actual || document.hidden) return;
+            const cambioIdentidad = referenciaActual() !== referencia || (identidadConocida && !conservada);
+            if (respuesta.status === 403 || (respuesta.status === 204 && cambioIdentidad)) {
+                bloquear(true);
+                cuerpo.setAttribute(bloqueo, "invalida");
                 location.replace(sesion.dataset.entrada);
                 return;
             }
             if (respuesta.status !== 204) throw new Error("No se pudo verificar la sesión.");
-            pendiente = false;
-            panel.hidden = true;
-            document.body.removeAttribute("data-stockex-sesion-pendiente");
+            restaurando = ocultarHastaValidar = false;
+            reanudar();
         } catch {
-            if (consulta !== control || document.hidden) return;
+            if (control !== actual || document.hidden) return;
+            ocultarHastaValidar = true;
+            bloquear(true);
             comprobando.hidden = true;
             sinConexion.hidden = reintentar.hidden = false;
-            reintentar.focus();
+            if (!panel.matches(":modal")) {
+                panel.close();
+                panel.showModal();
+            }
+            reintentar.focus({preventScroll: true});
         } finally {
-            if (consulta === control) consulta = null;
+            if (control === actual) {
+                control = null;
+                clearTimeout(demora);
+            }
         }
     }
 
+    // También detiene envíos programáticos desde formularios suspendidos.
+    for (const tipo of ["click", "keydown", "submit"]) {
+        window.addEventListener(tipo, evento => {
+            if (!cuerpo.hasAttribute(bloqueo) || (evento.target instanceof Node && panel.contains(evento.target))) return;
+            if (tipo !== "keydown" || evento.key === "Escape") evento.preventDefault();
+            evento.stopImmediatePropagation();
+        }, true);
+    }
+    function detectarCambio() {
+        const referencia = referenciaActual();
+        if (referencia === referenciaObservada) return;
+        referenciaObservada = referencia;
+        if (referencia === sesion.content) {
+            identidadConocida = true;
+            return;
+        }
+        suspender();
+        comprobar();
+    }
+
     reintentar.addEventListener("click", comprobar);
+    panel.addEventListener("cancel", evento => evento.preventDefault());
     window.addEventListener("online", () => {
-        if (pendiente) comprobar();
+        if (cuerpo.hasAttribute(bloqueo)) comprobar();
+    });
+    window.cookieStore?.addEventListener("change", detectarCambio);
+    window.addEventListener("focus", detectarCambio);
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (cuerpo.hasAttribute(bloqueo)) {
+            navigator.serviceWorker.controller?.postMessage({sesionPendiente: true});
+        }
     });
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) suspender();
-        else if (pendiente) comprobar();
+        else if (cuerpo.hasAttribute(bloqueo)) comprobar();
     });
     window.addEventListener("pagehide", evento => {
-        if (evento.persisted) suspender();
+        if (!evento.persisted) return;
+        restaurando = true;
+        suspender();
     });
     window.addEventListener("pageshow", evento => {
-        if (evento.persisted) {
-            pendiente = true;
-            comprobar();
-        }
+        if (!evento.persisted) return;
+        restaurando = true;
+        comprobar();
     });
+    if (document.hidden) suspender();
 })();

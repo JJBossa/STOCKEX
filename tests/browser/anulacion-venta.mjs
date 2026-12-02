@@ -2,7 +2,7 @@ import {peticionWeb, prepararSinJavaScript} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {spawn, spawnSync} from "node:child_process";
 import {createWriteStream, existsSync} from "node:fs";
-import {mkdtemp, readFile, rm} from "node:fs/promises";
+import {mkdir, mkdtemp, readFile, rm} from "node:fs/promises";
 import {createRequire} from "node:module";
 import {createServer} from "node:net";
 import {tmpdir} from "node:os";
@@ -152,7 +152,7 @@ try {
     const urlDetalle = administrador.url();
     const formulario = administrador.locator("[data-form-anulacion]");
     const motivo = formulario.getByLabel("Motivo de la anulación");
-    const confirmar = formulario.getByRole("button", {name: "Confirmar anulación"});
+    const confirmar = formulario.getByRole("button", {name: "Revisar anulación"});
     const revisar = formulario.getByRole("link", {name: "Comprobar estado"});
     assert.equal(await confirmar.isVisible(), false);
     await administrador.getByText("Anular venta", {exact: true}).click();
@@ -178,6 +178,26 @@ try {
     await formulario.getByText("Indica el motivo de la anulación.", {exact: true}).waitFor();
     assert.equal(await motivo.inputValue(), "   ");
     await motivo.fill("Registro duplicado <&>");
+    const dialogo = administrador.getByRole("dialog", {name: "Anular venta B-ANULAR"});
+    const aceptar = dialogo.getByRole("button", {name: "Anular venta", exact: true});
+    await confirmar.press("Enter");
+    await dialogo.getByText(/\$4\.000.*irreversible/).waitFor();
+    if (process.env.STOCKEX_CAPTURAS) {
+        await mkdir(process.env.STOCKEX_CAPTURAS, {recursive: true});
+        await administrador.screenshot({path: join(process.env.STOCKEX_CAPTURAS, "confirmacion-anulacion.png"), animations: "disabled"});
+    }
+    assert.equal(await dialogo.getByRole("button", {name: "Cancelar"}).evaluate(n => n === document.activeElement), true);
+    await administrador.keyboard.press("Escape");
+    await dialogo.waitFor({state: "hidden"});
+    assert.equal(await confirmar.evaluate(n => n === document.activeElement), true);
+    assert.equal(await motivo.inputValue(), "Registro duplicado <&>");
+    await formulario.getByRole("link", {name: "Comprobar estado"}).waitFor({state: "hidden"});
+    await administrador.getByRole("link", {name: "Volver al historial"}).click();
+    const descarte = administrador.getByRole("dialog", {name: "Descartar cambios"});
+    await descarte.getByRole("button", {name: "Cancelar"}).click();
+    assert.equal(administrador.url(), urlDetalle);
+    assert.equal(await motivo.inputValue(), "Registro duplicado <&>");
+
 
     let envios = 0;
     let fase = "antes";
@@ -195,6 +215,7 @@ try {
         el.requestSubmit();
         el.requestSubmit();
     });
+    await aceptar.click();
     await formulario.getByRole("status").getByText(/No se pudo confirmar el resultado/).waitFor();
     assert.equal(envios, 1);
     assert.equal(await confirmar.isDisabled(), true);
@@ -206,6 +227,7 @@ try {
 
     fase = "despues";
     await confirmar.click();
+    await aceptar.click();
     await formulario.getByRole("status").getByText(/No se pudo confirmar el resultado/).waitFor();
     assert.equal(await confirmar.isDisabled(), true);
     assert.equal(await motivo.inputValue(), "Registro duplicado <&>");
@@ -233,11 +255,11 @@ try {
     await nativa.getByRole("link", {name: "Ver venta B-SIN-JS"}).click();
     await nativa.getByText("Anular venta", {exact: true}).click();
     await nativa.getByLabel("Motivo de la anulación").fill("  ");
-    await nativa.getByRole("button", {name: "Confirmar anulación"}).click();
+    await nativa.getByRole("button", {name: "Revisar anulación"}).click();
     await nativa.getByText(/Ingresa un motivo válido/).waitFor();
     assert.equal(await nativa.getByLabel("Motivo de la anulación").inputValue(), "  ");
     await nativa.getByLabel("Motivo de la anulación").fill("Anulación sin JavaScript");
-    await nativa.getByRole("button", {name: "Confirmar anulación"}).click();
+    await nativa.getByRole("button", {name: "Revisar anulación"}).click();
     await nativa.locator('[data-estado-venta="anulada"]').waitFor();
     assert.deepEqual(errores, []);
     console.log("OK confirmación, CSRF, permisos, doble envío, pérdida de respuesta y recuperación.");

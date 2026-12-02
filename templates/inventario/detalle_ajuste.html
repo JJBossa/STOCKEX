@@ -107,7 +107,7 @@
             <div class="card-body">
                 <form method="post" action="{% url 'aprobar_ajuste' ajuste.id %}" class="mb-3">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-success w-100" data-confirmar="Aprobar ajuste" data-consecuencia="El stock se actualizará de inmediato." data-procesando="Aprobando ajuste…">
+                    <button type="submit" class="btn btn-success w-100" data-confirmar="Aprobar ajuste" data-consecuencia="Al aprobar {{ ajuste.numero_ajuste }}, el stock de «{{ ajuste.producto.nombre }}» quedará en {{ ajuste.cantidad_nueva }} unidades." data-procesando="Aprobando ajuste…">
                         <i class="bi bi-check-circle"></i> Aprobar Ajuste
                     </button>
                 </form>
@@ -149,14 +149,15 @@
             <form method="post" action="{% url 'rechazar_ajuste' ajuste.id %}" data-procesando="Rechazando ajuste…">
                 {% csrf_token %}
                 <div class="modal-body">
+                    <p>Se rechazará el ajuste {{ ajuste.numero_ajuste }} de «{{ ajuste.producto.nombre }}» y se conservará el stock actual.</p>
                     <div class="mb-3">
                         <label for="motivo_rechazo" class="form-label">Motivo del Rechazo:</label>
                         <textarea name="motivo_rechazo" id="motivo_rechazo" class="form-control" rows="3" required placeholder="Explica por qué se rechaza este ajuste..."></textarea>
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-foco-seguro>Cancelar</button>
-                    <button type="submit" class="btn btn-danger">Rechazar Ajuste</button>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-foco-seguro>Cancelar</button>
+                    <button type="submit" class="btn btn-danger"><i class="bi bi-x-circle" aria-hidden="true"></i> Rechazar ajuste</button>
                 </div>
             </form>
         </div>

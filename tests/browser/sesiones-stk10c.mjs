@@ -2,7 +2,7 @@ import {peticionWeb, respuestaWeb} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {randomBytes} from "node:crypto";
 import {spawn, spawnSync} from "node:child_process";
-import {mkdtemp, readFile, rm} from "node:fs/promises";
+import {mkdir, mkdtemp, readFile, rm} from "node:fs/promises";
 import {createRequire} from "node:module";
 import {createServer} from "node:net";
 import {tmpdir} from "node:os";
@@ -23,6 +23,13 @@ const meta = 'meta[name="csrf-token"]';
 const password = "Prueba-local-STK04B!";
 let navegador, django, origen;
 const registro = [];
+const capturas = process.env.STOCKEX_CAPTURAS;
+
+async function captura(tab, nombre) {
+    if (!capturas) return;
+    await mkdir(capturas, {recursive: true});
+    await tab.screenshot({path: join(capturas, `${nombre}.png`), animations: "disabled"});
+}
 
 function gestionar(...args) {
     const resultado = spawnSync(python, ["manage.py", ...args], {cwd: raiz, env, encoding: "utf8"});
@@ -50,7 +57,13 @@ async function iniciar() {
 }
 
 async function entrar(tab, username) {
-    await tab.goto(origen + "/login/");
+    try {
+        await tab.goto(origen + "/login/");
+    } catch (error) {
+        if (!String(error).includes("net::ERR_ABORTED")) throw error;
+        await tab.waitForURL(url => url.pathname === "/login/");
+        await tab.reload();
+    }
     await tab.locator("#id_username").fill(username);
     await tab.locator("#id_password").fill(password);
     await Promise.all([tab.waitForURL(url => url.pathname !== "/login/"),
@@ -63,6 +76,7 @@ async function salir(tab) {
         headers: {"X-CSRFToken": await tab.locator(meta).getAttribute("content")}, maxRedirects: 0,
     });
     assert.equal(respuesta.status(), 302);
+    await tab.waitForURL(url => url.pathname === "/login/");
 }
 
 async function preparar(tab, caso, cuenta) {
@@ -100,6 +114,13 @@ const cambioVisibilidad = (tab, hidden) => tab.evaluate(valor => {
     document.dispatchEvent(new Event("visibilitychange"));
 }, hidden);
 
+const intentarSalida = tab => tab.evaluate(async () => {
+    const respuesta = await fetch("/logout/", {method: "POST", headers: {
+        "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content,
+    }});
+    return [respuesta.status, (await respuesta.json()).codigo];
+});
+
 try {
     await iniciar();
     const cfg = JSON.parse(await readFile(join(temporal, "config.json"), "utf8"));
@@ -120,6 +141,43 @@ try {
     const [a, b] = cfg.cuentas;
     await entrar(actual, a);
     await entrar(anterior, a);
+    await anterior.goto(origen + "/pos/");
+    await anterior.locator('label[for="pos-modo-rapida"]').click();
+    await anterior.locator("#pos-monto").fill("742");
+    const posicion = await anterior.evaluate(() => {
+        scrollTo({top: 80, behavior: "instant"});
+        return scrollY;
+    });
+    let observada, liberar;
+    const consultaOrdinaria = new Promise(resolve => { observada = resolve; });
+    const entregarOrdinaria = new Promise(resolve => { liberar = resolve; });
+    await contexto.route(verificar, async ruta => {
+        const respuesta = await ruta.fetch();
+        assert.equal(respuesta.status(), 204);
+        observada();
+        await entregarOrdinaria;
+        await ruta.fulfill({response: respuesta});
+    }, {times: 1});
+    await cambioVisibilidad(anterior, true);
+    await cambioVisibilidad(anterior, false);
+    await consultaOrdinaria;
+    try {
+        assert.equal(await anterior.locator("main").isVisible(), true);
+        assert.equal(await anterior.locator(".stockex-shell").evaluate(n => n.inert), true);
+        assert.equal(await anterior.locator("#stockex-verificacion-sesion").isVisible(), false);
+        assert.deepEqual(await intentarSalida(anterior), [403, "sesion_web"]);
+        await anterior.locator("#stockex-sesion-comprobando").waitFor();
+        assert.equal(await anterior.locator("main").isVisible(), true);
+        assert.equal(await anterior.evaluate(() => scrollY), posicion);
+        await captura(anterior, "sesion-revalidacion-demora");
+    } finally {
+        liberar();
+    }
+    await anterior.waitForFunction(() => !document.body.hasAttribute("data-stockex-sesion-pendiente")
+        && document.activeElement.id === "pos-monto");
+    assert.equal(await anterior.locator("#pos-monto").inputValue(), "742");
+    assert.equal(await anterior.evaluate(() => scrollY), posicion);
+    console.log("OK revalidación ordinaria, estado y foco conservados, escritura bloqueada y aviso solo tras demora");
     const pendientes = [];
     let urlRecibo;
     for (const caso of cfg.casos) {
@@ -138,6 +196,7 @@ try {
     }
     const inicial = estado();
 
+    await cambioVisibilidad(anterior, true);
     await salir(actual);
     await entrar(actual, b);
     await actual.goto(origen + "/");
@@ -152,7 +211,6 @@ try {
         await fallo;
         await route.fulfill({status: 503});
     }, {times: 1});
-    await cambioVisibilidad(anterior, true);
     await cambioVisibilidad(anterior, false);
     await enCurso;
     try {
@@ -204,6 +262,7 @@ try {
 
     await entrar(actual, a);
     await entrar(anterior, a);
+    await anterior.setViewportSize({width: 390, height: 720});
     await anterior.evaluate(() => {
         const abierto = document.createElement("div");
         abierto.id = "contenido-sintetico-visible";
@@ -219,12 +278,18 @@ try {
     await aviso.waitFor();
     assert.equal(await anterior.locator("main").isVisible(), false);
     assert.equal(await anterior.locator("#contenido-sintetico-visible").isVisible(), false);
+    const devtools = await contexto.newCDPSession(anterior);
+    await devtools.send("ServiceWorker.enable");
+    await devtools.send("ServiceWorker.stopAllWorkers");
+    assert.deepEqual(await intentarSalida(anterior), [403, "sesion_web"]);
+    await devtools.detach();
+    await captura(anterior, "sesion-sin-conexion");
     await anterior.context().route(verificar, route => route.fulfill({status: 503}), {times: 1});
     await reintentar.click();
     await aviso.waitFor();
     await anterior.evaluate(() => window.dispatchEvent(new Event("online")));
     await anterior.locator("main").waitFor();
-    console.log("OK desconexión, HTTP 503 y recuperación sin mostrar datos privados");
+    console.log("OK desconexión, HTTP 503, bloqueo tras reciclar el trabajador y recuperación sin mostrar datos privados");
 
     let soltar, confirmarSolicitud;
     const demorada = new Promise(resolve => { confirmarSolicitud = resolve; });

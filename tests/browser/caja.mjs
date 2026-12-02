@@ -54,11 +54,11 @@ async function iniciarDjango() {
     const log = createWriteStream(join(temporal, "django.log"));
     django.stdout.pipe(log, {end: false});
     django.stderr.pipe(log);
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 250 && django.exitCode === null; i++) {
         if (await fetch(origen + "/login/").then(r => r.ok).catch(() => false)) return;
         await esperar(100);
     }
-    throw new Error("Django no inició.");
+    throw new Error("Django no inició.\n" + await readFile(join(temporal, "django.log"), "utf8"));
 }
 
 async function procesarCorreo(operacion, datos = {}) {
@@ -109,6 +109,16 @@ async function entrar(page, cuenta, ruta, javaScriptEnabled = true, borrar = tru
 
 const el = (page, id) => page.locator("#caja-" + id);
 const btn = (page, name) => page.getByRole("button", {name, exact: true});
+const confirmarApertura = page => btn(page, "Confirmar apertura").click();
+async function abrirCaja(page) {
+    await btn(page, "Abrir caja").click();
+    await confirmarApertura(page);
+}
+async function registrarMovimiento(page) {
+    const tipo = await el(page, "tipo").inputValue();
+    await btn(page, "Registrar movimiento").click();
+    await btn(page, "Confirmar " + tipo).click();
+}
 const texto = (loc, valor) => loc.getByText(valor, {exact: typeof valor === "string"}).waitFor();
 const postUI = (page, patron, disparar) => Promise.all([
     page.waitForResponse(response => response.url().match(patron) && response.request().method() === "POST"),
@@ -222,7 +232,16 @@ try {
         assert.equal(apertura.length, 0);
         await perderTrasGuardar(gestion, rutaAbrir);
         await el(gestion, "inicial").fill("0");
-        await btn(gestion, "Abrir caja").evaluate(boton => { boton.click(); boton.click(); });
+        const abrir = btn(gestion, "Abrir caja");
+        await abrir.click();
+        const dialogo = gestion.getByRole("dialog", {name: "Abrir caja"});
+        assert.equal(await dialogo.getByRole("button", {name: "Cancelar"}).evaluate(n => n === document.activeElement), true);
+        await dialogo.getByRole("button", {name: "Cancelar"}).click();
+        assert.equal(await abrir.evaluate(n => n === document.activeElement), true);
+        assert.equal(await el(gestion, "inicial").inputValue(), "0");
+        assert.equal(apertura.length, 0);
+        await abrir.evaluate(boton => { boton.click(); boton.click(); });
+        await confirmarApertura(gestion);
         await texto(el(gestion, "error"), /Resultado sin confirmar/);
         const intento = await pendiente("apertura");
         assert.equal(apertura.length, 1);
@@ -256,7 +275,7 @@ try {
         assert.equal(await pendiente("apertura"), null);
         assert.equal(await btn(gestion, "Abrir caja").isEnabled(), true);
         await el(gestion, "inicial").fill("1.000");
-        await btn(gestion, "Abrir caja").click();
+        await abrirCaja(gestion);
         await esperarEstado(gestion, true);
         await texto(el(gestion, "mensaje"), /Apertura confirmada/);
         await gestion.getByRole("link", {name: "Ir al punto de venta"}).waitFor();
@@ -266,7 +285,7 @@ try {
         await el(gestion, "importe").fill("200");
         await el(gestion, "motivo").fill("Fondo extra");
         await gestion.context().route(rutaMov, route => route.fulfill({status: 503, json: {error: "base_ocupada"}}), {times: 1});
-        await btn(gestion, "Registrar movimiento").click();
+        await registrarMovimiento(gestion);
         await btn(gestion, "Reintentar").waitFor();
         assert.equal(await btn(gestion, "Registrar movimiento").isDisabled(), true);
         await btn(gestion, "Reintentar").click();
@@ -277,7 +296,7 @@ try {
         await el(gestion, "importe").fill("50");
         await el(gestion, "motivo").fill("<b data-prueba-caja>Retiro</b>");
         await perderTrasGuardar(gestion, rutaMov);
-        await btn(gestion, "Registrar movimiento").click();
+        await registrarMovimiento(gestion);
         await texto(el(gestion, "error"), /Resultado sin confirmar/);
         await gestion.reload();
         await btn(gestion, "Reintentar").click();
@@ -383,12 +402,12 @@ try {
     await prueba("respuesta incompleta, CSRF y sesión vencida mantienen el intento exacto", async () => {
         await gestion.goto(origen + "/caja/");
         await el(gestion, "inicial").fill("300");
-        await btn(gestion, "Abrir caja").click();
+        await abrirCaja(gestion);
         await esperarEstado(gestion, true);
         await el(gestion, "importe").fill("30");
         await el(gestion, "motivo").fill("Validación de sesión");
         await gestion.context().route(rutaMov, route => route.fulfill({status: 200, json: {id: 2}}), {times: 1});
-        await btn(gestion, "Registrar movimiento").click();
+        await registrarMovimiento(gestion);
         await texto(el(gestion, "error"), /Resultado sin confirmar/);
         const original = await pendiente("ingreso");
         await gestion.context().route(rutaMov, route => route.continue({
@@ -437,7 +456,7 @@ try {
     await prueba("conflicto de clave exige conciliación y la diferencia conserva el entero exacto", async () => {
         await gestion.goto(origen + "/caja/");
         await el(gestion, "inicial").fill("0");
-        await btn(gestion, "Abrir caja").click();
+        await abrirCaja(gestion);
         await esperarEstado(gestion, true);
         await el(gestion, "tipo").selectOption("retiro");
         await el(gestion, "importe").fill("2");
@@ -447,7 +466,7 @@ try {
             assert.equal((await route.fetch({postData: JSON.stringify(datos)})).status(), 201);
             await route.continue();
         }, {times: 1});
-        await btn(gestion, "Registrar movimiento").click();
+        await registrarMovimiento(gestion);
         await texto(el(gestion, "pendientes"), /Clave en conflicto/);
         assert.equal(await btn(gestion, "Reintentar").count(), 0);
         assert.equal((await pendiente("retiro")).conflicto, true);
@@ -506,7 +525,7 @@ try {
     async function abrirParaFiados() {
         await gestion.goto(origen + "/caja/");
         await el(gestion, "inicial").fill("0");
-        await btn(gestion, "Abrir caja").click();
+        await abrirCaja(gestion);
         await esperarEstado(gestion, true);
         await gestion.goto(origen + "/pos/");
         await elegirFiado();
@@ -817,7 +836,7 @@ try {
         await verificarPantalla("inicio-vendedor");
         await pos.getByRole("link", {name: "Abrir caja", exact: true}).click();
         await el(pos, "inicial").fill("1000");
-        await btn(pos, "Abrir caja").click();
+        await abrirCaja(pos);
         await esperarEstado(pos, true);
         await pos.goto(origen + "/pos/");
         await campo("monto").fill("900");
@@ -932,7 +951,7 @@ try {
         async function abrir(page, importe) {
             await esperarEstado(page, false);
             await el(page, "inicial").fill(String(importe));
-            await btn(page, "Abrir caja").click();
+            await abrirCaja(page);
             await esperarEstado(page, true);
             return (await peticionWeb(page, "get", origen + "/pos/estado-caja/").then(r => r.json())).sesion_caja_id;
         }

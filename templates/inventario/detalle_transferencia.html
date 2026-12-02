@@ -20,7 +20,7 @@
         {% if es_admin and transferencia.estado == 'pendiente' %}
         {% if perms.inventario.change_transferencia %}<form method="post" action="{% url 'completar_transferencia' transferencia.id %}" class="d-inline">
             {% csrf_token %}
-            <button type="submit" class="btn btn-success" data-confirmar="Completar transferencia" data-consecuencia="Se registrará el movimiento entre almacenes." data-procesando="Completando transferencia…">
+            <button type="submit" class="btn btn-success" data-confirmar="Completar transferencia" data-consecuencia="La transferencia #{{ transferencia.pk }} actualizará las existencias en {{ transferencia.almacen_origen }} y {{ transferencia.almacen_destino }}." data-procesando="Completando transferencia…">
                 <i class="bi bi-check-circle"></i> Completar Transferencia
             </button>
         </form>{% endif %}

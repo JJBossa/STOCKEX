@@ -14,7 +14,7 @@
 
 <div class="card stockex-formulario">
     <div class="card-body">
-        <form method="post" data-procesando="Creando operador…">
+        <form method="post" data-proteger-cambios data-procesando="Creando operador…">
             {% csrf_token %}
             {% include "retroalimentacion/errores_formulario.html" %}
             

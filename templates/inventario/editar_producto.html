@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load l10n %}
 
 {% block title %}Editar Producto - STOCKEX{% endblock %}
 
@@ -18,7 +19,7 @@
                 <div class="mb-4 text-center">
                     <p class="text-muted mb-2">Imagen actual:</p>
                     <img src="{{ producto.imagen.url }}" alt="{{ producto.nombre }}" class="imagen-sombra imagen-preview mb-2">
-                    <form method="post" class="form-inline" data-confirmar="Eliminar imagen" data-consecuencia="El producto quedará sin esta imagen." data-procesando="Eliminando imagen…">
+                    <form method="post" class="form-inline" data-confirmar="Eliminar imagen" data-confirmar-peligro data-consecuencia="«{{ producto.nombre }}» quedará sin esta imagen." data-procesando="Eliminando imagen…">
                         {% csrf_token %}
                         <button type="submit" name="eliminar_imagen" value="1" class="btn btn-danger btn-sm">
                             <i class="bi bi-trash"></i> Eliminar Imagen
@@ -27,7 +28,12 @@
                 </div>
                 {% endif %}
 
-                <form method="post" enctype="multipart/form-data" data-procesando="Guardando producto…">
+                <form method="post" enctype="multipart/form-data" data-procesando="Guardando producto…" data-proteger-cambios data-validar-numeros
+                      data-confirmar="Actualizar precios o existencias" data-accion-confirmacion="Guardar cambios"
+                      data-consecuencia="El catálogo aplicará los precios y las existencias guardados para «{{ producto.nombre }}»."
+                      data-confirmar-cambios="precio precio_compra precio_promo stock" data-confirmar-campos="precio precio_compra precio_promo stock"
+                      data-valor-precio="{{ producto_original.precio|unlocalize }}" data-valor-precio_compra="{{ producto_original.precio_compra|default_if_none:''|unlocalize }}"
+                      data-valor-precio_promo="{{ producto_original.precio_promo|default_if_none:''|unlocalize }}" data-valor-stock="{{ producto_original.stock|unlocalize }}">
                     {% csrf_token %}
                     {% include "retroalimentacion/errores_formulario.html" %}
                     

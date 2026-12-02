@@ -24,7 +24,7 @@
     <p class="alert alert-info">El stock se actualizará cuando se apruebe el ajuste.</p>
     <div class="card">
         <div class="card-body">
-            <form method="post">
+            <form method="post" data-proteger-cambios data-validar-numeros data-procesando="Registrando ajuste…">
                 {% csrf_token %}
                 <div class="mb-3">
                     <label for="producto_id" class="form-label">Producto *</label>

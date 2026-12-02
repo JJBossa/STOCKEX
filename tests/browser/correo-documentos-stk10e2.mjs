@@ -163,6 +163,13 @@ Cliente.objects.create(nombre="Cliente sintético correo", email="ficha@example.
         predicate: marco => marco === pagina.mainFrame() && marco.url().startsWith("chrome-error:"),
     });
     await enviar.press("Enter");
+    const confirmacion = pagina.getByRole("dialog", {name: "Programar envío"});
+    await confirmacion.getByText(/cotizacion@example.invalid/).waitFor();
+    await confirmacion.getByRole("button", {name: "Cancelar"}).click();
+    assert.equal(await destinatario.inputValue(), "cotizacion@example.invalid");
+    assert.equal(conteo(), 0);
+    await enviar.press("Enter");
+    await confirmacion.getByRole("button", {name: "Programar envío"}).click();
     await registro;
     await errorNavegacion;
     await web.unroute(urlCorreo);
@@ -225,6 +232,7 @@ Cliente.objects.create(nombre="Cliente sintético correo", email="ficha@example.
             form.requestSubmit(boton);
             form.requestSubmit(boton);
         });
+        await confirmacion.getByRole("button", {name: "Programar envío"}).click();
         await pagina.getByText("El correo quedó pendiente de envío.").waitFor();
         assert.equal(conteo(), previo + 1);
         assert.equal(finanzas(), foto);

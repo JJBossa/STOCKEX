@@ -65,7 +65,7 @@
         </button>
     </section>
 
-    <form id="pos-formulario" autocomplete="off" novalidate>
+    <form id="pos-formulario" autocomplete="off" novalidate data-proteger-cambios>
         <div class="pos-cuadricula">
             <fieldset class="pos-panel" id="pos-edicion" disabled>
                 <legend class="visually-hidden">Datos de la venta</legend>
@@ -256,7 +256,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script type="module" src="{% static 'js/punto-venta.js' %}"></script>
+<script type="module" src="{% static 'js/punto-venta.js' %}?v=stk10e4c"></script>
 {% endblock %}
 
 {% block ayuda %}

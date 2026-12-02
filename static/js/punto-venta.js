@@ -155,6 +155,7 @@ async function montarPuntoVenta(raiz) {
     }
 
     function advertirSalida(evento) {
+        if (document.body.dataset.stockexSesionPendiente === "invalida") return;
         evento.preventDefault();
         evento.returnValue = true;
     }
@@ -760,6 +761,11 @@ async function montarPuntoVenta(raiz) {
     });
 
     elemento("cerrar-intento").addEventListener("click", async () => {
+        const aceptada = await stockexConfirmar({
+            titulo: "Cerrar intento de venta", detalle: "Comprueba el resultado en el historial antes de quitar el intento guardado. Se borrará el borrador de esta pestaña.",
+            accion: "Cerrar intento", peligro: true,
+        });
+        if (!aceptada) return;
         try {
             await retirarPendiente();
         } catch {
@@ -781,6 +787,10 @@ async function montarPuntoVenta(raiz) {
     window.addEventListener("pageshow", evento => {
         if (evento.persisted) window.location.reload();
     });
+
+    protegerBorradorStockex(formulario,
+        () => !pendiente && !altaPendiente() && (lineas.size || monto.value.trim() || recibido.value.trim()),
+        () => window.removeEventListener("beforeunload", advertirSalida));
 
     mostrarEstado();
     await Promise.all([leerAlta(), recuperarIntento()]);

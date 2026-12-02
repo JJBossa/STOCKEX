@@ -4,6 +4,7 @@ from threading import Barrier
 from unittest.mock import patch
 
 import pytest
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import Permission
 from django.db import DatabaseError, connection, connections
@@ -15,6 +16,7 @@ from django.utils import timezone
 
 from inventario.autenticacion import MAX_INTENTOS, reservar_intento
 from inventario.models import IntentoAutenticacion, NotificacionUsuario
+from inventario.sesion_web import COOKIE_REFERENCIA
 
 pytestmark = pytest.mark.django_db
 
@@ -80,6 +82,30 @@ def test_sesion_web_vinculada_al_inicio_autenticado(client, admin_user, normal_u
     assert (
         client.get(ruta, headers={"X-Stockex-Session": referencia}).status_code == 403
     )
+
+
+def test_referencia_visual_cambia_con_cookie_y_no_autoriza_pestana(normal_user):
+    client = Client()
+    entrada = client.post(
+        reverse("login"), {"username": normal_user.username, "password": "testpass123"}
+    )
+    cookie = entrada.cookies[COOKIE_REFERENCIA]
+    sesion = entrada.cookies[settings.SESSION_COOKIE_NAME]
+    assert cookie.value != sesion.value
+    assert not cookie["httponly"] and sesion["httponly"]
+    for atributo in ("secure", "samesite", "domain", "path", "expires"):
+        assert cookie[atributo] == sesion[atributo]
+
+    ruta = reverse("verificar_sesion")
+    cabeceras = {"X-Stockex-Session": cookie.value}
+    verificada = client.get(ruta, headers=cabeceras)
+    assert verificada.status_code == 204 and COOKIE_REFERENCIA not in verificada.cookies
+    sin_pestana = client.get(ruta, headers={**cabeceras, "X-Stockex-Tab": ""})
+    assert sin_pestana.status_code == 403
+
+    salida = client.post(reverse("logout"))
+    assert salida.cookies[COOKIE_REFERENCIA]["max-age"] == 0
+    assert salida.cookies[settings.SESSION_COOKIE_NAME]["max-age"] == 0
 
 
 def test_notificaciones_se_escriben_por_post_con_csrf(admin_user, normal_user):

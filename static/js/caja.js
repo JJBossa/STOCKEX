@@ -452,7 +452,7 @@ async function montarCaja(raiz) {
             const importe = leerImporte(campo, minimo);
             if (importe !== null) campo.value = numero.format(importe);
         });
-        formulario.addEventListener("submit", evento => {
+        formulario.addEventListener("submit", async evento => {
             evento.preventDefault();
             if (formulario.querySelector("fieldset").disabled) return;
             const importe = leerImporte(campo, minimo);
@@ -470,10 +470,24 @@ async function montarCaja(raiz) {
             avisar("");
             mensaje.textContent = "";
             if (operacion === "apertura") {
+                const aceptada = await stockexConfirmar({
+                    titulo: "Abrir caja", detalle: "Se iniciará una sesión de caja con el efectivo indicado.",
+                    resumen: `Efectivo inicial · ${moneda.format(importe)}`, accion: "Confirmar apertura",
+                    origen: evento.submitter,
+                });
+                if (!aceptada) return;
                 guardar(operacion, {efectivo_inicial: importe, observaciones: nota}, null);
             } else if (operacion === "movimiento") {
                 const tipo = formulario.elements.tipo.value;
-                guardar(tipo, {tipo, importe, motivo: nota}, estado.id);
+                const sesion = estado.id;
+                const ingreso = tipo === "ingreso";
+                const aceptada = await stockexConfirmar({
+                    titulo: ingreso ? "Registrar ingreso" : "Registrar retiro",
+                    detalle: ingreso ? "El importe se sumará al efectivo de caja." : "El importe se descontará del efectivo de caja.",
+                    resumen: `${moneda.format(importe)} · Caja #${sesion}`, accion: ingreso ? "Confirmar ingreso" : "Confirmar retiro",
+                    origen: evento.submitter,
+                });
+                if (aceptada && sesion === estado.id) guardar(tipo, {tipo, importe, motivo: nota}, sesion);
             } else {
                 propuesta = {
                     datos: {efectivo_contado: importe, observaciones: nota, huella: estado.huella},

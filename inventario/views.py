@@ -147,14 +147,20 @@ def editar_producto(request, producto_id):
             return redirect('inicio')
     else:
         form = ProductoForm(instance=producto)
-    
-    return render(request, 'inventario/editar_producto.html', {
-        'form': form,
-        'producto': producto,
-        'es_admin': True,
-    })
 
-@permiso_requerido('inventario.delete_producto', administrativo=True)
+    return render(
+        request,
+        "inventario/editar_producto.html",
+        {
+            "form": form,
+            "producto": producto,
+            "producto_original": producto_original,
+            "es_admin": True,
+        },
+    )
+
+
+@permiso_requerido("inventario.delete_producto", administrativo=True)
 def eliminar_producto(request, producto_id):
     """Vista para eliminar un producto (requiere permiso de Django)"""
     producto = get_object_or_404(Producto, id=producto_id)
