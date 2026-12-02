@@ -1,0 +1,8 @@
+{% load marca_stockex %}
+{% url_logo_correo as logo_correo %}
+{% if logo_correo %}
+<img src="{{ logo_correo }}"
+     alt="STOCKEX" width="144" height="36" style="display:block;margin:0 0 8px;max-width:100%;height:auto;color:#fff;font-weight:bold">
+{% else %}
+<strong style="display:block;margin:0 0 8px;color:#fff">STOCKEX</strong>
+{% endif %}

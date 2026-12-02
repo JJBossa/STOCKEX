@@ -121,6 +121,41 @@ const intentarSalida = tab => tab.evaluate(async () => {
     return [respuesta.status, (await respuesta.json()).codigo];
 });
 
+async function verificarMarca(tab, estadoSesion) {
+    const resultado = await tab.evaluate(async () => {
+        const leer = ruta => fetch(ruta, {cache: "reload"});
+        const manifiesto = await leer(document.querySelector('link[rel="manifest"]').href);
+        const iconos = (await manifiesto.json()).icons;
+        const rutas = [
+            ...iconos.map(icono => icono.src),
+            ...Array.from(document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]'), n => n.href),
+        ];
+        const png = await Promise.all(rutas.map(async ruta => {
+            const respuesta = await leer(ruta);
+            return [respuesta.status, respuesta.headers.get("Content-Type")];
+        }));
+        // Playwright trata /favicon.ico sin consulta como una petición interna del navegador.
+        const favicon = await leer("/favicon.ico?prueba=marca");
+        const referencia = document.querySelector('meta[name="stockex-session"]')?.content;
+        const sesion = await fetch("/sesion/vigente/", {
+            cache: "no-store",
+            headers: referencia ? {"X-Stockex-Session": referencia} : {},
+        });
+        return {
+            manifiesto: [manifiesto.status, manifiesto.headers.get("Content-Type")],
+            iconos: iconos.map(icono => icono.sizes),
+            png,
+            favicon: [favicon.status, new URL(favicon.url).pathname],
+            sesion: sesion.status,
+        };
+    });
+    assert.deepEqual(resultado.manifiesto, [200, "application/manifest+json"]);
+    assert.deepEqual(resultado.iconos, ["192x192", "512x512"]);
+    assert.deepEqual(resultado.png, Array.from({length: 5}, () => [200, "image/png"]));
+    assert.deepEqual(resultado.favicon, [200, "/static/branding/stk-brand-01/stockex-favicon.ico"]);
+    assert.equal(resultado.sesion, estadoSesion);
+}
+
 try {
     await iniciar();
     const cfg = JSON.parse(await readFile(join(temporal, "config.json"), "utf8"));
@@ -139,7 +174,22 @@ try {
     const anterior = await contexto.newPage();
     const actual = await contexto.newPage();
     const [a, b] = cfg.cuentas;
+    await anterior.goto(origen + "/login/");
+    await anterior.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await verificarMarca(anterior, 403);
     await entrar(actual, a);
+    await verificarMarca(actual, 204);
+    assert.ok((await contexto.cookies()).some(cookie => cookie.name === "sessionid"));
+    await verificarMarca(anterior, 403);
+    const recargaMarca = await contexto.newCDPSession(anterior);
+    await Promise.all([
+        anterior.waitForEvent("domcontentloaded"),
+        recargaMarca.send("Page.reload", {ignoreCache: true}),
+    ]);
+    await anterior.waitForLoadState("load");
+    await verificarMarca(anterior, 403);
+    await recargaMarca.detach();
+    console.log("OK marca pública sin sesión, con pestaña autorizada y con cookie sola tras recarga sin caché");
     await entrar(anterior, a);
     await anterior.goto(origen + "/pos/");
     await anterior.locator('label[for="pos-modo-rapida"]').click();

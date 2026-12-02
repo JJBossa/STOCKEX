@@ -18,6 +18,8 @@ RUTAS_PUBLICAS = {
     "login",
     "login_administracion",
     "trabajador_sesion_web",
+    "marca_favicon",
+    "marca_manifest",
     "correo_cierre_reservar",
     "correo_cierre_iniciar",
     "correo_cierre_confirmar",
