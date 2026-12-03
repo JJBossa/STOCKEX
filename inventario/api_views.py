@@ -28,6 +28,7 @@ from .serializers import (
     VentaSerializer, CotizacionSerializer, MovimientoStockSerializer,
     NotificacionStockSerializer, ProveedorSerializer
 )
+from .serializers import ProductoConsultaSerializer
 from .access import ventas_visibles
 from .permissions import PermisosCatalogo, PermisosModelo, PermisoAccionAdministrativa
 from .utils import es_administrador
@@ -64,6 +65,8 @@ class ProductoViewSet(viewsets.ModelViewSet):
         """Usar serializer simplificado para list, completo para detail"""
         if self.action == 'list':
             return ProductoListSerializer
+        if not es_administrador(self.request.user):
+            return ProductoConsultaSerializer
         return ProductoSerializer
     
     def get_queryset(self):

@@ -148,8 +148,8 @@ def intervalos(desde, hasta):
 
 
 def puntos_serie(serie, atributo):
-    maximo = max(0, *(getattr(importe, atributo) for _, importe in serie))
-    minimo = min(0, *(getattr(importe, atributo) for _, importe in serie))
+    valores = [0, *(getattr(importe, atributo) for _, importe in serie)]
+    maximo, minimo = max(valores), min(valores)
     escala = maximo - minimo or 1
     ancho = 640
     alto = 144
@@ -167,9 +167,11 @@ def puntos_serie(serie, atributo):
     }
 
 
-def resumir_estadisticas(ventas, desde, hasta, estado):
+def resumir_estadisticas(ventas, desde, hasta, estado, *, corte=None):
     """Lee ventas en una sola consulta agrupada para que los subtotales concilien."""
     ventas = ventas_del_periodo(ventas, desde, hasta)
+    if corte is not None:
+        ventas = ventas.filter(fecha__lt=corte)
     if estado:
         ventas = ventas.filter(cancelada=estado == "anulada")
     agrupacion, truncar, intervalos_periodo = intervalos(desde, hasta)
@@ -187,6 +189,7 @@ def resumir_estadisticas(ventas, desde, hasta, estado):
     )
     por_metodo = defaultdict(ImporteVentas)
     por_intervalo = defaultdict(ImporteVentas)
+    fiados_intervalo = defaultdict(ImporteVentas)
     por_operador = defaultdict(lambda: (ImporteVentas(), ImporteVentas()))
     analisis_anuladas = estado == "anulada"
     for fila in filas:
@@ -203,8 +206,23 @@ def resumir_estadisticas(ventas, desde, hasta, estado):
                 clave = clave.date()
             por_intervalo[clave].sumar(fila)
             por_metodo[metodo].sumar(fila)
+            if metodo == "credito" and not anulada:
+                fiados_intervalo[clave].sumar(fila)
 
     serie = [(nombre, por_intervalo[clave]) for clave, nombre in intervalos_periodo]
+    transcurridos = intervalos_periodo
+    if corte is not None:
+        ultimo_dia = (corte - timedelta(microseconds=1)).astimezone(SANTIAGO).date()
+        transcurridos = (
+            [
+                (clave, nombre)
+                for clave, nombre in intervalos_periodo
+                if (clave < corte if agrupacion == "Por hora" else clave <= ultimo_dia)
+            ]
+            if ultimo_dia >= desde
+            else []
+        )
+    serie_visible = serie[: len(transcurridos)]
     pagos = desglose_metodos(por_metodo)
     return {
         "vigentes": vigentes,
@@ -220,8 +238,12 @@ def resumir_estadisticas(ventas, desde, hasta, estado):
         "por_operador": por_operador,
         "agrupacion": agrupacion,
         "serie": serie,
-        "grafico_monto": puntos_serie(serie, "total"),
-        "grafico_cantidad": puntos_serie(serie, "cantidad"),
+        "serie_visible": serie_visible,
+        "serie_fiados": [
+            (nombre, fiados_intervalo[clave]) for clave, nombre in transcurridos
+        ],
+        "grafico_monto": puntos_serie(serie_visible, "total"),
+        "grafico_cantidad": puntos_serie(serie_visible, "cantidad"),
     }
 
 

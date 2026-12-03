@@ -9,6 +9,9 @@
             <p><i class="bi bi-calendar3" aria-hidden="true"></i> <time datetime="{{ hoy|date:'Y-m-d' }}">{{ hoy|date:"l j \d\e F \d\e Y"|capfirst }}</time></p>
         </div>
         <nav class="admin-acciones" aria-label="Operaciones frecuentes">
+            {% if perms.inventario.consultar_estadisticas and perms.inventario.view_venta %}
+            <a class="btn btn-outline-primary" href="{% url 'estadisticas' %}"><i class="bi bi-bar-chart" aria-hidden="true"></i> Inteligencia comercial</a>
+            {% endif %}
             {% if perms.inventario.registrar_venta %}
             <a class="btn btn-primary" href="{% url 'punto_venta' %}"><i class="bi bi-cart3" aria-hidden="true"></i> Punto de venta</a>
             {% endif %}

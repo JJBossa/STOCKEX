@@ -44,7 +44,7 @@
                             {% endif %}
                         </td>
                     </tr>
-                    {% if producto.precio_compra %}
+                    {% if es_admin and producto.precio_compra %}
                     <tr>
                         <th scope="row">Precio de Compra</th>
                         <td><strong>{{ producto.precio_compra|clp }}</strong></td>

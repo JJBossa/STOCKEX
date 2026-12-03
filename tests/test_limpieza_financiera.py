@@ -574,7 +574,11 @@ def test_migracion_rechaza_perder_auditoria_o_claves(jornada):
     assert Venta.objects.filter(pk=venta.pk).exists()
     _, sello, _ = preparar(admin, "ventas", venta.pk)
     comprobar = confirmar(admin, "ventas", sello)
-    with pytest.raises(IrreversibleError):
-        MigrationExecutor(connection).migrate(anterior)
+    try:
+        with pytest.raises(IrreversibleError):
+            MigrationExecutor(connection).migrate(anterior)
+    finally:
+        # PostgreSQL confirma por separado las reversiones previas al error.
+        MigrationExecutor(connection).migrate(inicial)
     assert EliminacionFinanciera.objects.filter(pk=comprobar.pk).exists()
     assert OperacionFinancieraRetirada.objects.count() == 1

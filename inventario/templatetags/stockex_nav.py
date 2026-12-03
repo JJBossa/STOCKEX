@@ -10,7 +10,7 @@ SECCIONES = {
     "soporte_admin": ("Mesa de ayuda", ("soporte_admin", "soporte_detalle_admin")),
     "soporte": ("Ayuda de STOCKEX", ("soporte_",)),
     "inicio": ("Inicio", ("inicio",)),
-    "estadisticas": ("Estadísticas", ("estadisticas",)),
+    "estadisticas": ("Inteligencia comercial", ("estadisticas",)),
     "pos": ("Punto de venta", ("punto_venta",)),
     "ventas": ("Historial de ventas", ("listar_ventas", "detalle_venta")),
     "caja": ("Caja", ("caja_",)),

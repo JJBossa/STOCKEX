@@ -133,11 +133,11 @@ def resumen_deuda(auditadas, vencidas):
     return totales
 
 
-def resumen_abonos(abonos, auditadas):
-    totales = abonos.aggregate(
-        importe=Sum(Cast("monto", BigIntegerField()), default=0),
-        cantidad=Count("pk"),
-        requieren_revision=Count(
+def agregados_abonos(auditadas):
+    return {
+        "importe": Sum(Cast("monto", BigIntegerField()), default=0),
+        "cantidad": Count("pk"),
+        "requieren_revision": Count(
             "pk",
             filter=Exists(
                 auditadas.filter(
@@ -145,7 +145,11 @@ def resumen_abonos(abonos, auditadas):
                 )
             ),
         ),
-    )
+    }
+
+
+def resumen_abonos(abonos, auditadas):
+    totales = abonos.aggregate(**agregados_abonos(auditadas))
     if totales["requieren_revision"]:
         totales["importe"] = None
     return totales

@@ -40,6 +40,17 @@ class ProductoSerializer(serializers.ModelSerializer):
         read_only_fields = ['fecha_creacion', 'fecha_actualizacion', 'sku']
 
 
+class ProductoConsultaSerializer(ProductoSerializer):
+    """Detalle de catálogo sin importes reservados al administrador."""
+
+    class Meta(ProductoSerializer.Meta):
+        fields = [
+            campo
+            for campo in ProductoSerializer.Meta.fields
+            if campo not in {"precio_compra", "margen_ganancia"}
+        ]
+
+
 class ProductoListSerializer(serializers.ModelSerializer):
     """Serializer simplificado para listar productos (más rápido)"""
     categoria_nombre = serializers.CharField(source='categoria.nombre', read_only=True)

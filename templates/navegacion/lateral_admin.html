@@ -2,7 +2,7 @@
 <ul aria-labelledby="stockex-nav-general">
     {% include "navegacion/enlace.html" with clave="inicio" ruta="inicio" icono="house-door" etiqueta="Inicio" %}
     {% if perms.inventario.consultar_estadisticas and perms.inventario.view_venta %}
-    {% include "navegacion/enlace.html" with clave="estadisticas" ruta="estadisticas" icono="bar-chart" etiqueta="Estadísticas" %}
+    {% include "navegacion/enlace.html" with clave="estadisticas" ruta="estadisticas" icono="bar-chart" etiqueta="Inteligencia comercial" %}
     {% endif %}
     {% if perms.inventario.administrar_incidencias_soporte %}
     {% include "navegacion/enlace.html" with clave="soporte_admin" ruta="soporte_admin" icono="headset" etiqueta="Mesa de ayuda" conservar_operacion=True %}
