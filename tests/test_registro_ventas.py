@@ -541,9 +541,9 @@ def test_migracion_avance_y_reversion_con_ventas(client, admin_user, producto):
     migracion = MigrationExecutor(connection)
     esquema_inicial = migracion.loader.graph.leaf_nodes()
     apps_anteriores = migracion.loader.project_state(anterior).apps
-    Venta0018 = migracion.loader.project_state(nueva).apps.get_model(
-        "inventario", "Venta"
-    )
+    apps_0018 = migracion.loader.project_state(nueva).apps
+    Venta0018 = apps_0018.get_model("inventario", "Venta")
+    Item0018 = apps_0018.get_model("inventario", "ItemVenta")
     VentaAnterior = apps_anteriores.get_model("inventario", "Venta")
     ItemAnterior = apps_anteriores.get_model("inventario", "ItemVenta")
 
@@ -573,7 +573,7 @@ def test_migracion_avance_y_reversion_con_ventas(client, admin_user, producto):
             **venta_guardada,
             "modalidad": None,
         }
-        assert ItemVenta.objects.values().get(venta_id=historica.pk) == item_guardado
+        assert Item0018.objects.values().get(venta_id=historica.pk) == item_guardado
         MigrationExecutor(connection).migrate(esquema_inicial)
         sesion = abrir(admin_user)
         client.force_login(admin_user)

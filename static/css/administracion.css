@@ -369,3 +369,79 @@
         grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
     }
 }
+
+.comercial-evolucion,
+.comercial-tablas {
+    display: grid;
+    gap: var(--stockex-espacio-3);
+    min-width: 0;
+}
+
+.comercial-tablas {
+    margin-top: var(--stockex-espacio-3);
+}
+
+.comercial-tabla {
+    min-width: 0;
+}
+
+.comercial-tabla h3 {
+    margin-bottom: .25rem;
+    font-size: 1rem;
+    font-weight: 650;
+}
+
+.comercial-tabla th {
+    overflow-wrap: anywhere;
+}
+
+.comercial-tabla table td {
+    text-align: right;
+}
+
+.comercial-seccion summary {
+    color: var(--stockex-enlace);
+    cursor: pointer;
+}
+
+.comercial-seccion summary h2 {
+    display: inline;
+}
+
+.comercial-panel summary:focus-visible,
+.comercial-panel .admin-tabla:focus-visible {
+    outline: 2px solid var(--stockex-focus);
+    outline-offset: 2px;
+}
+
+.comercial-diagrama {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--stockex-espacio-2);
+    margin-top: var(--stockex-espacio-3);
+}
+
+.comercial-barra {
+    min-width: 4rem;
+    margin-top: .25rem;
+}
+
+@media (min-width: 64rem) {
+    .comercial-comparada,
+    .comercial-tablas {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #rentabilidad .comercial-tablas,
+    #cobros .comercial-tablas {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.comercial-filtros-secundarios .admin-filtros {
+    margin-top: var(--stockex-espacio-3);
+}
+
+.comercial-fecha:has(input:disabled) {
+    display: none;
+}

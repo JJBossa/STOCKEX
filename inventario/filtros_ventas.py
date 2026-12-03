@@ -17,7 +17,9 @@ CAMPOS_ESTADISTICAS = (
     "vendedor",
     "metodo_pago",
     "estado",
+    "modalidad",
 )
+CAMPOS_PANEL = (*CAMPOS_ESTADISTICAS, "categoria", "comparar", "limite")
 
 
 def nombre_operador(usuario):
@@ -43,9 +45,12 @@ def opciones_operadores(ventas, abonos=None):
     )
     opciones = [("", "Todos")]
     opciones.extend((str(user.pk), nombre_operador(user)) for user in operadores)
-    if ventas.filter(usuario_id=None).exists() or (
-        abonos is not None and abonos.filter(usuario_id=None).exists()
-    ):
+    sin_usuario = ventas.filter(usuario_id=None).order_by().values("pk")
+    if abonos is not None:
+        sin_usuario = sin_usuario.union(
+            abonos.filter(usuario_id=None).order_by().values("pk"), all=True
+        )
+    if sin_usuario.exists():
         opciones.append((SIN_USUARIO, NOMBRE_SIN_USUARIO))
     return opciones
 
@@ -77,16 +82,16 @@ def opciones_metodos(ventas):
     ]
 
 
-def parametros_estadisticas(datos):
+def parametros_estadisticas(datos, *, panel=True):
     consulta = QueryDict(mutable=True)
-    for campo in CAMPOS_ESTADISTICAS:
+    for campo in CAMPOS_PANEL if panel else CAMPOS_ESTADISTICAS:
         if datos.get(campo):
             consulta[campo] = datos[campo]
     return consulta
 
 
 def url_con_filtros(ruta, parametros, **extras):
-    consulta = parametros_estadisticas(parametros)
+    consulta = parametros_estadisticas(parametros, panel=ruta == "estadisticas")
     consulta.update(extras)
     enlace = reverse(ruta)
     return f"{enlace}?{consulta.urlencode()}" if consulta else enlace
@@ -111,6 +116,8 @@ def fechas_periodo(periodo, hoy, desde=None, hasta=None):
     if periodo == "mes_anterior":
         ultimo = hoy.replace(day=1) - timedelta(days=1)
         return ultimo.replace(day=1), ultimo
+    if periodo == "anio":
+        return hoy.replace(month=1, day=1), hoy.replace(month=12, day=31)
     if periodo == "todas":
         return None, None
     return desde, hasta

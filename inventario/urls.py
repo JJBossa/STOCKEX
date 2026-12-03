@@ -61,6 +61,11 @@ urlpatterns = [
         name="limpieza_recibo",
     ),
     path("estadisticas/", views_administracion.estadisticas, name="estadisticas"),
+    path(
+        "estadisticas/exportar/<str:formato>/",
+        views_administracion.estadisticas,
+        name="estadisticas_exportar",
+    ),
     path("api/catalogo-productos/", catalogo_productos, name="catalogo_productos"),
     path("productos/", productos, name="productos"),
     path("productos/<int:producto_id>/", consultar_producto, name="consultar_producto"),

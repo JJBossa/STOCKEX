@@ -46,13 +46,20 @@ def guardar_orden_dashboard(request):
 def detalle_producto(request, producto_id):
     """Vista de detalles de un producto"""
     # Optimización: usar select_related y prefetch_related
-    producto = get_object_or_404(Producto.objects.select_related('categoria'), id=producto_id)
-    historial = HistorialCambio.objects.filter(producto=producto).select_related('usuario').order_by('-fecha')[:10]
-    
+    producto = get_object_or_404(
+        Producto.objects.select_related("categoria"), id=producto_id
+    )
+    es_admin = es_administrador(request.user)
+    historial = HistorialCambio.objects.filter(producto=producto).select_related(
+        "usuario"
+    )
+    if not es_admin:
+        historial = historial.exclude(campo_modificado="precio_compra")
+
     context = {
-        'producto': producto,
-        'historial': historial,
-        'es_admin': es_administrador(request.user),
+        "producto": producto,
+        "historial": historial.order_by("-fecha")[:10],
+        "es_admin": es_admin,
     }
 
     return render(request, "inventario/detalle_producto.html", context)

@@ -31,6 +31,7 @@ PERIODOS_ADMIN = (
     ("semana_actual", "Esta semana"),
     PERIODOS[3],
     ("mes_anterior", "Mes anterior"),
+    ("anio", "Este año"),
     *PERIODOS[4:],
 )
 ESTADOS = (("", "Todos"), ("vigente", "Vigente"), ("anulada", "Anulada"))

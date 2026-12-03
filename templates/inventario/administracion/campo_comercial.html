@@ -1,0 +1,6 @@
+<div{% if es_fecha and not campo.errors %} class="comercial-fecha"{% endif %}>
+    {{ campo.label_tag }}{{ campo }}
+    {% if campo.errors %}
+    <div class="admin-error" id="{{ campo.auto_id }}_error" role="alert">{{ campo.errors }}</div>
+    {% endif %}
+</div>

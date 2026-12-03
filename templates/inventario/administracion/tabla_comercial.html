@@ -1,0 +1,29 @@
+{% load l10n %}
+{% spaceless %}
+<div class="comercial-tabla">
+    {% if not solo_tabla %}<h3>{{ tabla.titulo }}</h3>{% endif %}
+    {% if tabla.nota %}<p class="admin-nota">{{ tabla.nota }}</p>{% endif %}
+    {% if tabla.filas %}
+    <div class="admin-tabla" tabindex="0" role="region" aria-label="{{ tabla.titulo }}">
+        <table class="table table-sm">
+            <caption class="visually-hidden">{{ tabla.titulo }}</caption>
+            <thead><tr>{% for columna in tabla.columnas %}<th scope="col">{{ columna }}</th>{% endfor %}</tr></thead>
+            <tbody>
+            {% with escala=tabla.escala %}
+            {% for fila in tabla.filas_html %}
+                <tr>
+                    {% for texto, barra in fila %}
+                    {% if forloop.first %}<th scope="row">{{ texto }}</th>
+                    {% else %}<td>{{ texto }}{% if escala and barra is not None %}<meter class="comercial-barra" aria-hidden="true" max="{{ escala|unlocalize }}" value="{{ barra|unlocalize }}"></meter>{% endif %}</td>{% endif %}
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+            {% endwith %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="admin-vacio">Sin datos para estos filtros.</p>
+    {% endif %}
+</div>
+{% endspaceless %}

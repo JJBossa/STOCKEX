@@ -465,6 +465,18 @@ class ItemVenta(models.Model):
     subtotal = models.DecimalField(
         max_digits=10, decimal_places=0, default=0, verbose_name="Subtotal"
     )
+    costo_unitario_historico = models.DecimalField(
+        max_digits=10,
+        decimal_places=0,
+        null=True,
+        editable=False,
+        validators=[MinValueValidator(0)],
+    )
+    # NULL indica que no hubo captura. Vacío indica un producto sin categoría.
+    categoria_historica_nombre = models.CharField(
+        max_length=100, null=True, editable=False
+    )
+    categoria_historica_id = models.PositiveBigIntegerField(null=True, editable=False)
     stock_anterior = models.IntegerField(
         null=True, blank=True, verbose_name="Stock Anterior"
     )
@@ -476,6 +488,13 @@ class ItemVenta(models.Model):
         verbose_name = "Item de Venta"
         verbose_name_plural = "Items de Venta"
         ordering = ['id']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(costo_unitario_historico__isnull=True)
+                | models.Q(costo_unitario_historico__gte=0),
+                name="item_venta_costo_historico_no_negativo",
+            )
+        ]
 
     def __str__(self):
         return f"{self.nombre_producto} - {self.cantidad} x ${self.precio_unitario}"

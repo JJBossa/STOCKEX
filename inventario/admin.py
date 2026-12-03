@@ -95,6 +95,11 @@ class CategoriaAdmin(CambiosSoloAdministrador, admin.ModelAdmin):
 
 @admin.register(Producto)
 class ProductoAdmin(CambiosSoloAdministrador, admin.ModelAdmin):
+    def has_view_permission(self, request, obj=None):
+        return es_administrador(request.user) and super().has_view_permission(
+            request, obj
+        )
+
     list_display = ('nombre', 'sku', 'categoria', 'precio_compra', 'precio', 'precio_promo', 'margen_display', 'stock', 'stock_bajo_indicator', 'fecha_actualizacion', 'imagen_preview')
     list_filter = ('categoria', 'activo', 'fecha_creacion', 'stock')
     search_fields = ('nombre', 'sku', 'descripcion')

@@ -5,7 +5,9 @@ from django import forms
 from django.contrib.auth.models import User
 from django.db import DatabaseError
 from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
@@ -31,7 +33,16 @@ from .filtros_ventas import (
     url_con_filtros,
 )
 from .historial_ventas import ESTADOS, SANTIAGO
-from .models import CuentaPorCobrar, PagoCliente
+from .inteligencia_comercial import ampliar_resultados, lectura_coherente, tasa
+from .inteligencia_periodos import FECHA_INICIAL_MINIMA, comparables, rango
+from .inteligencia_productos import (
+    CATEGORIA_DESCONOCIDA,
+    CATEGORIA_DESCONOCIDA_TEXTO,
+    SIN_CATEGORIA,
+    SIN_CATEGORIA_TEXTO,
+)
+from .informe_comercial import presentar_informe, exportar_informe
+from .models import Categoria, CuentaPorCobrar, ItemVenta, PagoCliente, Venta
 
 logger = logging.getLogger(__name__)
 MAX_DIAS = 3660
@@ -41,6 +52,7 @@ PERIODOS = (
     ("semana_actual", "Esta semana"),
     ("mes", "Este mes"),
     ("mes_anterior", "Mes anterior"),
+    ("anio", "Este año"),
     ("personalizado", "Rango personalizado"),
 )
 PERMISO_VENTAS = "inventario.view_venta"
@@ -64,15 +76,72 @@ class FiltrosEstadisticas(forms.Form):
     metodo_pago = forms.ChoiceField(label="Método de pago", required=False)
     estado = forms.ChoiceField(label="Estado de venta", choices=ESTADOS, required=False)
 
+    modalidad = forms.ChoiceField(
+        label="Modalidad",
+        choices=(
+            ("", "Todas"),
+            *Venta.Modalidad.choices,
+            ("historica", "Histórica sin modalidad"),
+        ),
+        required=False,
+    )
+    categoria = forms.ChoiceField(label="Categoría de productos", required=False)
+    comparar = forms.ChoiceField(
+        label="Comparación",
+        choices=(("", "Sin comparación"), ("1", "Período anterior")),
+        required=False,
+    )
+    limite = forms.ChoiceField(
+        choices=(("10", "10"), ("20", "20")), required=False, widget=forms.HiddenInput
+    )
+
     def __init__(self, parametros, ventas, abonos):
         datos = parametros.copy()
         datos.setdefault("periodo", "mes")
         super().__init__(datos, label_suffix="")
         self.fields["vendedor"].choices = opciones_operadores(ventas, abonos)
         self.fields["metodo_pago"].choices = opciones_metodos(ventas)
+        categorias = list(
+            Categoria.objects.order_by("nombre").values_list("pk", "nombre")
+        )
+        self.fields["categoria"].choices = [
+            ("", "Todas"),
+            *((str(pk), nombre) for pk, nombre in categorias),
+            (SIN_CATEGORIA, SIN_CATEGORIA_TEXTO),
+            (CATEGORIA_DESCONOCIDA, CATEGORIA_DESCONOCIDA_TEXTO),
+        ]
+        categoria = datos.get("categoria", "")
+        if (
+            categoria.isascii()
+            and categoria.isdecimal()
+            and len(categoria) <= 19
+            and 0 < int(categoria) <= caja.MAX_ID
+            and int(categoria) not in dict(categorias)
+            and str(int(categoria)) == categoria
+        ):
+            nombre = (
+                ItemVenta.objects.filter(categoria_historica_id=int(categoria))
+                .order_by("categoria_historica_nombre")
+                .values_list("categoria_historica_nombre", flat=True)
+                .first()
+            )
+            if nombre:
+                self.agregar_categorias_historicas({categoria: nombre})
         for campo in self.fields.values():
             if isinstance(campo.widget, forms.Select):
                 campo.widget.attrs["class"] = "form-select"
+
+    def agregar_categorias_historicas(self, categorias):
+        campo = self.fields["categoria"]
+        claves = {str(clave) for clave, _ in campo.choices}
+        campo.choices = [
+            *campo.choices,
+            *(
+                (clave, f"{nombre} (histórica)")
+                for clave, nombre in categorias.items()
+                if clave not in claves
+            ),
+        ]
 
     def clean(self):
         datos = super().clean()
@@ -83,7 +152,9 @@ class FiltrosEstadisticas(forms.Form):
             raise forms.ValidationError(
                 "Indica las dos fechas del rango personalizado."
             )
-        if hasta < desde:
+        if desde < FECHA_INICIAL_MINIMA:
+            self.add_error("fecha_desde", "Indica una fecha desde el año 0002.")
+        elif hasta < desde:
             self.add_error(
                 "fecha_hasta", "La fecha final debe ser igual o posterior a la inicial."
             )
@@ -177,7 +248,9 @@ def filas_operadores(resultados, opciones, seleccionado, estado):
     )
 
 
-def contexto_estadisticas(request, hoy, contexto):
+def contexto_estadisticas(request, ahora, contexto):
+    generado = ahora.astimezone(SANTIAGO)
+    hoy = generado.date()
     ventas = ventas_visibles(request.user)
     abonos = (
         PagoCliente.objects.all()
@@ -194,22 +267,31 @@ def contexto_estadisticas(request, hoy, contexto):
     desde, hasta = fechas_periodo(
         datos["periodo"], hoy, datos["fecha_desde"], datos["fecha_hasta"]
     )
+    actual = rango(desde, hasta, ahora)
     estado = datos["estado"]
     operador = datos["vendedor"]
     if datos["metodo_pago"]:
         ventas = ventas.filter(metodo_pago=datos["metodo_pago"])
-    resultados = resumir_estadisticas(
-        filtrar_operador(ventas, operador), desde, hasta, estado
-    )
+    if datos["modalidad"] == "historica":
+        ventas = ventas.filter(modalidad__isnull=True)
+    elif datos["modalidad"]:
+        ventas = ventas.filter(modalidad=datos["modalidad"])
+    ventas = filtrar_operador(ventas, operador)
+    resultados = resumir_estadisticas(ventas, desde, hasta, estado, corte=actual.corte)
     operadores = filas_operadores(
         resultados, form.fields["vendedor"].choices, operador, estado
     )
     escala_operadores = escala_barras(
         fila["anuladas" if estado == "anulada" else "vigentes"] for fila in operadores
     )
+    filtros = parametros_estadisticas(datos)
+    ampliado = filtros.copy()
+    ampliado["limite"] = "10" if datos["limite"] == "20" else "20"
     contexto.update(
         desde=desde,
         hasta=hasta,
+        rango=actual,
+        generado=generado,
         resultados=resultados,
         operadores=operadores,
         escala_operadores=escala_operadores,
@@ -218,20 +300,60 @@ def contexto_estadisticas(request, hoy, contexto):
         historial=url_con_filtros(
             "listar_ventas",
             datos,
-            desde_estadisticas=parametros_estadisticas(datos).urlencode(),
+            desde_estadisticas=filtros.urlencode(),
         ),
+        actualizar=url_con_filtros("estadisticas", datos),
+        ranking_url=reverse("estadisticas") + "?" + ampliado.urlencode() + "#productos",
+        limite=datos["limite"] or "10",
+        consulta=filtros.urlencode(),
     )
-    if abonos is not None and estado != "anulada":
-        abonos = filtrar_operador(abonos, operador).filter(
-            fecha_pago__range=(desde, hasta)
-        )
-        if datos["metodo_pago"] == "credito":
-            abonos = abonos.none()
-        elif datos["metodo_pago"]:
-            abonos = abonos.filter(metodo_pago=datos["metodo_pago"])
-        contexto["abonos"] = fiados.resumen_abonos(
-            abonos, fiados.cuentas_auditadas(CuentaPorCobrar.objects.all())
-        )
+    ampliar_resultados(contexto, request.user, ventas, abonos, actual, datos)
+    if "productos" in contexto:
+        form.agregar_categorias_historicas(contexto["productos"]["opciones_categorias"])
+    if datos["comparar"]:
+        pares = comparables(datos["periodo"], actual, ahora)
+        contexto["solicita_comparacion"] = True
+        if pares is not None and actual.corte > actual.inicio:
+            actual_comparable, previo = pares
+            comparacion = resumir_estadisticas(
+                ventas,
+                previo.desde,
+                previo.hasta,
+                estado,
+                corte=previo.corte,
+            )
+            comparable = resultados
+            nota = ""
+            if actual_comparable != actual:
+                comparable = resumir_estadisticas(
+                    ventas,
+                    desde,
+                    hasta,
+                    estado,
+                    corte=actual_comparable.corte,
+                )
+                nota = " El período actual se recortó al último día comparable."
+            elif not actual.parcial and (hasta - desde) != (
+                previo.hasta - previo.desde
+            ):
+                nota = " Se comparan períodos completos de distinta duración."
+            if (
+                actual_comparable.corte - actual_comparable.inicio
+                != previo.corte - previo.inicio
+                and not nota
+            ):
+                nota = " La duración en horas puede variar por el calendario o el cambio de hora."
+            clave = "anuladas" if estado == "anulada" else "vigentes"
+            a, b = comparable[clave], comparacion[clave]
+            contexto.update(
+                periodo_previo=previo,
+                resultados_previos=comparacion,
+                rango_comparable=actual_comparable,
+                comparable=comparable,
+                nota_comparacion=nota,
+                variacion=tasa(a.total - b.total, abs(b.total)),
+            )
+    presentar_informe(contexto, datos)
     return 200
 
 
@@ -239,15 +361,20 @@ def contexto_estadisticas(request, hoy, contexto):
 @permiso_requerido(PERMISO_ESTADISTICAS, administrativo=True)
 @permiso_requerido(PERMISO_VENTAS)
 @require_safe
-def estadisticas(request):
-    hoy = timezone.localdate(timezone=SANTIAGO)
+def estadisticas(request, formato=None):
+    if formato not in {None, "xlsx", "pdf"}:
+        raise Http404
+    ahora = timezone.now()
     contexto = {"max_dias": MAX_DIAS, "fecha_final_maxima": FECHA_FINAL_MAXIMA}
     try:
-        estado = contexto_estadisticas(request, hoy, contexto)
+        with lectura_coherente():
+            estado = contexto_estadisticas(request, ahora, contexto)
     except DatabaseError:
         logger.exception("Error al consultar estadísticas administrativas")
         contexto = {"error_consulta": True}
         estado = 503
+    if estado == 200 and formato:
+        return exportar_informe(contexto, formato)
     return render(
         request, "inventario/administracion/estadisticas.html", contexto, status=estado
     )

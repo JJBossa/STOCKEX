@@ -4,11 +4,12 @@ from dataclasses import dataclass
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import OuterRef, Subquery
 
 from .bloqueo_caja import bloquear_caja, invalidar_resumen
 from .caja import comprobar_clave_vigente, exigir_sesion_esperada, texto
 from .fiados import REGISTRAR_FIADO, crear_deuda, fecha_opcional, validar_cliente_fiado
-from .models import ItemVenta, Producto, RegistroVenta, Venta
+from .models import Categoria, ItemVenta, Producto, RegistroVenta, Venta
 from .peticion_financiera import uuid_v4
 
 PERMISO_REGISTRAR_VENTA = "inventario.registrar_venta"
@@ -147,7 +148,12 @@ def preparar_items(solicitados):
         for producto in Producto.objects.filter(pk__in=solicitados)
         .order_by("pk")
         .select_for_update()
-        .only("nombre", "precio", "activo")
+        .only("nombre", "precio", "activo", "precio_compra", "categoria")
+        .annotate(
+            categoria_vigente=Subquery(
+                Categoria.objects.filter(pk=OuterRef("categoria_id")).values("nombre")
+            )
+        )
     }
     no_disponibles = [
         pk for pk in solicitados if pk not in productos or not productos[pk].activo
@@ -179,6 +185,13 @@ def preparar_items(solicitados):
         precio = int(precio)
         if precio != precio_visto:
             precios_cambiados.append({"producto_id": pk, "precio_vigente": precio})
+        costo = producto.precio_compra
+        costo_conocido = (
+            costo is not None
+            and costo.is_finite()
+            and 0 < costo <= MAX_SUBTOTAL_ITEM
+            and costo == costo.to_integral_value()
+        )
         items.append(
             ItemVenta(
                 producto=producto,
@@ -186,6 +199,9 @@ def preparar_items(solicitados):
                 cantidad=cantidad,
                 precio_unitario=precio,
                 subtotal=cantidad * precio,
+                costo_unitario_historico=costo if costo_conocido else None,
+                categoria_historica_id=producto.categoria_id,
+                categoria_historica_nombre=producto.categoria_vigente or "",
                 stock_anterior=None,
                 stock_despues=None,
             )
