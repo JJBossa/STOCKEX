@@ -2,6 +2,37 @@
 
 Rama `feat/stk-10g-resumen-ventas-pos`. Base verificada `1c25c95765d62549a2d36a957536f2c0944b8edd`, fusión del PR #37. La skill de inicio de STOCKEX no estaba disponible en el catálogo ni en el repositorio. Se siguieron las convenciones y comandos de verificación del proyecto.
 
+## Ajuste final de confirmación y móvil
+
+La revisión parte del commit publicado `d767d82532a52ef15e30785ef062bdef2b2fdbab`. El propietario aprobó el escritorio y pidió una confirmación previa a cada venta nueva y que los iconos y textos de pago quedaran dentro de los botones en móvil.
+
+El POS valida antes de abrir un `dialog` nativo. Vuelve a comprobar los datos al confirmar y genera o recupera la clave mediante el flujo financiero existente. El fiado usa ese mismo diálogo con los datos y verificaciones de crédito que ya tenía. Mientras se procesa el POST, el diálogo anuncia el estado y bloquea la confirmación adicional y el cierre. Cancelar conserva el borrador, el foco y el resumen. «Reintentar registro» conserva la clave y el cuerpo originales. A 950 × 510 el aviso de resultado se coloca debajo del formulario para que el botón quede visible incluso después de registrar.
+
+| Evidencia del ajuste | Captura |
+| --- | --- |
+| Confirmación centrada en escritorio | [Venta rápida](stk_10g_capturas/13-confirmacion-rapida.webp) · [Venta detallada](stk_10g_capturas/14-confirmacion-detallada.webp) |
+| Métodos y datos del diálogo | [Tarjeta](stk_10g_capturas/15-confirmacion-tarjeta.webp) · [Efectivo con vuelto](stk_10g_capturas/16-confirmacion-efectivo-vuelto.webp) · [Fiado](stk_10g_capturas/17-confirmacion-fiado.webp) |
+| Tema oscuro y móvil | [Tema oscuro](stk_10g_capturas/18-confirmacion-oscura.webp) · [Confirmación en móvil](stk_10g_capturas/19-confirmacion-movil.webp) · [Cuadrícula de pago en móvil](stk_10g_capturas/22-metodos-movil.webp) |
+| 950 × 510 con venta rápida | [Antes de vender](stk_10g_capturas/20-950x510-antes.webp) · [Después, con el resumen actualizado](stk_10g_capturas/21-950x510-despues.webp) |
+
+El ajuste se concentra en `static/js/{punto-venta,pos-fiado}.js`, `static/css/punto-venta.css` y `templates/inventario/punto_venta.html`. Las pruebas de navegador del POS, Caja, sesiones, correos y soporte recorren la confirmación en los casos que registran una venta nueva.
+
+### Regresiones del ajuste final
+
+| Suite | Resultado |
+| --- | --- |
+| SQLite | 610 aprobadas y 21 omitidas. Las omisiones requieren conexiones o bloqueos de PostgreSQL. |
+| PostgreSQL 15.20 | 630 aprobadas y 1 omitida. El caso omitido comprueba un bloqueo específico de SQLite. La eliminación de la base temporal terminó sin el aviso de conexiones abiertas de la primera publicación. |
+| Apps Script simulado | 13 aprobadas. |
+| Django check, migraciones, Flake8, Black, sintaxis JavaScript y `git diff --check` | Comprobaciones aprobadas. Cero migraciones. |
+
+La matriz Playwright comprobó cero POST y cero ventas al abrir o cancelar. Confirmar con doble clic produjo un solo POST y una sola venta. Probó el rechazo por cambio de precio, el cambio de caja con el diálogo abierto, la conservación de cliente, carrito y foco, el fallo posterior de lectura, el reintento con el mismo cuerpo y clave y la invalidación de sesión entre pestañas. Revisó los límites reales del texto e iconos de pago a 320, 360, 390, 414, 768, 950 × 510, 1024, 1366 y 1920 px. Las pruebas incluyeron texto ampliado, controles por permiso, cambio de orientación y reducción del área visible. La emulación de iPhone usa WebKit en Linux. El teclado nativo en un teléfono físico queda fuera de esa emulación.
+
+- La matriz del POS con Django real aprobó en Chromium, Edge, Firefox y WebKit. Android se emuló con Chromium y Edge. El iPhone 13 se emuló con WebKit. Se verificaron la visibilidad del botón antes y después de una venta a 950 × 510 y la geometría del diálogo al rotar.
+- El recorrido anterior del POS aprobó sus 17 escenarios y terminó su medición tras inicializarla en un contexto limpio. Los recorridos con navegador de comprobantes por correo, soporte y estabilidad de sesión con Gunicorn también aprobaron.
+- El recorrido de Caja y fiados aprobó sus 18 escenarios, incluido el rechazo del servidor ante un borrador de una caja anterior. Se actualizaron los selectores del carrito, el ingreso con sesión ya compartida y la expectativa de marca del correo en ese guion.
+- El ciclo normal de sesión de STK-10E4D aprobó en escritorio y Android con ambos perfiles. La prueba histórica de retiro del trabajador de STK-10E4D volvió a presentar dos fallos intermitentes al comprobar su respuesta de activación. El escenario de retiro dirigido al commit de referencia aprobó en esta ronda. La primera publicación ya documentó la intermitencia y su reproducción en la base de la etapa.
+
 ## Auditoría inicial
 
 | Área | Hallazgo en la base |
@@ -14,7 +45,7 @@ Rama `feat/stk-10g-resumen-ventas-pos`. Base verificada `1c25c95765d62549a2d36a9
 
 El [contrato y procedimiento de aceptación](../funcionalidades/STK_10G_RESUMEN_VENTAS_POS.md) describen la definición financiera, la coherencia, los permisos, el flujo y los estados del panel.
 
-## Pruebas en la versión definitiva
+## Pruebas de la primera publicación
 
 | Verificación | Resultado |
 | --- | --- |
@@ -75,6 +106,6 @@ Medición con el cliente de pruebas de Django contra SQLite de archivo y Postgre
 
 ## Propuesta de PR
 
-**STK-10G — Mostrar las ventas de mi caja en el POS**
+**STK-10G — Resumen de caja y confirmación de ventas en el POS**
 
-Incorpora total, cantidad, medios de pago y últimas cinco operaciones de la caja activa propia. Actualiza la lectura autorizada tras cada confirmación y ante cambios de caja, con conservación del borrador y señal de datos desactualizados. Incluye diseño de escritorio y móvil, pruebas de aislamiento y concurrencia y capturas con datos sintéticos.
+Incorpora el resumen de ventas de la caja activa propia y la confirmación explícita de cada venta nueva. Presenta total, forma de pago y detalles de efectivo o fiado según corresponda. Conserva el borrador al cancelar, la clave original al recuperar y el diseño aprobado de escritorio. Ajusta la cuadrícula de cobro en móvil y verifica que Registrar venta quede visible a 950 × 510. Incluye pruebas de aislamiento, concurrencia, accesibilidad y capturas con datos sintéticos.

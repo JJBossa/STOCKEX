@@ -161,6 +161,7 @@ try {
         await ruta.abort('failed');
     }, {times: 1});
     await pagina.locator('#pos-registrar').click();
+    await pagina.locator("#pos-confirmar").click();
     await pagina.getByRole('button', {name: 'Reintentar registro'}).waitFor();
     const vendedorId = await pagina.locator('[data-punto-venta]').getAttribute('data-usuario');
     const clavePos = `stockex.pos.pendiente.v1.${vendedorId}`;

@@ -258,6 +258,7 @@ async function migrarTrabajador(navegador, opciones, rol, nombre) {
         await pagina.locator('label[for="pos-modo-rapida"]').click();
         await pagina.locator("#pos-monto").fill("742");
         await pagina.locator("#pos-registrar").click();
+        await pagina.locator("#pos-confirmar").click();
         const recuperar = pagina.getByRole("button", {name: "Reintentar registro"});
         await recuperar.waitFor();
         assert.equal(numeroDeVentas(rol), ventasAntes + 1);

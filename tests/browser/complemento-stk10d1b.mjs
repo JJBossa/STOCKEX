@@ -258,6 +258,7 @@ print(json.dumps({"origen": str(o.pk), "destino": str(d.pk), "producto": str(p.p
     await monto.fill("2345");
     const perdida = interrumpir(registrar, "sin-respuesta", 201);
     await vender.click();
+    await pagina.locator("#pos-confirmar").click();
     await perdida.procesada;
     perdida.liberar();
     await pagina.getByText("No se pudo verificar el resultado.", {exact: false}).waitFor();

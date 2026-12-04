@@ -95,7 +95,8 @@ async function contexto(opciones = {}) {
 }
 
 async function entrar(page, cuenta, ruta, javaScriptEnabled = true, borrar = true) {
-    if (borrar) await page.context().clearCookies({name: "sessionid"});
+    if (!borrar) return page.goto(origen + ruta);
+    await page.context().clearCookies({name: "sessionid"});
     await page.goto(origen + "/login/");
     await page.locator("#id_username").fill(cuenta);
     await page.locator("#id_password").fill("Prueba-local-STK04B!");
@@ -301,7 +302,8 @@ try {
         await btn(gestion, "Reintentar").click();
         await texto(el(gestion, "mensaje"), /Retiro confirmado.*recuperado/);
         assert.deepEqual(movimientos[3], movimientos[2]);
-        await gestion.getByRole("link", {name: "Ver movimientos"}).click();
+        const movimientosUrl = await gestion.getByRole("link", {name: "Ver movimientos"}).getAttribute("href");
+        await gestion.goto(new URL(movimientosUrl, origen).href);
         await texto(gestion.locator("main"), "<b data-prueba-caja>Retiro</b>");
         assert.equal(await gestion.locator("[data-prueba-caja]").count(), 0);
         await gestion.getByRole("link", {name: "Caja actual"}).click();
@@ -325,13 +327,16 @@ try {
         await pos.getByText(/^Catálogo listo ·/).waitFor();
         await pos.locator("[data-consulta]").fill("000019");
         await pos.getByRole("option").filter({hasText: "Agua con gas"}).click();
-        await pos.locator("[data-cantidad]").fill("2");
+        await pos.locator("#pos-lineas input[data-cantidad]").fill("2");
         assert.deepEqual(consultas, ["GET"]);
         await pos.locator('label[for="pos-modo-rapida"]').click();
+        // Conserva la vista obsoleta para comprobar el rechazo autorizado del servidor.
+        await posAntesDeCerrar.route("**/pos/resumen-caja/", route => route.abort());
         await entrar(posAntesDeCerrar, admin, "/pos/", true, false);
         await pos.locator("#pos-monto").fill("1000");
         await perderTrasGuardar(pos, rutaVenta);
         await pos.locator("#pos-registrar").click();
+        await pos.locator("#pos-confirmar").click();
         await texto(pos.locator("#pos-error"), /No se pudo verificar/);
         assert.equal(await posAntesDeCerrar.locator("#pos-registrar").isEnabled(), true);
     });
@@ -388,7 +393,7 @@ try {
         await texto(pos.locator("#pos-estado").locator(".."), /Venta recuperada/);
         assert.deepEqual(ventas[1], ventas[0]);
         await posAntesDeCerrar.locator("#pos-monto").fill("620");
-        const r = await postUI(posAntesDeCerrar, /\/pos\/registrar-venta\/$/, () => posAntesDeCerrar.locator("#pos-registrar").click());
+        const r = await postUI(posAntesDeCerrar, /\/pos\/registrar-venta\/$/, () => confirmarVenta(posAntesDeCerrar));
         assert.equal(r.status(), 409);
         assert.equal((await r.json()).error, "caja_no_abierta");
         await texto(posAntesDeCerrar.locator("main"), "Caja cerrada");
@@ -584,7 +589,7 @@ try {
         await posCampo("fiado-vencimiento").fill("2024-01-01");
         await posCampo("fiado-notas").fill("Vale del turno");
         await posCampo("registrar").click();
-        const dialogo = gestion.getByRole("dialog", {name: "Confirmar fiado"});
+        const dialogo = gestion.getByRole("dialog", {name: "Confirmar venta"});
         await texto(dialogo, /Saldo proyectado \$1\.000/);
         await texto(dialogo, "No se recibe dinero en esta operación.");
         assert.equal(fiadosPos.length, 0);
@@ -594,7 +599,7 @@ try {
             assert.equal(registrada.status(), 201);
             await route.abort("failed");
         }, {times: 1});
-        await btn(gestion, "Confirmar fiado").click();
+        await btn(gestion, "Confirmar venta").click();
         await texto(posCampo("error"), /No se pudo verificar/);
         assert.equal(JSON.parse(fiadosPos[0].cuerpo).cliente_id, idCliente);
         rutaCuenta = `/fiados/gestion/cuentas/${idCuenta}/`;
@@ -663,14 +668,14 @@ try {
         await gestion.getByRole("option").filter({hasText: "Agua con gas"}).click();
         await posCampo("cliente-buscar").fill("Alta fiado");
         await gestion.getByRole("option").filter({hasText: "Alta fiado"}).click();
-        await gestion.locator("[data-cantidad]").fill("1201");
+        await gestion.locator("#pos-lineas input[data-cantidad]").fill("1201");
         await texto(posCampo("cliente-saldo"), /supera el límite de crédito/);
         await posCampo("registrar").click();
-        assert.equal(await btn(gestion, "Confirmar fiado").isVisible(), false);
+        assert.equal(await btn(gestion, "Confirmar venta").isVisible(), false);
         await texto(posCampo("error"), /supera el límite de crédito/);
-        await gestion.locator("[data-cantidad]").fill("10");
+        await gestion.locator("#pos-lineas input[data-cantidad]").fill("10");
         await posCampo("registrar").click();
-        await btn(gestion, "Confirmar fiado").click();
+        await btn(gestion, "Confirmar venta").click();
         await texto(posCampo("estado"), "Venta registrada.");
         await texto(posCampo("venta-metodo"), "Fiado");
         const sinJs = await (await contexto({javaScriptEnabled: false})).newPage();
@@ -741,7 +746,8 @@ try {
         assert.match(plano, /Total de abonos: 0 · \$0/);
         const vistaCorreo = await (await contexto()).newPage();
         await vistaCorreo.setContent(html);
-        await texto(vistaCorreo.locator("body"), "STOCKEX · La Previa");
+        await vistaCorreo.getByText("STOCKEX", {exact: true})
+            .or(vistaCorreo.getByRole("img", {name: "STOCKEX", exact: true})).waitFor();
         await texto(vistaCorreo.locator("body"), "Caja cuadrada");
         const recibido = vistaCorreo.getByRole("table", {name: "Abonos y dinero recibido por medio de pago"});
         assert.equal(await recibido.getByRole("row", {name: /^Total recibido/}).count(), 3);
@@ -840,12 +846,13 @@ try {
         await pos.goto(origen + "/pos/");
         await campo("monto").fill("900");
         await campo("registrar").click();
+        await pos.locator("#pos-confirmar").click();
         await texto(campo("estado"), "Venta registrada.");
         await pos.locator('label[for="pos-modo-detallada"]').click();
         await pos.getByText(/^Catálogo listo ·/).waitFor();
         await pos.locator("[data-consulta]").fill("000020");
         await pos.getByRole("option").filter({hasText: "Jugo de manzana"}).click();
-        await pos.locator("[data-cantidad]").fill("2");
+        await pos.locator("#pos-lineas input[data-cantidad]").fill("2");
         await pos.locator('label[for="pos-credito"]').click();
         await campo("fiado-vencimiento").fill("2030-01-15");
         await campo("fiado-notas").fill("Turno sintético");
@@ -870,13 +877,13 @@ try {
         await pos.reload();
         await btn(pos, "Recuperar alta pendiente").waitFor();
         assert.equal(altas.length, 1);
-        assert.equal(await pos.locator("[data-cantidad]").inputValue(), "2");
+        assert.equal(await pos.locator("#pos-lineas input[data-cantidad]").inputValue(), "2");
         assert.equal(await campo("fiado-notas").inputValue(), "Turno sintético");
 
         await entrar(pos, "pos-vendedor-b", "/pos/");
         assert.equal(await btn(pos, "Recuperar alta pendiente").count(), 0);
         assert.equal(await campo("monto").inputValue(), "");
-        assert.equal(await pos.locator("[data-cantidad]").count(), 0);
+        assert.equal(await pos.locator("#pos-lineas input[data-cantidad]").count(), 0);
         await entrar(pos, vendedor, "/pos/");
         await btn(pos, "Recuperar alta pendiente").click();
         const recuperada = await postUI(pos, /\/pos\/clientes\/alta\/$/, () => btn(pos, "Reintentar alta").click());
@@ -893,10 +900,10 @@ try {
         assert.equal(await campo("fiado-vencimiento").inputValue(), "2030-01-15");
         const ultimasVentas = observar(pos, /\/pos\/registrar-venta\/$/);
         await campo("registrar").click();
-        await texto(pos.getByRole("dialog", {name: "Confirmar fiado"}), "$3.400");
+        await texto(pos.getByRole("dialog", {name: "Confirmar venta"}), "$3.400");
         assert.equal(ultimasVentas.length, 0);
         await perderTrasGuardar(pos, rutaVenta);
-        await btn(pos, "Confirmar fiado").click();
+        await btn(pos, "Confirmar venta").click();
         await texto(campo("error"), /No se pudo verificar/);
         await pos.reload();
         await btn(pos, "Reintentar registro").click();
@@ -959,9 +966,10 @@ try {
         const posA = await contextoA.newPage();
         const posB = await contextoB.newPage();
         await Promise.all([entrar(posA, vendedor, "/pos/", true, false), entrar(posB, "pos-vendedor-b", "/pos/", true, false)]);
+        await posA.route("**/pos/resumen-caja/", route => route.abort());
         await posA.locator("#pos-monto").fill("725");
         await posB.locator("#pos-monto").fill("575");
-        const respuestaB = await postUI(posB, /\/pos\/registrar-venta\/$/, () => posB.locator("#pos-registrar").click());
+        const respuestaB = await postUI(posB, /\/pos\/registrar-venta\/$/, () => confirmarVenta(posB));
         assert.equal((await respuestaB.json()).sesion_caja_id, sb);
 
         const supervisor = await (await contexto()).newPage();
@@ -1010,14 +1018,14 @@ try {
         await texto(el(cajaA, "confirmado"), /Cierre de caja #/);
         const siguiente = await abrir(cajaA, 3300);
         assert.notEqual(siguiente, sa);
-        const envio = await postUI(posA, /\/pos\/registrar-venta\/$/, () => posA.locator("#pos-registrar").click());
+        const envio = await postUI(posA, /\/pos\/registrar-venta\/$/, () => confirmarVenta(posA));
         assert.equal((await envio.json()).error, "sesion_cambiada");
         assert.equal(await posA.locator("#pos-monto").inputValue(), "725");
         await comprobarPantalla(posA, "pos-sesion-obsoleta");
         const intentos = observar(posA, /\/pos\/registrar-venta\/$/);
         await btn(posA, `Revisar para mi caja #${siguiente}`).click();
         assert.equal(intentos.length, 0);
-        const nueva = await postUI(posA, /\/pos\/registrar-venta\/$/, () => btn(posA, "Registrar venta").click());
+        const nueva = await postUI(posA, /\/pos\/registrar-venta\/$/, () => confirmarVenta(posA));
         assert.equal((await nueva.json()).sesion_caja_id, siguiente);
 
         const abonoViejo = await postUI(abonoA, /\/abonar\/$/, () => btn(abonoA, "Confirmar abono").click());
@@ -1121,7 +1129,7 @@ try {
             await opciones.first().click();
             await venta.locator("#pos-monto").fill("350");
             await venta.locator("#pos-registrar").click();
-            const respuesta = await postUI(venta, /\/pos\/registrar-venta\/$/, () => btn(venta, "Confirmar fiado").click());
+            const respuesta = await postUI(venta, /\/pos\/registrar-venta\/$/, () => btn(venta, "Confirmar venta").click());
             assert.equal(respuesta.status(), 201);
             assert.equal((await respuesta.json()).cliente_id, principal);
         } finally {
@@ -1142,4 +1150,9 @@ try {
         await new Promise(resolve => django.once("exit", resolve));
     }
     await rm(temporal, {recursive: true, force: true});
+}
+
+async function confirmarVenta(pagina) {
+    await pagina.locator("#pos-registrar").click();
+    await pagina.locator("#pos-confirmar").click();
 }

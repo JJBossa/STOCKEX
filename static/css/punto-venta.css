@@ -235,7 +235,7 @@
 .pos-pago { background: var(--stockex-superficie-suave); container-type: inline-size; }
 .pos-metodos {
     display: grid;
-    grid-template-columns: repeat(3, auto);
+    grid-template-columns: repeat(3, minmax(min-content, auto));
     gap: .4rem;
     margin-bottom: .9rem;
 }
@@ -250,6 +250,7 @@
     font-size: .875rem;
 }
 .pos-metodos i { flex: none; }
+.pos-metodos .btn span { min-width: 0; overflow-wrap: anywhere; }
 .pos-total, .pos-vuelto {
     display: flex;
     justify-content: space-between;
@@ -353,13 +354,50 @@
 .pos-clientes { max-height: 14rem; overflow: auto; }
 .pos-clientes [role="option"] { cursor: pointer; overflow-wrap: anywhere; }
 .pos-clientes [aria-selected="true"] { outline: 2px solid var(--stockex-enlace); outline-offset: -2px; }
-.pos-metodos:has(#pos-credito) { grid-template-columns: repeat(4, auto); }
-@container (max-width: 19rem) {
+.pos-metodos:has(#pos-credito) { grid-template-columns: repeat(4, minmax(min-content, auto)); }
+@container (max-width: 25rem) {
     .pos-metodos, .pos-metodos:has(#pos-credito) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pos-metodos:not(:has(#pos-credito)) label:last-child { grid-column: 1 / -1; }
+    .pos-metodos .btn { min-height: 2.75rem; }
 }
-@container (max-width: 22rem) {
-    .pos-metodos i { display: none; }
+@container (max-width: 17rem) {
+    .pos-metodos .btn { flex-direction: column; gap: .15rem; }
 }
+
+html:has(.pos-confirmacion:modal) { overflow: hidden; }
+.pos .pos-confirmacion[open] {
+    inset: var(--pos-vista-y, 50%) auto auto var(--pos-vista-x, 50%);
+    width: min(420px, calc(var(--pos-vista-ancho, 100vw) - 1.5rem));
+    max-height: calc(var(--pos-vista-alto, 100dvh) - 1.5rem);
+    margin: 0;
+    transform: translate(-50%, -50%);
+    padding: clamp(.75rem, 3vw, 1.125rem);
+    overscroll-behavior: contain;
+}
+.pos-confirmacion::backdrop { background: rgb(10 25 33 / 58%); }
+.pos-confirmacion-cabecera { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.pos .pos-confirmacion-cabecera h2 { margin: 0; font-size: var(--stockex-titulo-seccion); }
+.pos-confirmacion-cerrar { min-width: 2.75rem; min-height: 2.75rem; border-color: transparent; }
+.pos-confirmacion-datos {
+    margin: 0;
+    padding-inline: .65rem;
+    border-radius: var(--stockex-radio-sm);
+    background: var(--stockex-superficie-suave);
+    font-size: var(--stockex-texto-sm);
+}
+.pos-confirmacion-datos > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: .15rem .6rem;
+    padding-block: .45rem;
+}
+.pos-confirmacion-datos > div + div { border-top: 1px solid var(--stockex-borde); }
+.pos-confirmacion-datos dt { font-weight: 500; color: var(--stockex-texto-secundario); }
+.pos-confirmacion-datos dd { margin: 0 0 0 auto; text-align: end; font-variant-numeric: tabular-nums; }
+#pos-confirmacion-total { font-size: 1.45rem; }
+.pos-confirmacion .stockex-dialogo-acciones .btn { flex: 1 1 8rem; }
 
 @media (min-height: 720px) {
     @container (min-width: 49.01rem) {
@@ -389,14 +427,20 @@
     }
     .pos:has(#pos-modo-rapida:checked) > :not(.pos-cabecera, .pos-estado-caja) { grid-column: 1 / -1; }
     .pos:has(#pos-modo-rapida:checked) .pos-estado-caja { padding-block: .3rem; }
+    .pos:has(#pos-modo-rapida:checked) #pos-edicion { padding-bottom: .3rem; }
     .pos:has(#pos-modo-rapida:checked) .pos-monto .form-control { font-size: 1.75rem; line-height: 1.15; }
     .pos:has(#pos-modo-rapida:checked) .pos-total { padding-bottom: .25rem; }
     .pos:has(#pos-modo-rapida:checked) .pos-total output { line-height: 1.1; }
     .pos:has(#pos-modo-rapida:checked) #pos-caja {
         display: grid;
-        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-        column-gap: .75rem;
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, .75fr);
+        align-items: center;
+        column-gap: .5rem;
     }
-    .pos:has(#pos-modo-rapida:checked) #pos-caja > label { grid-column: 1 / -1; }
+    .pos:has(#pos-modo-rapida:checked) #pos-caja > label { margin: 0; }
     .pos:has(#pos-modo-rapida:checked) .pos-vuelto { align-self: center; margin: 0; }
+    .pos:has(#pos-modo-rapida:checked) .pos-registrar { margin-top: .25rem; }
+    .pos:has(#pos-modo-rapida:checked) .pos-operacion { display: flex; flex-direction: column; }
+    .pos:has(#pos-modo-rapida:checked) #pos-estado { order: 1; margin: .4rem 0 0; }
+    .pos:has(#pos-modo-rapida:checked) #pos-ultima { order: 2; }
 }
