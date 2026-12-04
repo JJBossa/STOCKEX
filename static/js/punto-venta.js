@@ -1,5 +1,7 @@
 import {recuperacion} from "./recuperacion-web.js";
 import {uuidV4} from "./solicitud-financiera.js";
+import {avisarCambioVentasCaja} from "./cambios-ventas-caja.js";
+import {montarResumenCaja} from "./resumen-caja-pos.js";
 
 const moneda = new Intl.NumberFormat("es-CL", {style: "currency", currency: "CLP"});
 const enteroCL = new Intl.NumberFormat("es-CL");
@@ -107,6 +109,7 @@ async function montarPuntoVenta(raiz) {
     let sesionBorrador = sesionActual;
     const cambioDeCaja = () => sesionBorrador !== sesionActual;
     let estadoDisponible = true;
+    let cambiosCaja = 0;
     const cajaPermiteVender = () => estadoDisponible && sesionActual !== null;
 
     const modalidad = () => formulario.elements.modalidad.value;
@@ -197,10 +200,26 @@ async function montarPuntoVenta(raiz) {
         return id;
     }
 
+    function aplicarCaja(id) {
+        const anterior = sesionActual;
+        sesionActual = id;
+        if (id !== anterior) cambiosCaja++;
+        if (!pendiente && sesionBorrador === anterior && !monto.value && !lineas.size && !altaGuardada) {
+            sesionBorrador = id;
+        }
+        estadoDisponible = true;
+        mostrarEstado();
+        return id !== anterior;
+    }
+
+    const panelResumen = raiz.querySelector("[data-resumen-caja]");
+    const resumenCaja = panelResumen && montarResumenCaja(panelResumen, usuario, aplicarCaja);
     const actualizarCaja = elemento("actualizar-caja");
     actualizarCaja.hidden = false;
     actualizarCaja.addEventListener("click", async () => {
         actualizarCaja.disabled = true;
+        const revision = cambiosCaja;
+        let otraCaja = false;
         try {
             const respuesta = await fetch(raiz.dataset.estadoCaja, {
                 credentials: "same-origin", redirect: "error", signal: stockexSignal(12_000),
@@ -210,20 +229,19 @@ async function montarPuntoVenta(raiz) {
             const datos = await respuesta.json();
             const id = leerSesion(datos);
             if (datos.abierta !== Boolean(id)) throw new Error("Estado desconocido");
-            const anterior = sesionActual;
-            sesionActual = id;
-            if (!pendiente && sesionBorrador === anterior && !monto.value && !lineas.size && !altaGuardada) {
-                sesionBorrador = id;
+            if (revision === cambiosCaja) {
+                otraCaja = aplicarCaja(id);
+                avisar();
             }
-            estadoDisponible = true;
-            avisar();
-            mostrarEstado();
         } catch {
-            estadoDisponible = false;
-            mostrarEstado();
-            avisar("No se pudo consultar el estado de caja. Comprueba tu conexión o vuelve a abrir el POS.", error);
+            if (revision === cambiosCaja) {
+                estadoDisponible = false;
+                mostrarEstado();
+                avisar("No se pudo consultar el estado de caja. Comprueba tu conexión o vuelve a abrir el POS.", error);
+            }
         } finally {
             actualizarCaja.disabled = false;
+            resumenCaja?.actualizar(otraCaja);
         }
     });
 
@@ -581,7 +599,8 @@ async function montarPuntoVenta(raiz) {
 
         const conservarClave = pendiente.clave;
         if (status === 409 && ["caja_no_abierta", "sesion_requerida", "sesion_cambiada"].includes(datos.error)) {
-            sesionActual = leerSesion(datos);
+            const otraCaja = aplicarCaja(leerSesion(datos));
+            resumenCaja?.actualizar(otraCaja);
             await retirarPendiente();
             claveEdicion = null;
             estadoDisponible = true;
@@ -636,7 +655,7 @@ async function montarPuntoVenta(raiz) {
         const control = new AbortController();
         const limite = window.setTimeout(() => control.abort(), 12_000);
         let destino = registrar;
-        let registrada = false;
+        let registrada = null;
         try {
             await recuperacion.respaldar(almacenamiento);
             const respuesta = await fetch(raiz.dataset.registro, {
@@ -665,7 +684,7 @@ async function montarPuntoVenta(raiz) {
                     && confirmacionValida(datos, status, usuario, JSON.parse(pendiente.cuerpo))) {
                     await retirarPendiente();
                     await confirmar(datos);
-                    registrada = true;
+                    registrada = datos;
                 } else {
                     destino = await resolverRechazo(status, datos);
                 }
@@ -681,6 +700,10 @@ async function montarPuntoVenta(raiz) {
             mostrarEstado();
             if (registrada) enfocarEntrada();
             else destino.focus();
+        }
+        if (registrada) {
+            resumenCaja?.confirmar(registrada);
+            avisarCambioVentasCaja("ventas");
         }
     }
 

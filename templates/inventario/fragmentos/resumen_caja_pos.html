@@ -1,0 +1,51 @@
+<aside class="pos-resumen" data-resumen-caja="{% url 'pos_resumen_caja' %}"
+       data-plegado aria-labelledby="pos-resumen-titulo">
+    {{ resumen_caja|json_script:'pos-resumen-inicial' }}
+    <div class="pos-panel pos-resumen-cifras">
+        <div class="pos-resumen-encabezado">
+            <div>
+                <h2 id="pos-resumen-titulo">Ventas de mi caja</h2>
+                <div data-cifras hidden>
+                    <p class="pos-resumen-total" data-total></p>
+                    <p class="pos-resumen-cantidad" data-cantidad></p>
+                </div>
+            </div>
+            <button class="btn btn-outline-secondary btn-sm pos-resumen-desplegar" type="button"
+                    aria-expanded="false" aria-controls="pos-resumen-desglose pos-resumen-recientes" data-desplegar hidden>
+                <span>Ver resumen</span> <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div id="pos-resumen-desglose" class="pos-resumen-desglose" hidden>
+            <dl class="pos-resumen-metodos">
+                {% include 'inventario/fragmentos/metodo_resumen_pos.html' with metodo='efectivo' icono='cash' etiqueta='Efectivo' %}
+                {% include 'inventario/fragmentos/metodo_resumen_pos.html' with metodo='tarjeta' icono='credit-card' etiqueta='Tarjeta' %}
+                {% include 'inventario/fragmentos/metodo_resumen_pos.html' with metodo='transferencia' icono='bank' etiqueta='Transferencia' %}
+                {% include 'inventario/fragmentos/metodo_resumen_pos.html' with metodo='credito' icono='person-check' etiqueta='Fiado' %}
+                {% include 'inventario/fragmentos/metodo_resumen_pos.html' with metodo='otros' icono='three-dots' etiqueta='Otros históricos' oculto=True %}
+            </dl>
+            <p class="pos-ayuda mb-0">Incluye ventas fiadas. No incluye abonos ni movimientos de caja.</p>
+        </div>
+        <div class="pos-resumen-pie">
+            <p class="pos-ayuda mb-0" data-hora hidden>Actualizado a las <time></time></p>
+            <p class="pos-ayuda mb-0" role="status" data-resumen-estado></p>
+            <button class="btn btn-outline-secondary btn-sm" type="button" data-reintentar hidden>Actualizar resumen</button>
+        </div>
+    </div>
+    <section class="pos-panel pos-resumen-recientes" id="pos-resumen-recientes" aria-labelledby="pos-recientes-titulo" hidden>
+        <h3 id="pos-recientes-titulo">Últimas 5 ventas</h3>
+        <p class="pos-ayuda mb-0" data-sin-ventas>Aún no hay ventas registradas en esta caja.</p>
+        <ol class="pos-resumen-lista" data-recientes aria-label="Ventas más recientes"></ol>
+        <a href="{% url 'listar_ventas' %}" class="pos-resumen-historial" data-consulta-operativa>
+            <i class="bi bi-clock-history" aria-hidden="true"></i> Ver historial de ventas
+        </a>
+    </section>
+    <template data-plantilla-venta>
+        <li class="pos-resumen-venta">
+            <span class="pos-resumen-numero" data-numero></span>
+            <strong class="pos-resumen-importe" data-importe></strong>
+            <span class="pos-resumen-meta"><time></time><span data-metodo-venta></span></span>
+            <span class="pos-resumen-etiqueta" data-anulada hidden><i class="bi bi-slash-circle" aria-hidden="true"></i> Anulada</span>
+            <span class="pos-resumen-etiqueta" data-nueva hidden><i class="bi bi-check-circle" aria-hidden="true"></i> Registrada</span>
+        </li>
+    </template>
+</aside>

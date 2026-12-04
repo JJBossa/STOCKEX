@@ -1,6 +1,7 @@
 import {recuperacion} from "./recuperacion-web.js";
 import {recortar, uuidV4} from "./solicitud-financiera.js";
 import {mostrarErrorCampo} from "./validacion-formularios.js";
+import {avisarCambioVentasCaja} from "./cambios-ventas-caja.js";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const idValido = valor => /^[1-9][0-9]{0,18}$/.test(String(valor));
@@ -379,6 +380,7 @@ async function montarCaja(raiz) {
             if (!respuesta.headers.get("Content-Type")?.includes("application/json")) throw new Error("Respuesta inesperada");
             const datos = await respuesta.json();
             if ([200, 201].includes(status) && confirmacionValida(datos, status, cuenta, intento)) {
+                if (operacion === "apertura" || operacion === "cierre") avisarCambioVentasCaja("caja");
                 let instantanea;
                 if (operacion === "cierre" && !raiz.dataset.detalle) {
                     const documento = new DOMParser().parseFromString(datos.instantanea_html, "text/html");

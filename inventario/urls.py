@@ -71,6 +71,11 @@ urlpatterns = [
     path("productos/<int:producto_id>/", consultar_producto, name="consultar_producto"),
     path("pos/registrar-venta/", registrar_venta_pos, name="registrar_venta_pos"),
     path("pos/estado-caja/", views_pos.estado_caja_pos, name="pos_estado_caja"),
+    path(
+        "pos/resumen-caja/",
+        views_pos.consultar_resumen_caja_pos,
+        name="pos_resumen_caja",
+    ),
     path("fiados/", views_panel_fiados.panel, name="fiados_panel"),
     path(
         "fiados/gestion/clientes/<int:cliente_id>/",

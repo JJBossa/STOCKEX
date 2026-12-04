@@ -4,7 +4,7 @@
 {% block title %}Punto de venta - STOCKEX{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/punto-venta.css' %}">
+<link rel="stylesheet" href="{% static 'css/punto-venta.css' %}?v=stk10g">
 {% endblock %}
 
 {% block content %}
@@ -65,6 +65,8 @@
         </button>
     </section>
 
+    <div class="pos-distribucion{% if not perms.inventario.view_venta %} pos-sin-resumen{% endif %}">
+    <div class="pos-operacion">
     <form id="pos-formulario" autocomplete="off" novalidate data-proteger-cambios>
         <div class="pos-cuadricula">
             <fieldset class="pos-panel" id="pos-edicion" disabled>
@@ -237,6 +239,11 @@
            class="btn btn-outline-primary btn-sm mt-2" hidden>Enviar comprobante por correo</a>
         {% endif %}
     </section>
+    </div>
+    {% if perms.inventario.view_venta %}
+    {% include 'inventario/fragmentos/resumen_caja_pos.html' %}
+    {% endif %}
+    </div>
 
     <template id="pos-plantilla-linea">
         <li class="pos-linea">
@@ -256,7 +263,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script type="module" src="{% static 'js/punto-venta.js' %}?v=stk10e4d"></script>
+<script type="module" src="{% static 'js/punto-venta.js' %}?v=stk10g"></script>
 {% endblock %}
 
 {% block ayuda %}
@@ -270,7 +277,10 @@
             <div class="modal-body">
                 <p><strong>Venta rápida.</strong> Ingresa el monto. En efectivo, deja el monto recibido vacío para pago exacto.</p>
                 <p><strong>Venta detallada.</strong> Busca por nombre o SKU. Enfoca el buscador antes de escanear. Usa las flechas y Enter para agregar productos.</p>
-                <p class="mb-0">Usa Ctrl+Enter para registrar desde el formulario, fuera del buscador. Si hay una venta pendiente, reintenta desde la misma pestaña y cuenta.</p>
+                <p>Usa Ctrl+Enter para registrar desde el formulario, fuera del buscador. Si hay una venta pendiente, reintenta desde la misma pestaña y cuenta.</p>
+                {% if perms.inventario.view_venta %}
+                <p class="mb-0"><strong>Ventas de mi caja.</strong> Suma las ventas vigentes de la caja abierta. Incluye ventas fiadas. No incluye abonos ni movimientos de caja. Consulta Caja para conocer el efectivo esperado.</p>
+                {% endif %}
             </div>
             <div class="modal-footer">{% include "inventario/soporte/enlaces.html" with mostrar_ayuda=True %}</div>
         </div>
