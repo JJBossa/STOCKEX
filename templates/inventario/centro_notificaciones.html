@@ -47,10 +47,12 @@
                             <i class="bi bi-check"></i> Marcar Leída
                         </button>
                         {% endif %}
-                        {% if notificacion.url_relacionada %}
-                        <a href="{{ notificacion.url_relacionada }}" class="btn btn-sm btn-primary">
+                        {% if notificacion.destino %}
+                        <a href="{{ notificacion.destino }}" class="btn btn-sm btn-primary">
                             <i class="bi bi-arrow-right"></i> Ver
                         </a>
+                        {% else %}
+                        <small class="text-body-secondary">Sin destino disponible</small>
                         {% endif %}
                     </div>
                 </div>
@@ -66,5 +68,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/notificaciones.js' %}" defer></script>
+<script src="{% static 'js/notificaciones.js' %}?v=stk10e4d" defer></script>
 {% endblock %}

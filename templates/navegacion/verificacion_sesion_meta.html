@@ -1,0 +1,13 @@
+{% load stockex_nav %}
+{% referencia_sesion_web request as referencia_sesion %}
+{% if referencia_sesion %}
+<meta name="stockex-session" content="{{ referencia_sesion }}" data-verificar="{% url 'verificar_sesion' %}" data-entrada="{% url 'login' %}">
+<style>
+    /* Oculta las vistas privadas aunque se interrumpa la carga de recursos. */
+    body[data-stockex-sesion-pendiente]:not([data-stockex-sesion-pendiente="visible"]) > :not(#stockex-verificacion-sesion),
+    body[data-stockex-sesion-pendiente]:not([data-stockex-sesion-pendiente="visible"]) > :not(#stockex-verificacion-sesion) *,
+    body[data-stockex-sesion-pendiente]:not([data-stockex-sesion-pendiente="visible"]) dialog::backdrop {
+        visibility: hidden !important;
+    }
+</style>
+{% endif %}

@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from django.contrib.auth.models import Permission
 from django.db import connection, connections
-from django.test import Client as ClienteSinPestana
+from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
@@ -242,10 +242,10 @@ def test_permisos_sesion_csrf_inyeccion_y_destino_editable(
     assert enviar(cliente, url, datos).status_code == 403
     datos["csrfmiddlewaretoken"] = cliente.cookies["csrftoken"].value
 
-    sin_pestana = ClienteSinPestana(enforce_csrf_checks=True)
-    sin_pestana.cookies.update(cliente.cookies)
-    assert sin_pestana.get(url).status_code == 302
-    assert enviar(sin_pestana, url, datos).status_code == 403
+    sin_sesion = Client(enforce_csrf_checks=True)
+    sin_sesion.cookies["csrftoken"] = cliente.cookies["csrftoken"].value
+    for respuesta in (sin_sesion.get(url), enviar(sin_sesion, url, datos)):
+        assert respuesta.status_code == 302 and respuesta.url.startswith("/login/")
     assert (
         enviar(
             cliente,

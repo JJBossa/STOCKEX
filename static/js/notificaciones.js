@@ -36,7 +36,7 @@
             const respuesta = await fetch(boton.dataset.notificacionMarcar, {
                 method: "POST", redirect: "error", cache: "no-store",
                 headers: {"X-CSRFToken": csrf, "Accept": "application/json"},
-                signal: AbortSignal.timeout(12000),
+                signal: stockexSignal(12000),
             });
             const datos = await respuesta.json();
             if (!respuesta.ok || datos.success !== true || !Number.isSafeInteger(datos.total) || datos.total < 0) {

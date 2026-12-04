@@ -1,11 +1,9 @@
-"""Cliente de pruebas que presenta la autorización emitida durante el login."""
-
-from types import SimpleNamespace
+"""Cliente de pruebas que marca el arranque al forzar una sesión Django."""
 
 from django.conf import settings
 from django.test import Client
 
-from inventario.sesion_web import CABECERA_PESTANA, CLAVE_ARRANQUE, credencial_pestana
+from inventario.sesion_web import CLAVE_ARRANQUE
 
 
 class ClienteWeb(Client):
@@ -14,12 +12,3 @@ class ClienteWeb(Client):
         sesion = self.session
         sesion[CLAVE_ARRANQUE] = settings.STOCKEX_WEB_BOOT_ID
         sesion.save()
-        self.credencial = credencial_pestana(SimpleNamespace(session=sesion))
-
-    def request(self, **request):
-        if settings.SESSION_COOKIE_NAME in self.cookies:
-            request.setdefault("HTTP_X_STOCKEX_TAB", getattr(self, "credencial", ""))
-        respuesta = super().request(**request)
-        if CABECERA_PESTANA in respuesta:
-            self.credencial = respuesta[CABECERA_PESTANA]
-        return respuesta

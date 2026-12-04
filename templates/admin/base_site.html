@@ -1,6 +1,18 @@
 {% extends "admin/base_site.html" %}
+{% load static %}
 
 {% block extrahead %}
 {{ block.super }}
 {% include "marca/iconos.html" %}
+{% include "navegacion/retirar_trabajador_sesion.html" %}
+{% if user.is_authenticated %}
+    {% include "navegacion/verificacion_sesion_meta.html" %}
+    <link rel="stylesheet" href="{% static 'css/sesion-web.css' %}">
+    <script src="{% static 'js/plazo-web.js' %}" defer></script>
+{% endif %}
+{% endblock %}
+
+{% block footer %}
+    {{ block.super }}
+    {% if user.is_authenticated %}{% include "navegacion/verificacion_sesion.html" %}{% endif %}
 {% endblock %}

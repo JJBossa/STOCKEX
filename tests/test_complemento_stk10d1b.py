@@ -12,39 +12,45 @@ from inventario.models import (
     StockAlmacen,
     Transferencia,
 )
-from inventario.sesion_web import CABECERA_PESTANA
 
 pytestmark = pytest.mark.django_db
 
 
-def test_cookie_sola_y_arranque_anterior_no_autorizan(client, admin_user):
+def test_cookie_django_autoriza_en_el_arranque_vigente(admin_user):
     login = reverse("login")
-    inicio = reverse("inicio")
-    with override_settings(STOCKEX_WEB_BOOT_ID="arranque-1"):
-        respuesta = client.post(
-            login, {"username": admin_user.username, "password": "testpass123"}
+    datos = {"username": admin_user.username, "password": "testpass123"}
+    navegador = Client()
+    clientes = {
+        ruta: Client()
+        for ruta in (
+            reverse("inicio"),
+            reverse("api:producto-list"),
+            reverse("admin:index"),
         )
+    }
+    with override_settings(STOCKEX_WEB_BOOT_ID="arranque-1"):
+        respuesta = navegador.post(login, datos)
         cookie = respuesta.cookies[settings.SESSION_COOKIE_NAME]
         assert cookie["max-age"] == cookie["expires"] == ""
-        sin_pestana = Client()
-        sin_pestana.cookies.update(client.cookies)
-        assert sin_pestana.get(inicio, follow=True).redirect_chain
-        assert b'name="stockex-recuperacion"' not in sin_pestana.get(login).content
-        assert sin_pestana.post(reverse("caja_abrir")).status_code == 403
-        assert sin_pestana.get(reverse("api:producto-list")).status_code == 403
-        assert client.get(inicio).status_code == 200
+        assert "X-Stockex-Tab" not in respuesta
+        otra_pestana = Client()
+        otra_pestana.cookies[settings.SESSION_COOKIE_NAME] = cookie.value
+        assert otra_pestana.get(reverse("inicio")).status_code == 200
+        assert otra_pestana.get(reverse("api:producto-list")).status_code == 200
+        for ruta, cliente in clientes.items():
+            assert cliente.post(login, datos).status_code == 302
+            assert cliente.get(ruta).status_code == 200
 
     with override_settings(STOCKEX_WEB_BOOT_ID="arranque-2"):
-        assert client.get(inicio).status_code == 302
-        assert client.post(reverse("caja_abrir")).status_code == 403
-        assert client.get(reverse("verificar_sesion")).status_code == 403
-        assert (
-            client.post(
-                login, {"username": admin_user.username, "password": "testpass123"}
-            )[CABECERA_PESTANA]
-            != respuesta[CABECERA_PESTANA]
-        )
-        assert client.get(inicio).status_code == 200
+        for ruta, cliente in clientes.items():
+            fallo = cliente.get(ruta)
+            assert fallo.status_code == (403 if ruta.startswith("/api/") else 302)
+            assert "no-store" in fallo["Cache-Control"]
+            assert fallo.cookies[settings.SESSION_COOKIE_NAME]["max-age"] == 0
+        assert navegador.get(reverse("verificar_sesion")).status_code == 403
+        entrada = navegador.post(login, datos)
+        assert entrada.cookies[settings.SESSION_COOKIE_NAME].value != cookie.value
+        assert navegador.get(reverse("inicio")).status_code == 200
 
 
 def test_transferencia_mantiene_lineas_y_valida_todo_el_envio(

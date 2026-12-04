@@ -1,0 +1,14 @@
+.stockex-verificacion-sesion {
+    position: fixed;
+    inset: auto var(--stockex-espacio-3, 1rem) var(--stockex-espacio-3, 1rem) auto;
+    z-index: 1095;
+    width: min(23rem, calc(100% - 2 * var(--stockex-espacio-3, 1rem)));
+    margin: 0;
+    padding: var(--stockex-espacio-3, 1rem);
+    border: 1px solid var(--stockex-borde, #767676);
+    border-radius: var(--stockex-radio, .375rem);
+    background: var(--stockex-superficie, Canvas);
+    box-shadow: var(--stockex-sombra-elevada, 0 2px 10px #0003);
+}
+.stockex-verificacion-sesion .alert { margin-bottom: 0; }
+.stockex-verificacion-sesion button { margin-top: var(--stockex-espacio-2, .5rem); }

@@ -244,10 +244,11 @@ NotificacionUsuario.objects.create(usuario=admin, tipo="soporte_admin", titulo="
     assert.equal(await comercial.locator('#pos-monto').inputValue(), '742');
     await abrir(comercial, 'soporte');
     const enlace = panel(comercial, 'soporte').getByRole('link', {name: /^Mis reportes/});
-    assert.equal(await enlace.getAttribute('rel'), 'noopener');
-    const [secundaria] = await Promise.all([perfilVendedor.waitForEvent('page'), enlace.click()]);
-    await secundaria.waitForURL(/\/login\/\?next=/);
-    await secundaria.close();
+    await enlace.click();
+    const consulta = comercial.locator('#stockex-consulta-operativa');
+    await consulta.getByRole('heading', {name: 'Mis reportes'}).waitFor();
+    await consulta.getByRole('button', {name: 'Volver a la operación'}).click();
+    assert.equal(perfilVendedor.pages().length, 1);
     assert.equal(await comercial.locator('#pos-monto').inputValue(), '742');
     await comercial.setViewportSize({width: 390, height: 844});
     await comercial.locator('#stockex-nav-toggle').click();
@@ -257,8 +258,9 @@ NotificacionUsuario.objects.create(usuario=admin, tipo="soporte_admin", titulo="
     await dialogo.waitFor({state: 'hidden'});
     assert.equal(await comercial.locator('#stockex-nav-toggle').evaluate(n => n === document.activeElement), true);
     await abrir(comercial, 'notificaciones');
-    assert.equal(await panel(comercial, 'notificaciones').locator('[data-notificaciones-todas]').getAttribute('target'), '_blank');
-    await comercial.keyboard.press('Escape');
+    await panel(comercial, 'notificaciones').locator('[data-notificaciones-todas]').click();
+    await consulta.getByRole('heading', {name: 'Notificaciones'}).waitFor();
+    await consulta.getByRole('button', {name: 'Volver a la operación'}).click();
     await comercial.locator('label[for="pos-modo-detallada"]').click();
     await comercial.locator('[data-consulta]').fill('Jugo de manzana');
     await comercial.getByRole('option').filter({hasText: 'Jugo de manzana'}).click();
@@ -278,7 +280,7 @@ NotificacionUsuario.objects.create(usuario=admin, tipo="soporte_admin", titulo="
     await panel(comercial, 'notificaciones').getByRole('link', {name: 'Ver todas las notificaciones'}).click();
     await comercial.getByRole('button', {name: 'Marcar Leída'}).click();
     await total(comercial, 0);
-    console.log('OK POS conserva el importe y el carrito, nueva pestaña segura, diálogo desde el lateral y marcado individual');
+    console.log('OK POS conserva el importe y el carrito, consulta interna, diálogo desde el lateral y marcado individual');
 
     const perfilAdmin = await contexto();
     const operador = await perfilAdmin.newPage();

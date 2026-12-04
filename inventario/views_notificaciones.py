@@ -1,18 +1,92 @@
 """
 Vistas para sistema de notificaciones en tiempo real
 """
-from django.shortcuts import render, redirect
+
+from django.shortcuts import render
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.db.models import Q, Count, F
+from django.urls import Resolver404, resolve
+from django.db.models import Q, F
 from django.utils import timezone
-from datetime import timedelta
+from urllib.parse import unquote, urlsplit
 from .models import NotificacionUsuario, CuentaPorCobrar, OrdenCompra, Producto
-from .utils import es_administrador, logger
+from .models_soporte import IncidenciaSoporte
+from .utils import es_administrador
 from .soporte_opciones import ADMINISTRAR, PROPIAS
+
+DESTINOS_NOTIFICACIONES = frozenset(
+    {
+        "inicio",
+        "dashboard",
+        "dashboard_usuario",
+        "productos",
+        "fiados_panel",
+        "listar_cuentas_cobrar",
+        "listar_ordenes_compra",
+        "listar_ventas",
+        "listar_cotizaciones",
+        "caja_gestion",
+        "soporte_ayuda",
+        "soporte_propios",
+        "soporte_admin",
+        "centro_notificaciones",
+    }
+)
+OBJETOS_NOTIFICACIONES = {
+    "consultar_producto": (Producto, "producto_id"),
+    "detalle_producto": (Producto, "producto_id"),
+    "fiados_cuenta_html": (CuentaPorCobrar, "cuenta_id"),
+    "detalle_cuenta_cobrar": (CuentaPorCobrar, "cuenta_id"),
+    "detalle_orden_compra": (OrdenCompra, "orden_id"),
+    "soporte_detalle": (IncidenciaSoporte, "pk"),
+    "soporte_detalle_admin": (IncidenciaSoporte, "pk"),
+}
+
+
+def _resolver_destino(url):
+    if (
+        not url.startswith("/")
+        or url.startswith("//")
+        or "\\" in url
+        or any(ord(caracter) < 32 for caracter in url)
+        or not url_has_allowed_host_and_scheme(url, allowed_hosts=set())
+    ):
+        return None
+    ruta = unquote(urlsplit(url).path)
+    if ruta.startswith("//") or "\\" in ruta:
+        return None
+    try:
+        return resolve(ruta)
+    except Resolver404:
+        return None
+
+
+def _destinos_notificaciones(notificaciones):
+    por_modelo = {}
+    for notificacion in notificaciones:
+        url = notificacion.url_relacionada or ""
+        ruta = _resolver_destino(url)
+        notificacion.destino = ""
+        if ruta is None:
+            continue
+        if ruta.url_name in DESTINOS_NOTIFICACIONES:
+            notificacion.destino = url
+        elif objeto := OBJETOS_NOTIFICACIONES.get(ruta.url_name):
+            modelo, argumento = objeto
+            por_modelo.setdefault(modelo, []).append(
+                (notificacion, ruta.kwargs[argumento])
+            )
+    for modelo, entradas in por_modelo.items():
+        # PostgreSQL admite hasta bigint en estos identificadores.
+        ids = {pk for _, pk in entradas if not isinstance(pk, int) or pk <= 2**63 - 1}
+        existentes = set(modelo.objects.filter(pk__in=ids).values_list("pk", flat=True))
+        for notificacion, pk in entradas:
+            if pk in existentes:
+                notificacion.destino = notificacion.url_relacionada
+    return notificaciones
 
 
 def notificaciones_visibles(usuario):
@@ -34,14 +108,16 @@ def centro_notificaciones(request):
     """Centro de notificaciones del usuario"""
     notificaciones = notificaciones_visibles(request.user)
     no_leidas = notificaciones.filter(leida=False).count()
-    
+    recientes = _destinos_notificaciones(notificaciones.order_by("-fecha", "-pk")[:50])
+
     context = {
-        'notificaciones': notificaciones.order_by('-fecha', 'leida')[:50],
-        'no_leidas': no_leidas,
-        'es_admin': es_administrador(request.user)
+        "notificaciones": recientes,
+        "no_leidas": no_leidas,
+        "es_admin": es_administrador(request.user),
     }
-    
-    return render(request, 'inventario/centro_notificaciones.html', context)
+
+    return render(request, "inventario/centro_notificaciones.html", context)
+
 
 @login_required
 @require_POST
@@ -65,12 +141,6 @@ def marcar_todas_leidas(request):
 
 
 def _entrada_panel(notificacion):
-    url = notificacion.url_relacionada or ""
-    autorizada = (
-        url.startswith("/")
-        and not url.startswith("//")
-        and url_has_allowed_host_and_scheme(url, allowed_hosts=set())
-    )
     return {
         "id": notificacion.pk,
         "titulo": (
@@ -80,7 +150,7 @@ def _entrada_panel(notificacion):
         ),
         "fecha": notificacion.fecha.isoformat(),
         "leida": notificacion.leida,
-        "url": url if autorizada else "",
+        "url": notificacion.destino,
     }
 
 
@@ -97,12 +167,12 @@ def obtener_notificaciones_api(request):
     if vista == "panel":
         recientes = visibles.only(
             "id", "tipo", "titulo", "fecha", "leida", "url_relacionada"
-        )
+        ).order_by("-fecha", "-pk")[:5]
         return JsonResponse(
             {
                 "total": pendientes.count(),
                 "notificaciones": [
-                    _entrada_panel(n) for n in recientes.order_by("-fecha", "-pk")[:5]
+                    _entrada_panel(n) for n in _destinos_notificaciones(recientes)
                 ],
             }
         )
@@ -113,9 +183,9 @@ def obtener_notificaciones_api(request):
             "titulo": n.titulo,
             "mensaje": n.mensaje,
             "fecha": n.fecha.isoformat(),
-            "url": n.url_relacionada or "",
+            "url": n.destino,
         }
-        for n in pendientes.order_by("-fecha")[:10]
+        for n in _destinos_notificaciones(pendientes.order_by("-fecha")[:10])
     ]
     return JsonResponse({"notificaciones": datos, "total": pendientes.count()})
 
@@ -131,10 +201,9 @@ def crear_notificaciones_automaticas():
     
     # Notificaciones de cuentas por cobrar vencidas
     cuentas_vencidas = CuentaPorCobrar.objects.filter(
-        estado__in=['pendiente', 'parcial'],
-        fecha_vencimiento__lt=timezone.now().date()
+        estado__in=["pendiente", "parcial"], fecha_vencimiento__lt=timezone.now().date()
     )
-    
+
     for cuenta in cuentas_vencidas:
         if cuenta.cliente:
             for admin in admins_cuentas:
@@ -152,11 +221,9 @@ def crear_notificaciones_automaticas():
     
     # Notificaciones de stock bajo
     productos_bajo_stock = Producto.objects.filter(
-        activo=True,
-        stock__lte=F('stock_minimo'),
-        stock__gt=0
+        activo=True, stock__lte=F("stock_minimo"), stock__gt=0
     )
-    
+
     for producto in productos_bajo_stock:
         for admin in admins:
             NotificacionUsuario.objects.get_or_create(

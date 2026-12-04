@@ -35,14 +35,17 @@
         const entradas = notificaciones.map(notificacion => {
             const item = document.createElement("li");
             const enlace = document.createElement("a");
-            const destino = new URL(notificacion.url || `${todas.href}#notif-${notificacion.id}`, location.origin);
-            enlace.href = destino.origin === location.origin ? destino.href : todas.href;
-            enlace.className = "dropdown-item stockex-notification-item";
-            if (todas.target === "_blank") {
-                enlace.target = "_blank";
-                enlace.rel = "noopener";
-                enlace.title = todas.title;
+            const destino = new URL(todas.href);
+            destino.hash = Number.isSafeInteger(notificacion.id) ? `notif-${notificacion.id}` : "";
+            const ruta = notificacion.url;
+            if (typeof ruta === "string" && ruta.startsWith("/") && !ruta.startsWith("//") && !ruta.includes("\\")) {
+                const interno = new URL(ruta, location.origin);
+                enlace.href = interno.origin === location.origin ? interno.href : destino.href;
+            } else {
+                enlace.href = destino.href;
             }
+            enlace.className = "dropdown-item stockex-notification-item";
+            enlace.setAttribute("data-consulta-operativa", "");
             const titulo = document.createElement("span");
             titulo.className = "d-block fw-semibold";
             titulo.textContent = notificacion.titulo;
@@ -82,7 +85,7 @@
             url.searchParams.set("vista", vista);
             const respuesta = await fetch(url, {
                 headers: {Accept: "application/json"}, cache: "no-store", redirect: "error",
-                signal: AbortSignal.any([control.signal, AbortSignal.timeout(8000)]),
+                signal: stockexSignal(8000, control.signal),
             });
             if (!respuesta.ok) throw new Error("Notificaciones sin confirmar");
             const datos = await respuesta.json();

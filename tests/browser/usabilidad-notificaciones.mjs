@@ -1,4 +1,4 @@
-import {peticionWeb, prepararSinJavaScript, respuestaWeb} from "./transporte-web.mjs";
+import {peticionWeb, respuestaWeb} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {spawn, spawnSync} from "node:child_process";
 import {existsSync} from "node:fs";
@@ -381,7 +381,6 @@ assert Producto.objects.get(sku='000020').stock == 5`);
     const sinJS = await contexto({javaScriptEnabled: false});
     const nativa = await sinJS.newPage();
     await nativa.goto(origen + "/login/");
-    await prepararSinJavaScript(nativa);
     await entrar(nativa, origen);
     await vistaPrevia(nativa, origen, "sin-js");
     await nativa.getByRole("button", {name: confirmacion}).click();

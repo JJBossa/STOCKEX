@@ -7,8 +7,8 @@
     <meta name="csrf-token" content="{{ csrf_token }}">
     {% if user.is_authenticated %}
     <meta name="stockex-recuperacion" content="{% clave_recuperacion_web user %}">
-    {% referencia_sesion_web request as referencia_sesion %}
-    <meta name="stockex-session" content="{{ referencia_sesion }}" data-verificar="{% url 'verificar_sesion' %}" data-entrada="{% url 'login' %}">
+    {% include "navegacion/verificacion_sesion_meta.html" %}
+    <link rel="stylesheet" href="{% static 'css/sesion-web.css' %}">
     {% endif %}
     <title>{% block title %}STOCKEX{% endblock %}</title>
     {% include "marca/iconos.html" %}
@@ -20,19 +20,13 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css"
           integrity="sha384-QuGBSgV5Im3DzL2z+8Ko9/hqNy/N0O7zwvXAtfd1MvPKWa/UbeLV65cfm4BV5Wgq" crossorigin="anonymous">
     <link rel="stylesheet" href="{% static 'css/design-tokens.css' %}">
-    <link rel="stylesheet" href="{% static 'css/main.css' %}?v=stk-brand-01">
+    <link rel="stylesheet" href="{% static 'css/main.css' %}?v=stk10e4d">
     <link rel="stylesheet" href="{% static 'css/accesibilidad.css' %}">
     {% seccion_stockex request.resolver_match es_administrador_nav as seccion %}
     {% block extra_css %}{% endblock %}
 </head>
 <body class="light-mode">
-    {% if referencia_sesion %}
-    <dialog id="stockex-verificacion-sesion" class="stockex-verificacion-sesion" aria-label="Estado de la sesión">
-        {% include "retroalimentacion/aviso.html" with nivel="procesamiento" aviso_id="stockex-sesion-comprobando" texto="Comprobando tu sesión…" only %}
-        {% include "retroalimentacion/aviso.html" with nivel="warning" aviso_id="stockex-sesion-sin-conexion" texto="No pudimos comprobar tu sesión. Revisa la conexión y vuelve a intentar." only %}
-        <button type="button" class="btn btn-primary" hidden>Volver a intentar</button>
-    </dialog>
-    {% endif %}
+    {% if user.is_authenticated %}{% include "navegacion/verificacion_sesion.html" %}{% endif %}
     {% if bienvenida %}
         <div id="stockex-bienvenida" class="stockex-bienvenida stockex-bienvenida-entrada" role="status" hidden>
             {% include "navegacion/bienvenida.html" with mensaje=bienvenida.mensaje only %}
@@ -72,17 +66,32 @@
     {% block ayuda %}{% endblock %}
     {% if seccion.modulo_soporte and perms.inventario.crear_incidencia_soporte %}
         {% include "inventario/soporte/dialogo.html" %}
-        <script src="{% static 'js/soporte.js' %}?v=stk10e4c" defer></script>
+        <script src="{% static 'js/soporte.js' %}?v=stk10e4d-sesion" defer></script>
     {% endif %}
-    {% if user.is_authenticated %}{% include "retroalimentacion/confirmacion.html" %}{% endif %}
+    {% if user.is_authenticated %}
+        {% include "retroalimentacion/confirmacion.html" %}
+        <dialog id="stockex-consulta-operativa" class="stockex-confirmacion stockex-consulta-operativa" aria-labelledby="stockex-consulta-titulo">
+            <h2 id="stockex-consulta-titulo" class="stockex-dialogo-titulo h5">Consulta</h2>
+            <p data-consulta-estado role="status" class="mb-0"></p>
+            <div data-consulta-contenido class="stockex-dialogo-cuerpo"></div>
+            <form method="dialog" class="stockex-dialogo-acciones">
+                <button type="button" class="btn btn-outline-secondary" data-consulta-abrir>Abrir página completa</button>
+                <button type="submit" class="btn btn-primary" autofocus>Volver a la operación</button>
+            </form>
+        </dialog>
+    {% endif %}
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js"
             integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu" crossorigin="anonymous"></script>
     <script src="{% static 'js/dark-mode.js' %}"></script>
-    <script src="{% static 'js/mejoras-ux.js' %}?v=stk10e4c"></script>
+    <script src="{% static 'js/mejoras-ux.js' %}?v=stk10e4d-sesion"></script>
     <script src="{% static 'js/tooltips-primer-uso.js' %}"></script>
-    <script src="{% static 'js/busqueda-global.js' %}"></script>
-    {% if referencia_sesion %}<script src="{% static 'js/sesion-web.js' %}?v=stk10e4c"></script>{% endif %}
-    {% if user.is_authenticated %}<script src="{% static 'js/navegacion-superior.js' %}" defer></script>{% endif %}
+    <script src="{% static 'js/busqueda-global.js' %}?v=stk10e4d"></script>
+    <script src="{% static 'js/plazo-web.js' %}"></script>
+    {% if user.is_authenticated %}
+    <script src="{% static 'js/consulta-operativa.js' %}?v=stk10e4d-recarga"></script>
+    {% endif %}
+    {% if user.is_authenticated %}<script src="{% static 'js/navegacion-superior.js' %}?v=stk10e4d" defer></script>{% endif %}
+    {% include "navegacion/retirar_trabajador_sesion.html" %}
     {% block extra_js %}{% endblock %}
 </body>
 </html>

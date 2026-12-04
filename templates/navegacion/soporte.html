@@ -10,7 +10,7 @@
             {% if perms.inventario.crear_incidencia_soporte %}
             <li>
                 <a class="dropdown-item stockex-support-item" href="{% url 'soporte_nuevo' %}{% if seccion.modulo_soporte %}?modulo={{ seccion.modulo_soporte }}{% endif %}"
-                   {% if seccion.modulo_soporte %}target="_blank" rel="noopener" data-soporte-abrir{% endif %}>
+                   {% if seccion.modulo_soporte %}data-soporte-abrir{% endif %}>
                     <i class="bi bi-chat-left-text" aria-hidden="true"></i>
                     <span>Reportar un problema<small>Envía una incidencia o una consulta.</small></span>
                 </a>
@@ -18,7 +18,7 @@
             {% endif %}
             {% if perms.inventario.consultar_incidencias_propias %}
             <li>
-                <a class="dropdown-item stockex-support-item" href="{% url 'soporte_propios' %}" {% include "navegacion/pestana_operativa.html" %}>
+                <a class="dropdown-item stockex-support-item" href="{% url 'soporte_propios' %}" data-consulta-operativa>
                     <i class="bi bi-inbox" aria-hidden="true"></i>
                     <span>Mis reportes<small>Consulta el estado y las respuestas.</small></span>
                 </a>
@@ -26,14 +26,14 @@
             {% endif %}
             {% if es_administrador_nav and perms.inventario.administrar_incidencias_soporte %}
             <li>
-                <a class="dropdown-item stockex-support-item" href="{% url 'soporte_admin' %}" {% include "navegacion/pestana_operativa.html" %}>
+                <a class="dropdown-item stockex-support-item" href="{% url 'soporte_admin' %}" data-consulta-operativa>
                     <i class="bi bi-headset" aria-hidden="true"></i>
                     <span>Mesa de ayuda<small>Revisa y responde incidencias.</small></span>
                 </a>
             </li>
             {% endif %}
             <li>
-                <a class="dropdown-item stockex-support-item" href="{% url 'soporte_ayuda' %}" {% include "navegacion/pestana_operativa.html" %}>
+                <a class="dropdown-item stockex-support-item" href="{% url 'soporte_ayuda' %}" data-consulta-operativa>
                     <i class="bi bi-question-circle" aria-hidden="true"></i>
                     <span>Ayuda de STOCKEX<small>Consulta las instrucciones de uso.</small></span>
                 </a>

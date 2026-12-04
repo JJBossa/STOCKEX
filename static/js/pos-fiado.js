@@ -90,7 +90,7 @@ export function montarFiado(raiz, usuario, altaGuardada) {
         const peticion = controlSaldo = new AbortController();
         fetch(panel.dataset.saldo.replace("/0/", `/${cliente.id}/`), {
             credentials: "same-origin", redirect: "error",
-            signal: AbortSignal.any([peticion.signal, AbortSignal.timeout(12_000)]), headers,
+            signal: stockexSignal(12_000, peticion.signal), headers,
         }).then(async respuesta => {
             if (!respuesta.ok) return;
             const datos = await respuesta.json();
@@ -119,7 +119,7 @@ export function montarFiado(raiz, usuario, altaGuardada) {
                 url.searchParams.set("clasificar", "1");
                 const respuesta = await fetch(url, {
                     credentials: "same-origin", redirect: "error", headers,
-                    signal: AbortSignal.any([peticion.signal, AbortSignal.timeout(12_000)]),
+                    signal: stockexSignal(12_000, peticion.signal),
                 });
                 if (!respuesta.ok) throw new Error("Consulta rechazada");
                 const datos = await respuesta.json();
@@ -368,7 +368,7 @@ function montarAlta(dialogo, elemento, headers, seleccionar, guardado, busqueda)
         try {
             const respuesta = await fetch(formulario.action, {
                 method: "POST", credentials: "same-origin", redirect: "manual",
-                signal: AbortSignal.timeout(12_000),
+                signal: stockexSignal(12_000),
                 headers: {...headers, "Content-Type": "application/json",
                     "Idempotency-Key": pendiente.clave,
                     "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content},

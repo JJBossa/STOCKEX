@@ -147,7 +147,7 @@
         if (e.key === 'Enter') {
             const firstResult = resultsContainer.querySelector('a');
             if (firstResult) {
-                window.location.href = firstResult.href;
+                firstResult.click();
             }
         }
         // Escape: cerrar modal

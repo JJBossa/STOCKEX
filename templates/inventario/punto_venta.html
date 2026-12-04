@@ -16,7 +16,7 @@
         <h1>Punto de venta</h1>
         <div class="pos-acciones" data-controles-accesibilidad>
             {% if perms.inventario.view_venta %}
-            <a class="btn btn-outline-secondary btn-sm" href="{% url 'listar_ventas' %}">
+            <a class="btn btn-outline-secondary btn-sm" href="{% url 'listar_ventas' %}" data-consulta-operativa>
                 <i class="bi bi-clock-history" aria-hidden="true"></i> Historial
             </a>
             {% endif %}
@@ -56,8 +56,8 @@
         <h2 id="pos-titulo-clave">Revisar intento pendiente</h2>
         <p>Verifica el historial antes de iniciar otra venta.</p>
         {% if perms.inventario.view_venta %}
-        <a class="btn btn-outline-secondary" href="{% url 'listar_ventas' %}" target="_blank" rel="noopener">
-            Abrir historial en otra pestaña
+        <a class="btn btn-outline-secondary" href="{% url 'listar_ventas' %}" data-consulta-operativa>
+            Consultar historial
         </a>
         {% endif %}
         <button class="btn btn-outline-primary" type="button" id="pos-cerrar-intento">
@@ -136,7 +136,7 @@
                     </div>
                     {% if perms.inventario.registrar_venta_fiada %}
                     <section id="pos-fiado" data-buscador-manual hidden
-                        data-modulo="{% static 'js/pos-fiado.js' %}"
+                        data-modulo="{% static 'js/pos-fiado.js' %}?v=stk10e4d"
                         data-clientes="{% url 'fiados_buscar_clientes' %}"
                         {% if perms.inventario.consultar_cuentas_por_cobrar %}data-saldo="{% url 'fiados_saldo' 0 %}"{% endif %}>
                         <p class="mb-2">Esta venta queda pendiente de pago.</p>
@@ -256,7 +256,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script type="module" src="{% static 'js/punto-venta.js' %}?v=stk10e4c"></script>
+<script type="module" src="{% static 'js/punto-venta.js' %}?v=stk10e4d"></script>
 {% endblock %}
 
 {% block ayuda %}

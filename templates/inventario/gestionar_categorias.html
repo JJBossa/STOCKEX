@@ -159,7 +159,7 @@
         errorCategoria.hidden = true;
         boton.disabled = true;
         try {
-            const respuesta = await fetch(boton.dataset.url, {signal: AbortSignal.timeout(15000)});
+            const respuesta = await fetch(boton.dataset.url, {signal: stockexSignal(15000)});
             if (!respuesta.ok || respuesta.redirected) throw new Error();
             prepararCategoria(await respuesta.json(), 'Editar categoría');
             bootstrap.Modal.getOrCreateInstance('#categoriaModal').show();

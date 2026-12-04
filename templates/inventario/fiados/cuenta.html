@@ -19,7 +19,7 @@
             <a class="btn btn-sm btn-primary" id="abono-ir-pendiente" hidden>Ir a la cuenta del abono pendiente</a>
             <button type="button" class="btn btn-sm btn-outline-danger" id="abono-conciliar" hidden>Confirmar que concilié la operación</button>
         </div>
-        <form class="card mb-3" id="abono-formulario" method="post" novalidate>
+        <form class="card mb-3" id="abono-formulario" method="post" data-proteger-cambios novalidate>
             <fieldset class="card-body" disabled>
                 <legend class="h5">Registrar abono</legend>
                 <div class="row g-2">
@@ -52,4 +52,4 @@
     <div id="fiados-pagos">{% include 'inventario/fiados/historial_abonos.html' %}</div>
 </section>
 {% endblock %}
-{% block extra_js %}{% if puede_abonar %}<script type="module" src="{% static 'js/abonos.js' %}"></script>{% endif %}{% endblock %}
+{% block extra_js %}{% if puede_abonar %}<script type="module" src="{% static 'js/abonos.js' %}?v=stk10e4d-sesion"></script>{% endif %}{% endblock %}

@@ -83,8 +83,8 @@ async function iniciarSesion(page, usuario) {
 }
 
 async function salir(page) {
-    const respuesta = await peticionWeb(page, "post", origen + "/logout/", {headers: {"X-CSRFToken": await token(page)}, maxRedirects: 0});
-    assert.equal(respuesta.status(), 302);
+    await page.locator("#stockex-cuenta-toggle").click();
+    await page.getByRole("button", {name: "Cerrar sesión"}).click();
     await page.waitForURL(url => url.pathname === "/login/");
 }
 
@@ -172,7 +172,6 @@ try {
     const usuario = await page.locator("[data-punto-venta]").getAttribute("data-usuario");
     const envios = [], otrasEscrituras = [];
     context.on("request", request => {
-        if (!request.serviceWorker()) return;
         const ruta = new URL(request.url()).pathname;
         if (ruta === "/pos/registrar-venta/") envios.push(peticion(request));
         else if (request.method() === "POST" && ruta.startsWith("/pos/")) otrasEscrituras.push(ruta);
@@ -521,12 +520,10 @@ try {
 
     await prueba("dos pestañas conservan la identidad al cambiar de cuenta", async () => {
         const anterior = await context.newPage();
-        await iniciarSesion(anterior, usuarioA);
         await pos(anterior);
         await control(anterior, "monto").fill("983");
         const antes = await ventas(admin);
         const otra = await context.newPage();
-        await iniciarSesion(otra, usuarioA);
         await pos(otra);
         await salir(otra);
         await iniciarSesion(otra, usuarioB);
@@ -539,9 +536,9 @@ try {
         });
         await anterior.waitForFunction(usuarioAnterior => {
             const pos = document.querySelector("[data-punto-venta]");
-            return location.pathname === "/login/" || (pos && pos.dataset.usuario !== usuarioAnterior);
+            return location.pathname === "/login/" || document.querySelector("#stockex-cuenta-toggle")?.getAttribute("aria-label") === "Cuenta de pos-vendedor-b" || (pos && pos.dataset.usuario !== usuarioAnterior);
         }, usuario);
-        await iniciarSesion(anterior, usuarioB);
+        if (new URL(anterior.url()).pathname === "/login/") await anterior.waitForURL(url => url.pathname !== "/login/");
         await pos(anterior);
         assert.notEqual(await anterior.locator("[data-punto-venta]").getAttribute("data-usuario"), usuario);
         assert.equal(await control(anterior, "monto").inputValue(), "");
@@ -550,7 +547,6 @@ try {
         await salir(otra);
         await iniciarSesion(otra, usuarioA);
         await otra.close();
-        await iniciarSesion(page, usuarioA);
         await pos(page);
     });
 

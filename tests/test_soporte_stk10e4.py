@@ -487,11 +487,15 @@ def test_permisos_revocados_csrf_y_sesiones(client, vendedor, admin, local, sett
     foto = reverse("soporte_foto", args=[resultado["id"], clave])
     cliente_admin = ClienteWeb()
     cliente_admin.force_login(admin)
-    anterior = client.credencial
-    cliente_admin.credencial = anterior
-    assert cliente_admin.get(foto, HTTP_SEC_FETCH_MODE="same-origin").status_code == 403
+    sin_cookie = ClienteWeb()
+    assert (
+        sin_cookie.get(
+            foto, HTTP_X_STOCKEX_TAB="obsoleta", HTTP_SEC_FETCH_MODE="same-origin"
+        ).status_code
+        == 302
+    )
     settings.STOCKEX_WEB_BOOT_ID = "reinicio-de-prueba"
-    assert client.get(foto, HTTP_SEC_FETCH_MODE="same-origin").status_code == 403
+    assert client.get(foto, HTTP_SEC_FETCH_MODE="same-origin").status_code == 302
     client.force_login(vendedor)
     grupo = Group.objects.get(name="Vendedor")
     grupo.permissions.remove(Permission.objects.get(codename=ADJUNTOS))

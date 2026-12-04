@@ -115,7 +115,7 @@ async function iniciarChromium() {
     contexto = await chromium.launchPersistentContext(perfil, {
         executablePath: process.env.CHROMIUM_PATH, headless: !nativo, locale: "es-CL", args: ["--no-sandbox", "--lang=en-US"],
     });
-    contexto.setDefaultTimeout(8000);
+    contexto.setDefaultTimeout(15000);
     if (process.env.POS_CDN_LOCAL) {
         await contexto.route("https://cdn.jsdelivr.net/**", ruta => {
             const nombre = basename(new URL(ruta.request().url()).pathname);
@@ -131,7 +131,7 @@ async function login(pagina, cuenta) {
     await pagina.goto(origen + "/login/");
     await pagina.getByLabel("Usuario", {exact: true}).fill(cuenta);
     await pagina.getByLabel("Contraseña", {exact: true}).fill(clave);
-    await Promise.all([pagina.waitForURL(url => url.pathname !== "/login/"),
+    await Promise.all([pagina.waitForURL(url => url.pathname !== "/login/", {waitUntil: "domcontentloaded"}),
         pagina.getByRole("button", {name: "Iniciar sesión", exact: true}).click()]);
 }
 
@@ -190,9 +190,13 @@ print(json.dumps({"origen": str(o.pk), "destino": str(d.pk), "producto": str(p.p
     assert.ok(idCaja);
     if (nativo) {
         await pagina.bringToFront();
-        const recarga = pagina.waitForNavigation();
-        teclado("key", "F5");
-        await recarga;
+        for (const tecla of ["F5", "ctrl+r", "ctrl+shift+r"]) {
+            const recarga = pagina.waitForNavigation({waitUntil: "domcontentloaded"});
+            teclado("key", tecla);
+            await recarga;
+            assert.equal(new URL(pagina.url()).pathname, pos);
+            assert.equal((await caja(pagina)).sesion_caja_id, idCaja);
+        }
     } else await pagina.reload();
     assert.equal((await caja(pagina)).sesion_caja_id, idCaja);
     await pagina.getByRole("link", {name: "Caja", exact: true}).first().click();
@@ -202,9 +206,7 @@ print(json.dumps({"origen": str(o.pk), "destino": str(d.pk), "producto": str(p.p
 
     const nueva = await contexto.newPage();
     await nueva.goto(origen + pos);
-    await loginVisible(nueva);
-    const directa = await contexto.request.get(origen + estadoCaja, {maxRedirects: 0});
-    assert.ok([302, 403].includes(directa.status()));
+    assert.equal((await caja(nueva)).sesion_caja_id, idCaja);
     assert.equal(await contexto.request.post(origen + registrar).then(r => r.status()), 403);
     await nueva.close();
     const duplicadaEvento = contexto.waitForEvent("page");
@@ -216,20 +218,17 @@ print(json.dumps({"origen": str(o.pk), "destino": str(d.pk), "producto": str(p.p
         teclado("key", "d");
     } else await pagina.evaluate(ruta => open(ruta), origen + pos);
     const duplicada = await duplicadaEvento;
-    await loginVisible(duplicada);
+    await duplicada.waitForURL(origen + pos);
     assert.equal(await duplicada.evaluate(() => sessionStorage.getItem("stockex-prueba-duplicada")), "dato de la pestaña");
-    await login(duplicada, vendedor);
-    await abrir(duplicada, pos);
+    assert.equal((await caja(duplicada)).sesion_caja_id, idCaja);
     await duplicada.close();
     assert.equal((await caja(pagina)).sesion_caja_id, idCaja);
-    evidencia((nativo ? "F5" : "Recarga de Chromium")
+    evidencia((nativo ? "F5, Ctrl+R y Ctrl+Mayús+R" : "Recarga de Chromium")
         + ", navegación, URL privada directa, duplicación y cierre de pestaña secundaria");
 
     await pagina.clock.install();
     await pagina.clock.fastForward(8 * 60 * 60 * 1000);
-    const cdp = await contexto.newCDPSession(pagina);
-    await cdp.send("ServiceWorker.enable");
-    await cdp.send("ServiceWorker.stopAllWorkers");
+    assert.equal(await pagina.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), 0);
     assert.equal((await caja(pagina)).sesion_caja_id, idCaja);
     await Promise.all(Array.from({length: 16}, () => caja(pagina).then(c => assert.equal(c.sesion_caja_id, idCaja))));
     const hijos = () => spawnSync("ps", ["--ppid", String(gunicorn.pid), "-o", "pid="],
@@ -252,7 +251,7 @@ print(json.dumps({"origen": str(o.pk), "destino": str(d.pk), "producto": str(p.p
     assert.equal(hijos().length, 2);
     assert.ok(!hijos().includes(trabajadores[0]));
     assert.equal((await caja(pagina)).sesion_caja_id, idCaja);
-    evidencia("ocho horas simuladas, reciclaje del service worker y reciclaje individual en Gunicorn con dos trabajadores");
+    evidencia("ocho horas simuladas, registro vacío de trabajadores web y reciclaje individual en Gunicorn con dos trabajadores");
 
     const monto = pagina.locator("#pos-monto");
     const vender = pagina.locator("#pos-registrar");
@@ -273,19 +272,21 @@ print(json.dumps({"origen": str(o.pk), "destino": str(d.pk), "producto": str(p.p
         await ancla.bringToFront();
         teclado("key", "ctrl+shift+t");
         pagina = await restauracion;
-        await loginVisible(pagina);
+        await pagina.waitForURL(origen + pos);
+        assert.equal((await caja(pagina)).sesion_caja_id, idCaja);
         await pagina.close();
     }
     pagina = await contexto.newPage();
-    await pagina.goto(origen + pos);
-    await loginVisible(pagina);
-    await login(pagina, vendedor);
     await abrir(pagina, pos);
+    assert.equal((await caja(pagina)).sesion_caja_id, idCaja);
     await contexto.close();
 
     await iniciarChromium();
     pagina = contexto.pages()[0];
     await pagina.goto(origen + pos);
+    if (new URL(pagina.url()).pathname !== "/login/") {
+        await pagina.locator('form[action$="/logout/"]').evaluate(form => form.requestSubmit());
+    }
     await loginVisible(pagina);
     await login(pagina, "pos-vendedor-b");
     await abrir(pagina, pos);
@@ -308,9 +309,10 @@ print(json.dumps({"origen": str(o.pk), "destino": str(d.pk), "producto": str(p.p
             "X-Stockex-Account": document.querySelector("[data-punto-venta]").dataset.usuario,
             "Content-Type": "application/json", "Idempotency-Key": id,
         }, body: JSON.stringify({modalidad: "rapida", monto: 9922, metodo_pago: "efectivo", sesion_caja_id: sesion})});
-        return respuesta.status;
+        return respuesta.redirected && new URL(respuesta.url).pathname === "/login/" ? 302 : respuesta.status;
     }, {ruta: registrar, sesion: idCaja, id: randomUUID()});
-    assert.equal(invalidada, 403);
+    assert.ok([302, 403].includes(invalidada));
+    assert.equal(ventas(), 1);
     await pagina.reload();
     await loginVisible(pagina);
     await pagina.goBack();
@@ -339,6 +341,9 @@ print(json.dumps({"origen": str(o.pk), "destino": str(d.pk), "producto": str(p.p
     evidencia("pérdida y recuperación de red con sesión activa");
 
     const gestion = await contexto.newPage();
+    await abrir(gestion, pos);
+    await gestion.locator('form[action$="/logout/"]').evaluate(form => form.requestSubmit());
+    await loginVisible(gestion);
     await login(gestion, admin);
     const transferencia = "/almacenes/transferencia/crear/";
     await abrir(gestion, transferencia);

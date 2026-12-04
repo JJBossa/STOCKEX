@@ -632,6 +632,7 @@ dialog::backdrop { background: var(--stockex-overlay); }
     gap: var(--stockex-espacio-2);
 }
 .stockex-dialogo-acciones .btn, .modal-footer .btn { min-height: 2.75rem; }
+.stockex-consulta-operativa[open] { width: min(62rem, calc(100% - 2rem)); }
 .stockex-cierre-importes {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
@@ -1052,24 +1053,3 @@ body:has(.stockex-topbar-panel.show) > .primer-uso-mensaje {
     z-index: 1025 !important;
 }
 .spin { display: inline-block; animation: stockex-giro 1s linear infinite; }
-
-.stockex-verificacion-sesion {
-    position: fixed;
-    inset: auto var(--stockex-espacio-3) var(--stockex-espacio-3) auto;
-    z-index: 1095;
-    width: min(23rem, calc(100% - 2 * var(--stockex-espacio-3)));
-    margin: 0;
-    padding: var(--stockex-espacio-3);
-    border: 1px solid var(--stockex-borde);
-    border-radius: var(--stockex-radio);
-    background: var(--stockex-superficie);
-    box-shadow: var(--stockex-sombra-elevada);
-}
-.stockex-verificacion-sesion .alert { margin-bottom: 0; }
-.stockex-verificacion-sesion button { margin-top: var(--stockex-espacio-2); }
-/* Preserva la posición de desplazamiento incluso cuando es necesario ocultar el documento. */
-body[data-stockex-sesion-pendiente]:not([data-stockex-sesion-pendiente="visible"]) > :not(#stockex-verificacion-sesion),
-body[data-stockex-sesion-pendiente]:not([data-stockex-sesion-pendiente="visible"]) > :not(#stockex-verificacion-sesion) *,
-body[data-stockex-sesion-pendiente]:not([data-stockex-sesion-pendiente="visible"]) dialog::backdrop {
-    visibility: hidden !important;
-}

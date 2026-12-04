@@ -1,4 +1,4 @@
-import {peticionWeb, prepararSinJavaScript} from "./transporte-web.mjs";
+import {peticionWeb} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {spawn, spawnSync} from "node:child_process";
 import {createWriteStream, existsSync} from "node:fs";
@@ -94,7 +94,6 @@ async function entrar(usuario, javaScriptEnabled = true) {
     contexto.setDefaultTimeout(10_000);
     const page = await contexto.newPage();
     await page.goto(origen + "/login/");
-    if (!javaScriptEnabled) await prepararSinJavaScript(page);
     await page.locator("#id_username").fill(usuario);
     await page.locator("#id_password").fill(password);
     await Promise.all([
