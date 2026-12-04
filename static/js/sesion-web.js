@@ -56,6 +56,7 @@
             if (repetir && focoSuspendido()) setTimeout(restaurarFoco, 100, false);
         }
         setTimeout(restaurarFoco, 0, true);
+        window.dispatchEvent(new Event("stockex:sesion-validada"));
     }
 
     async function comprobar() {
@@ -122,6 +123,10 @@
     }
 
     reintentar.addEventListener("click", comprobar);
+    window.addEventListener("stockex:verificar-sesion", () => {
+        suspender();
+        comprobar();
+    });
     panel.addEventListener("cancel", evento => evento.preventDefault());
     window.addEventListener("online", () => {
         if (cuerpo.hasAttribute(bloqueo)) comprobar();

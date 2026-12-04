@@ -4,7 +4,7 @@
 {% block title %}Punto de venta - STOCKEX{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/punto-venta.css' %}">
+<link rel="stylesheet" href="{% static 'css/punto-venta.css' %}?v=stk10g-confirmacion">
 {% endblock %}
 
 {% block content %}
@@ -43,7 +43,6 @@
         <button class="btn btn-sm btn-outline-secondary" type="button" id="pos-actualizar-caja" hidden>Consultar estado de caja</button>
     </section>
     <p class="pos-aviso" id="pos-error" role="alert" tabindex="-1"></p>
-    <p class="pos-aviso pos-aviso-info" id="pos-estado" role="status"></p>
     <p id="pos-sesion" hidden><a href="{% url 'punto_venta' %}">Volver a abrir el punto de venta</a></p>
 
     <section class="pos-panel pos-revision" id="pos-precios" aria-labelledby="pos-titulo-precios" hidden>
@@ -65,6 +64,9 @@
         </button>
     </section>
 
+    <div class="pos-distribucion{% if not perms.inventario.view_venta %} pos-sin-resumen{% endif %}">
+    <div class="pos-operacion">
+    <p class="pos-aviso pos-aviso-info" id="pos-estado" role="status"></p>
     <form id="pos-formulario" autocomplete="off" novalidate data-proteger-cambios>
         <div class="pos-cuadricula">
             <fieldset class="pos-panel" id="pos-edicion" disabled>
@@ -112,14 +114,14 @@
                     <legend>Método de pago</legend>
                     <div class="pos-metodos">
                         <input class="btn-check" type="radio" name="metodo" id="pos-efectivo" value="efectivo" checked>
-                        <label class="btn" for="pos-efectivo"><i class="bi bi-cash" aria-hidden="true"></i>Efectivo</label>
+                        <label class="btn" for="pos-efectivo"><i class="bi bi-cash" aria-hidden="true"></i><span>Efectivo</span></label>
                         <input class="btn-check" type="radio" name="metodo" id="pos-tarjeta" value="tarjeta">
-                        <label class="btn" for="pos-tarjeta"><i class="bi bi-credit-card" aria-hidden="true"></i>Tarjeta</label>
+                        <label class="btn" for="pos-tarjeta"><i class="bi bi-credit-card" aria-hidden="true"></i><span>Tarjeta</span></label>
                         <input class="btn-check" type="radio" name="metodo" id="pos-transferencia" value="transferencia">
-                        <label class="btn" for="pos-transferencia"><i class="bi bi-bank" aria-hidden="true"></i>Transferencia</label>
+                        <label class="btn" for="pos-transferencia"><i class="bi bi-bank" aria-hidden="true"></i><span>Transferencia</span></label>
                         {% if perms.inventario.registrar_venta_fiada %}
                         <input class="btn-check" type="radio" name="metodo" id="pos-credito" value="credito">
-                        <label class="btn" for="pos-credito"><i class="bi bi-person-check" aria-hidden="true"></i>Fiado</label>
+                        <label class="btn" for="pos-credito"><i class="bi bi-person-check" aria-hidden="true"></i><span>Fiado</span></label>
                         {% endif %}
                     </div>
                     <div id="pos-caja">
@@ -136,7 +138,7 @@
                     </div>
                     {% if perms.inventario.registrar_venta_fiada %}
                     <section id="pos-fiado" data-buscador-manual hidden
-                        data-modulo="{% static 'js/pos-fiado.js' %}?v=stk10e4d"
+                        data-modulo="{% static 'js/pos-fiado.js' %}?v=stk10g-confirmacion"
                         data-clientes="{% url 'fiados_buscar_clientes' %}"
                         {% if perms.inventario.consultar_cuentas_por_cobrar %}data-saldo="{% url 'fiados_saldo' 0 %}"{% endif %}>
                         <p class="mb-2">Esta venta queda pendiente de pago.</p>
@@ -168,30 +170,45 @@
                 </fieldset>
                 <button class="btn btn-primary pos-registrar" id="pos-registrar" type="submit"
                         aria-keyshortcuts="Control+Enter" disabled>Registrar venta</button>
-                <p class="pos-atajo pos-ayuda" id="pos-atajo"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> para registrar</p>
+                <p class="pos-atajo pos-ayuda" id="pos-atajo"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> para revisar</p>
             </div>
         </div>
     </form>
 
-    {% if perms.inventario.registrar_venta_fiada %}
-    <dialog class="stockex-confirmacion" id="pos-fiado-confirmacion" aria-labelledby="pos-fiado-titulo">
-        <h2 class="h5 stockex-dialogo-titulo" id="pos-fiado-titulo">Confirmar fiado</h2>
+    <dialog class="stockex-confirmacion pos-confirmacion" id="pos-confirmacion"
+            aria-labelledby="pos-confirmacion-titulo" aria-describedby="pos-confirmacion-ayuda">
+        <div class="pos-confirmacion-cabecera">
+            <h2 class="stockex-dialogo-titulo" id="pos-confirmacion-titulo">Confirmar venta</h2>
+            <button class="btn btn-outline-secondary pos-confirmacion-cerrar" type="button" id="pos-confirmacion-cerrar" aria-label="Cerrar confirmación">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        </div>
         <div class="stockex-dialogo-cuerpo">
-            <dl class="mb-2">
-                <dt>Cliente</dt><dd class="text-break" id="pos-fiado-revision-cliente"></dd>
-                <dt>Total fiado</dt><dd id="pos-fiado-revision-total"></dd>
-                <dt>Vencimiento</dt><dd id="pos-fiado-revision-fecha"></dd>
+            <p class="pos-ayuda mb-2" id="pos-confirmacion-ayuda">Revisa los datos antes de registrar.</p>
+            <dl class="pos-confirmacion-datos">
+                <div><dt>Total de la venta</dt><dd><strong id="pos-confirmacion-total"></strong></dd></div>
+                <div><dt>Método de pago</dt><dd><i id="pos-confirmacion-icono" aria-hidden="true"></i> <span id="pos-confirmacion-metodo"></span></dd></div>
+                <div id="pos-confirmacion-efectivo" hidden><dt>Efectivo recibido</dt><dd id="pos-confirmacion-recibido"></dd></div>
+                <div id="pos-confirmacion-cambio" hidden><dt>Vuelto</dt><dd id="pos-confirmacion-vuelto"></dd></div>
+                {% if perms.inventario.registrar_venta_fiada %}
+                <div data-confirmacion-fiado hidden><dt>Cliente</dt><dd id="pos-fiado-revision-cliente"></dd></div>
+                <div data-confirmacion-fiado hidden><dt>Vencimiento</dt><dd id="pos-fiado-revision-fecha"></dd></div>
+                {% endif %}
             </dl>
-            <p>No se recibe dinero en esta operación.</p>
+            {% if perms.inventario.registrar_venta_fiada %}
+            <p class="pos-ayuda mt-2 mb-0" data-confirmacion-fiado hidden>No se recibe dinero en esta operación.</p>
             {% if perms.inventario.consultar_cuentas_por_cobrar %}
-            <p id="pos-fiado-revision-saldo" class="text-break" role="status"></p>
+            <p id="pos-fiado-revision-saldo" class="pos-ayuda mt-2 mb-0" data-confirmacion-fiado role="status" hidden></p>
+            {% endif %}
             {% endif %}
         </div>
+        <p class="pos-ayuda m-0" id="pos-confirmacion-estado" role="status" tabindex="-1" hidden></p>
         <div class="stockex-dialogo-acciones">
-            <button class="btn btn-outline-secondary" type="button" id="pos-fiado-volver" autofocus>Volver</button>
-            <button class="btn btn-primary" type="button" id="pos-fiado-confirmar">Confirmar fiado</button>
+            <button class="btn btn-outline-secondary" type="button" id="pos-confirmacion-cancelar" autofocus>Cancelar</button>
+            <button class="btn btn-primary" type="button" id="pos-confirmar"><i class="bi bi-check-lg" aria-hidden="true"></i> Confirmar venta</button>
         </div>
     </dialog>
+    {% if perms.inventario.registrar_venta_fiada %}
     {% if es_administrador_nav and perms.inventario.add_cliente or perms.inventario.crear_cliente_pos %}
     <dialog class="stockex-confirmacion" id="pos-cliente-alta" aria-labelledby="pos-cliente-alta-titulo">
         <h2 class="h5 stockex-dialogo-titulo" id="pos-cliente-alta-titulo">Registrar cliente para el fiado</h2>
@@ -237,6 +254,11 @@
            class="btn btn-outline-primary btn-sm mt-2" hidden>Enviar comprobante por correo</a>
         {% endif %}
     </section>
+    </div>
+    {% if perms.inventario.view_venta %}
+    {% include 'inventario/fragmentos/resumen_caja_pos.html' %}
+    {% endif %}
+    </div>
 
     <template id="pos-plantilla-linea">
         <li class="pos-linea">
@@ -256,7 +278,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script type="module" src="{% static 'js/punto-venta.js' %}?v=stk10e4d"></script>
+<script type="module" src="{% static 'js/punto-venta.js' %}?v=stk10g-confirmacion"></script>
 {% endblock %}
 
 {% block ayuda %}
@@ -270,7 +292,10 @@
             <div class="modal-body">
                 <p><strong>Venta rápida.</strong> Ingresa el monto. En efectivo, deja el monto recibido vacío para pago exacto.</p>
                 <p><strong>Venta detallada.</strong> Busca por nombre o SKU. Enfoca el buscador antes de escanear. Usa las flechas y Enter para agregar productos.</p>
-                <p class="mb-0">Usa Ctrl+Enter para registrar desde el formulario, fuera del buscador. Si hay una venta pendiente, reintenta desde la misma pestaña y cuenta.</p>
+                <p><strong>Confirmar venta.</strong> Registrar venta o Ctrl+Enter (fuera del buscador) abre una revisión. La venta se registra al pulsar Confirmar venta. Si hay una venta pendiente, reintenta desde la misma pestaña y cuenta.</p>
+                {% if perms.inventario.view_venta %}
+                <p class="mb-0"><strong>Ventas de mi caja.</strong> Suma las ventas vigentes de la caja abierta. Incluye ventas fiadas. No incluye abonos ni movimientos de caja. Consulta Caja para conocer el efectivo esperado.</p>
+                {% endif %}
             </div>
             <div class="modal-footer">{% include "inventario/soporte/enlaces.html" with mostrar_ayuda=True %}</div>
         </div>

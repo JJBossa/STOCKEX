@@ -221,6 +221,7 @@ Cliente.objects.create(nombre="Cliente sintético correo", email="ficha@example.
             await pagina.getByRole("option", {name: /Jugo de manzana/}).click();
         } else await pagina.locator("#pos-monto").fill("1270");
         await pagina.locator("#pos-registrar").click();
+        await pagina.locator("#pos-confirmar").click();
         await pagina.getByText("Venta registrada.", {exact: true}).waitFor();
         const correo = pagina.getByRole("link", {name: "Enviar comprobante por correo", exact: true});
         await correo.click();

@@ -1,3 +1,5 @@
+import {avisarCambioVentasCaja} from "./cambios-ventas-caja.js";
+
 (() => {
     const formulario = document.querySelector("[data-form-anulacion]");
     if (!formulario) return;
@@ -34,6 +36,7 @@
             if ([200, 201].includes(respuesta.status) && datos.cancelada === true &&
                 datos.id === Number(formulario.dataset.venta)) {
                 estado.textContent = "Anulación confirmada. Abriendo el detalle…";
+                avisarCambioVentasCaja("ventas");
                 location.assign(revisar.href);
                 return;
             }
@@ -68,6 +71,7 @@
             const pagina = new DOMParser().parseFromString(await respuesta.text(), "text/html");
             const venta = pagina.querySelector("[data-estado-venta]")?.dataset.estadoVenta;
             if (venta === "anulada") {
+                avisarCambioVentasCaja("ventas");
                 location.assign(revisar.href);
                 return;
             }

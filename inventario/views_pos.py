@@ -1,5 +1,6 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
+from django.db import OperationalError
 from django.http import JsonResponse, QueryDict
 from django.core.paginator import Paginator
 from django.urls import reverse
@@ -22,6 +23,8 @@ from .historial_ventas import FiltrosHistorialVentas, resumir_ventas
 from .models import Producto
 from .peticion_financiera import comprobar_cuenta
 from .registro_ventas import PERMISO_REGISTRAR_VENTA
+from .resumen_caja_pos import ResumenCajaInestable, resumen_caja_pos
+from .sesion_web import sesion_coincide
 from .utils import es_administrador
 from .views_limpieza import contexto_ventas
 from .access import (
@@ -36,11 +39,25 @@ from .access import (
 @permiso_requerido(PERMISO_REGISTRAR_VENTA)
 @require_safe
 def punto_venta(request):
-    sesion_id = id_sesion_activa(request.user)
+    resumen = None
+    if request.user.has_perm("inventario.view_venta"):
+        try:
+            resumen = resumen_caja_pos(request.user)
+        except (ResumenCajaInestable, OperationalError):
+            pass
+    sesion_id = (
+        resumen["sesion_caja_id"]
+        if resumen is not None
+        else id_sesion_activa(request.user)
+    )
     return render(
         request,
         "inventario/punto_venta.html",
-        {"caja_abierta": sesion_id is not None, "sesion_caja_id": sesion_id},
+        {
+            "caja_abierta": sesion_id is not None,
+            "sesion_caja_id": sesion_id,
+            "resumen_caja": resumen,
+        },
     )
 
 
@@ -51,6 +68,24 @@ def estado_caja_pos(request):
     comprobar_cuenta(request)
     sesion_id = id_sesion_activa(request.user)
     return JsonResponse({"abierta": sesion_id is not None, "sesion_caja_id": sesion_id})
+
+
+@never_cache
+@permiso_requerido(PERMISO_REGISTRAR_VENTA)
+@permiso_requerido("inventario.view_venta")
+@require_GET
+def consultar_resumen_caja_pos(request):
+    if not sesion_coincide(request):
+        return JsonResponse(
+            {"error": "sesion_invalida"},
+            status=403,
+            headers={"X-Stockex-Session-State": "invalida"},
+        )
+    comprobar_cuenta(request)
+    try:
+        return JsonResponse(resumen_caja_pos(request.user))
+    except (ResumenCajaInestable, OperationalError):
+        return JsonResponse({"error": "resumen_no_disponible"}, status=503)
 
 @permiso_requerido('inventario.view_venta')
 def buscar_producto_pos(request):

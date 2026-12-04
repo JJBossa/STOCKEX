@@ -187,6 +187,7 @@ try {
             await control(page, "monto").fill("1.900");
             assert.equal(await control(page, "total").textContent(), "$1.900");
             await (i ? control(page, "monto").press("Control+Enter") : cobro(page).click());
+            await control(page, "confirmar").click();
             await exito(page, "$1.900");
             assert.equal(await control(page, "venta-recibido").textContent(), "$1.900");
             assert.equal(await control(page, "venta-vuelto").textContent(), "$0");
@@ -209,12 +210,14 @@ try {
         await control(page, "recibido").fill("2500");
         assert.equal(await control(page, "vuelto").textContent(), "$600");
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await exito(page, "$1.900");
         assert.equal(await control(page, "venta-vuelto").textContent(), "$600");
         for (const [metodo, etiqueta] of [["tarjeta", "Tarjeta"], ["transferencia", "Transferencia"]]) {
             await elegir(page, metodo);
             await control(page, "monto").fill("1500");
             await cobro(page).click();
+            await control(page, "confirmar").click();
             await exito(page, "$1.500");
             assert.equal(await control(page, "venta-metodo").textContent(), etiqueta);
             assert.equal(await control(page, "venta-cambio").isVisible(), false);
@@ -233,6 +236,8 @@ try {
             await route.continue();
         }, {times: 1});
         await cobro(page).dblclick();
+        assert.equal(envios.length, antes);
+        await control(page, "confirmar").dblclick();
         await exito(page, "$850");
         assert.equal(envios.length, antes + 1);
     });
@@ -245,6 +250,7 @@ try {
         assert.equal(await control(page, "total").textContent(), "$1");
         assert.equal(envios.length, antes);
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await exito(page, "$1");
         assert.equal(await scanner(page).inputValue(), "");
         assert.equal(await page.locator(":focus").getAttribute("id"), "catalogo-consulta");
@@ -262,6 +268,7 @@ try {
         assert.equal(await control(page, "total").textContent(), "$3.400");
         await (await buscar(page, "000019", "Agua con gas")).click();
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await exito(page, "$3.401");
         assert.equal(JSON.parse(envios.at(-1).cuerpo).items.length, 2);
     });
@@ -299,6 +306,7 @@ try {
         }, {times: 1});
         await control(page, "monto").press("Control+Enter");
         await page.keyboard.press("Control+Enter");
+        await control(page, "confirmar").click();
         await exito(page, "$901");
         assert.equal(envios.length, antes + 1);
         assert.equal(await ventas(admin), existentes + 1);
@@ -315,6 +323,7 @@ try {
             await route.abort("failed");
         }, {times: 1});
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await page.getByRole("button", {name: "Reintentar registro"}).waitFor();
         const intento = envios.at(-1);
         assert.deepEqual(await clave(page, usuario), intento);
@@ -345,6 +354,7 @@ try {
         await control(page, "monto").fill("724");
         await page.context().route(registro, route => route.fulfill({status: 503, json: {error: "registro_temporalmente_ocupado"}}), {times: 1});
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await page.getByText(/registro está ocupado/).waitFor();
         const intento = envios.at(-1);
         await page.context().route(registro, route => route.abort("internetdisconnected"), {times: 1});
@@ -372,6 +382,7 @@ try {
             await route.fulfill({response: respuesta, json: {...datos, total: 726}});
         }, {times: 1});
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await page.getByText(/No se pudo verificar el resultado/).waitFor();
         const intento = envios.at(-1);
         assert.deepEqual(await clave(page, usuario), intento);
@@ -394,6 +405,7 @@ try {
         }, {times: 1});
         await control(page, "monto").fill("729");
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await page.getByText(/No se pudo verificar el resultado/).waitFor();
         const intento = envios.at(-1);
         assert.deepEqual(await clave(page, usuario), intento);
@@ -413,6 +425,7 @@ try {
         await cambiarProducto(admin, catalogo["000020"].id, {precio: 2500});
         const antes = await ventas(admin);
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await page.getByRole("heading", {name: "Cambios de precio"}).waitFor();
         assert.match(await control(page, "lista-precios").textContent(), /Jugo de manzana.*1\.700.*2\.500/);
         assert.equal(await control(page, "total-actualizado").textContent(), "$2.500");
@@ -424,6 +437,7 @@ try {
         assert.equal(await page.locator(":focus").getAttribute("id"), "pos-recibido");
         await control(page, "recibido").fill("3000");
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await exito(page, "$2.500");
         assert.equal(await control(page, "venta-vuelto").textContent(), "$500");
         assert.equal(envios.at(-1).clave, intento.clave);
@@ -451,12 +465,14 @@ try {
         await cambiarProducto(admin, catalogo["000021"].id, {activo: false});
         const antes = await ventas(admin);
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await control(page, "lineas").locator("[data-indisponible]:not([hidden])").waitFor();
         assert.equal(await control(page, "lineas").locator("li").count(), 2);
         assert.equal(await ventas(admin), antes);
         await page.getByRole("button", {name: /^Quitar Caja/}).click();
         assert.equal(await control(page, "lineas").locator("li").count(), 1);
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await exito(page, "$1");
     });
 
@@ -471,6 +487,7 @@ try {
             await route.continue();
         }, {times: 1});
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await page.getByText(/clave está asociada a otra solicitud/).waitFor();
         const intento = envios.at(-1);
         assert.deepEqual(await clave(page, usuario), intento);
@@ -489,6 +506,7 @@ try {
         await context.clearCookies({name: "sessionid"});
         let antes = await ventas(admin);
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await page.getByText(/sesión venció o el acceso fue rechazado/).waitFor();
         const intento = await clave(page, usuario);
         assert.ok(intento);
@@ -503,6 +521,7 @@ try {
         await page.locator('meta[name="csrf-token"]').evaluate(elemento => elemento.content = "token-invalido");
         antes = await ventas(admin);
         await cobro(page).click();
+        await control(page, "confirmar").click();
         await page.getByText(/sesión venció o el acceso fue rechazado/).waitFor();
         assert.equal(await ventas(admin), antes);
         assert.equal(await control(page, "monto").isDisabled(), true);
@@ -585,7 +604,7 @@ try {
         assert.deepEqual(otrasEscrituras, []);
     });
 
-    await medir(context);
+    await medir(await contexto());
 } catch (error) {
     const log = await readFile(join(temporal, "django.log"), "utf8").catch(() => "");
     if (log) console.error(log.split("\n").slice(-24).join("\n"));
@@ -666,6 +685,7 @@ async function medir(context) {
             }
             const respuesta = respuestaWeb(tab, res => res.url().endsWith("/pos/registrar-venta/"));
             await cobro(tab).click();
+            await control(tab, "confirmar").click();
             assert.equal((await respuesta).status(), 201);
             await exito(tab, modalidad === "rapida" ? "$1.500" : "$2.501");
             const tiempo = await tab.evaluate(() => {

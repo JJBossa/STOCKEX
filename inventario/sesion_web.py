@@ -54,16 +54,20 @@ class SesionConReferenciaWeb(SessionMiddleware):
         return response
 
 
-@never_cache
-@require_GET
-def verificar_sesion(request):
+def sesion_coincide(request):
     referencia = referencia_sesion(request)
-    if not (
+    return bool(
         referencia
         and constant_time_compare(
             referencia, request.headers.get("X-Stockex-Session", "")
         )
-    ):
+    )
+
+
+@never_cache
+@require_GET
+def verificar_sesion(request):
+    if not sesion_coincide(request):
         return HttpResponse(status=403, headers={"X-Stockex-Session-State": "invalida"})
     return HttpResponse(status=204)
 

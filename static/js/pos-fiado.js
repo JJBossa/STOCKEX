@@ -20,9 +20,9 @@ export function montarFiado(raiz, usuario, altaGuardada) {
     const aviso = elemento("clientes-estado");
     const vencimiento = elemento("fiado-vencimiento");
     const notas = elemento("fiado-notas");
-    const dialogo = elemento("fiado-confirmacion");
+    const dialogo = elemento("confirmacion");
     let cliente, saldo, buscandoSaldo, controlSaldo, controlBusqueda, temporizador;
-    let resultados = [], opcionActiva = -1, confirmar, consultaMostrada, totalActual = 0;
+    let resultados = [], opcionActiva = -1, consultaMostrada, totalActual = 0;
 
     const headers = {"X-Stockex-Account": usuario};
     const etiqueta = c => `${c.nombre} · ${identificador(c)}${c.rut ? " · RUT " + c.rut : ""}`;
@@ -46,7 +46,9 @@ export function montarFiado(raiz, usuario, altaGuardada) {
         }
         elemento("cliente-saldo").textContent = texto;
         elemento("fiado-revision-saldo").textContent = texto;
-        elemento("fiado-confirmar").disabled = Boolean(buscandoSaldo) || superaCredito();
+        if (dialogo.hasAttribute("data-fiado") && dialogo.getAttribute("aria-busy") !== "true") {
+            elemento("confirmar").disabled = Boolean(buscandoSaldo) || superaCredito();
+        }
         elemento("fiado-actualizar-saldo").hidden = !superaCredito();
     }
 
@@ -191,14 +193,6 @@ export function montarFiado(raiz, usuario, altaGuardada) {
     });
     vencimiento.addEventListener("change", () => altaGuardada.guardarBorrador());
     notas.addEventListener("input", () => altaGuardada.guardarBorrador());
-    elemento("fiado-volver").addEventListener("click", () => dialogo.close());
-    elemento("fiado-confirmar").addEventListener("click", () => {
-        if (!dialogo.open || !confirmar) return;
-        const registrar = confirmar;
-        confirmar = null;
-        dialogo.close();
-        registrar();
-    });
 
     const alta = elemento("cliente-alta");
     if (alta) montarAlta(alta, elemento, headers, elegir, altaGuardada, {
@@ -229,14 +223,11 @@ export function montarFiado(raiz, usuario, altaGuardada) {
             vencimiento.dispatchEvent(new Event("input"));
             notas.value = datos.notas;
         },
-        revisar(datos, total, registrar) {
-            confirmar = registrar;
+        revisar(datos, total) {
             elemento("fiado-revision-cliente").textContent = etiqueta(cliente);
-            elemento("fiado-revision-total").textContent = clp.format(total);
             elemento("fiado-revision-fecha").textContent = datos.fecha_vencimiento
                 ? datos.fecha_vencimiento.split("-").reverse().join("/") : "Sin vencimiento";
             actualizar(total);
-            dialogo.showModal();
         },
         limpiar() {
             seleccionar(null);
