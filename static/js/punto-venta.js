@@ -14,6 +14,9 @@ const MAX_MONTO = 999_999_999_999;
 const MAX_SUBTOTAL = 9_999_999_999;
 const MAX_LINEAS = 100;
 const MAX_CANTIDAD = 1_000_000;
+const DIGITOS = /^\d+$/;
+const FORMATO_CLP = /^(?:\d+|\d{1,3}(?:\.\d{3})+)$/;
+const GRUPO_CLP_EN_EDICION = /^\d{1,3}(?:\.\d{3})*\.\d{0,3}$/;
 const UUID_V4 = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 const rechazosDefinitivos = new Map([
     [400, new Set([
@@ -32,10 +35,101 @@ function enteroPositivo(valor, maximo) {
 }
 
 function montoCL(texto) {
-    texto = texto.trim();
-    if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(texto)) return null;
+    if (!FORMATO_CLP.test(texto)) return null;
     const monto = Number(texto.replaceAll(".", ""));
     return enteroPositivo(monto, MAX_MONTO) ? monto : null;
+}
+
+function cantidadPositiva(texto) {
+    const cantidad = Number(texto);
+    return DIGITOS.test(texto) && enteroPositivo(cantidad, MAX_CANTIDAD) ? cantidad : null;
+}
+
+function restringirEntradaNumerica(entrada, {conMiles = false, avisar, actualizar}) {
+    const patron = conMiles ? FORMATO_CLP : DIGITOS;
+    const maximo = conMiles ? MAX_MONTO : MAX_CANTIDAD;
+    let anterior, componiendo;
+
+    function permitido(texto, tipo = "", dato = "") {
+        if (texto.length > entrada.maxLength) return false;
+        const valor = Number(conMiles ? texto.replaceAll(".", "") : texto);
+        if (valor !== 0 && !enteroPositivo(valor, maximo)) return false;
+        if (texto === "" || patron.test(texto)) return true;
+        if (!conMiles) return false;
+        // Borrar o deshacer puede dejar temporalmente un grupo incompleto.
+        if (tipo.startsWith("delete") || tipo.startsWith("history")) return /^[\d.]+$/.test(texto);
+        if (tipo !== "insertText") return false;
+        if (dato === ".") return GRUPO_CLP_EN_EDICION.test(texto);
+        return DIGITOS.test(dato) && /^\d{0,3}(?:\.\d{0,3})+$/.test(texto);
+    }
+
+    function recordar() {
+        if (componiendo) return;
+        anterior = {
+            valor: entrada.value,
+            inicio: entrada.selectionStart,
+            fin: entrada.selectionEnd,
+            direccion: entrada.selectionDirection,
+        };
+    }
+
+    const insertar = texto => entrada.value.slice(0, entrada.selectionStart)
+        + texto + entrada.value.slice(entrada.selectionEnd);
+
+    function rechazar(evento) {
+        evento.preventDefault();
+        avisar(true);
+    }
+
+    function comprobarCambio(tipo, dato) {
+        const actual = entrada.value;
+        // WebKit puede exponer un salto de línea interno al borrar después de deshacer un corte.
+        const texto = tipo.startsWith("delete") ? actual.replaceAll("\n", "") : actual;
+        if (!permitido(texto, tipo, dato)) {
+            entrada.value = anterior.valor;
+            entrada.setSelectionRange(anterior.inicio, anterior.fin, anterior.direccion);
+            avisar(true);
+            return;
+        }
+        if (texto !== actual) {
+            const posicion = indice => actual.slice(0, indice).replaceAll("\n", "").length;
+            const inicio = posicion(entrada.selectionStart);
+            const fin = posicion(entrada.selectionEnd);
+            const direccion = entrada.selectionDirection;
+            entrada.value = texto;
+            entrada.setSelectionRange(inicio, fin, direccion);
+        }
+        recordar();
+        avisar(false);
+        actualizar();
+    }
+
+    recordar();
+    for (const tipo of ["focus", "select", "keydown"]) entrada.addEventListener(tipo, recordar);
+    entrada.addEventListener("beforeinput", evento => {
+        if (componiendo || evento.isComposing) return;
+        recordar();
+        const tipo = evento.inputType ?? "";
+        const dato = evento.data ?? evento.dataTransfer?.getData("text/plain");
+        if (evento.cancelable && tipo.startsWith("insert") && dato != null
+            && !permitido(insertar(dato), tipo, dato)) rechazar(evento);
+    });
+    entrada.addEventListener("paste", evento => {
+        recordar();
+        const texto = evento.clipboardData?.getData("text/plain");
+        if (texto != null && (!permitido(texto) || !permitido(insertar(texto)))) rechazar(evento);
+    });
+    entrada.addEventListener("input", evento => {
+        if (!componiendo && !evento.isComposing) comprobarCambio(evento.inputType ?? "", evento.data ?? "");
+    });
+    entrada.addEventListener("compositionstart", () => {
+        recordar();
+        componiendo = true;
+    });
+    entrada.addEventListener("compositionend", () => {
+        componiendo = false;
+        comprobarCambio("", "");
+    });
 }
 
 function subtotalLinea(linea, precio = linea.precio) {
@@ -131,6 +225,13 @@ async function montarPuntoVenta(raiz) {
         destino?.focus();
     }
 
+    function avisoNumerico(mensaje) {
+        return activo => {
+            if (activo && error.textContent !== mensaje) avisar(mensaje);
+            if (!activo && error.textContent === mensaje) avisar();
+        };
+    }
+
     function totalVisual() {
         if (modalidad() === "rapida") return montoCL(monto.value);
         let total = 0;
@@ -145,7 +246,7 @@ async function montarPuntoVenta(raiz) {
     function mostrarTotales() {
         const total = totalVisual();
         const caja = enEfectivo();
-        const pagoExacto = !recibido.value.trim();
+        const pagoExacto = recibido.value === "";
         const importeRecibido = pagoExacto ? total : montoCL(recibido.value);
         const diferencia = total === null || importeRecibido === null ? null : importeRecibido - total;
         const vuelto = elemento("vuelto");
@@ -326,11 +427,13 @@ async function montarPuntoVenta(raiz) {
         const entrada = fila.querySelector("[data-cantidad]");
         const linea = {id, nombre, precio, cantidad, fila, entrada, indisponible: false};
         entrada.value = cantidad;
-        entrada.addEventListener("input", () => {
-            const valor = /^\d+$/.test(entrada.value) ? Number(entrada.value) : null;
-            linea.cantidad = enteroPositivo(valor, MAX_CANTIDAD) ? valor : null;
-            actualizarLinea(linea);
-            mostrarTotales();
+        restringirEntradaNumerica(entrada, {
+            avisar: avisoNumerico("Ingresa una cantidad entera sin separadores, hasta 1.000.000."),
+            actualizar() {
+                linea.cantidad = cantidadPositiva(entrada.value);
+                actualizarLinea(linea);
+                mostrarTotales();
+            },
         });
         fila.querySelector("[data-quitar]").addEventListener("click", () => {
             lineas.delete(id);
@@ -401,7 +504,7 @@ async function montarPuntoVenta(raiz) {
                     avisar("Quita los productos no disponibles para continuar.", linea.fila.querySelector("[data-quitar]"));
                     return null;
                 }
-                if (subtotalLinea(linea) === null) {
+                if (cantidadPositiva(linea.entrada.value) !== linea.cantidad || subtotalLinea(linea) === null) {
                     return invalidar("Revisa la cantidad y el subtotal de la línea.", linea.entrada);
                 }
                 datos.items.push({producto_id: linea.id, cantidad: linea.cantidad, precio_visto: linea.precio});
@@ -417,7 +520,7 @@ async function montarPuntoVenta(raiz) {
             if (!campos) return null;
             Object.assign(datos, campos);
         }
-        if (enEfectivo() && recibido.value.trim()) {
+        if (enEfectivo() && recibido.value !== "") {
             const efectivo = montoCL(recibido.value);
             if (efectivo === null) return invalidar("Ingresa el efectivo recibido como un entero positivo.", recibido);
             if (efectivo < total) return invalidar("El efectivo recibido es menor que el total.", recibido);
@@ -851,14 +954,22 @@ async function montarPuntoVenta(raiz) {
         }
     });
 
+    const avisarMonto = avisoNumerico("Ingresa pesos enteros. Usa puntos solo para separar miles, como en 5.000.");
     for (const entrada of [monto, recibido]) {
-        entrada.addEventListener("input", () => {
-            entrada.removeAttribute("aria-invalid");
-            mostrarTotales();
+        restringirEntradaNumerica(entrada, {
+            conMiles: true,
+            avisar: avisarMonto,
+            actualizar() {
+                entrada.removeAttribute("aria-invalid");
+                mostrarTotales();
+            },
         });
         entrada.addEventListener("blur", () => {
             const valor = montoCL(entrada.value);
-            if (valor !== null) entrada.value = enteroCL.format(valor);
+            if (valor !== null) {
+                const formateado = enteroCL.format(valor);
+                if (entrada.value !== formateado) entrada.value = formateado;
+            } else if (entrada.value && !FORMATO_CLP.test(entrada.value)) avisarMonto(true);
         });
     }
 
@@ -875,7 +986,7 @@ async function montarPuntoVenta(raiz) {
         const total = totalVisual();
         if (total === null) {
             avisar("El subtotal de una línea supera el importe permitido. Revisa la cantidad.", error);
-        } else if (enEfectivo() && recibido.value.trim() && (montoCL(recibido.value) ?? 0) < total) {
+        } else if (enEfectivo() && recibido.value !== "" && (montoCL(recibido.value) ?? 0) < total) {
             invalidar("Corrige el efectivo recibido para cubrir el nuevo total.", recibido);
         } else {
             estado.textContent = "Precios actualizados. Revisa el total y registra la venta.";
