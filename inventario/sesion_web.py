@@ -9,7 +9,8 @@ from django.utils.cache import add_never_cache_headers
 from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils.encoding import iri_to_uri
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET
+from django.views.decorators.debug import sensitive_post_parameters
+from django.views.decorators.http import require_GET, require_POST
 
 CLAVE_ARRANQUE = "stockex_arranque_web"
 CABECERA_PESTANA = "X-Stockex-Tab"
@@ -18,6 +19,7 @@ RUTAS_PUBLICAS = {
     "login",
     "login_administracion",
     "trabajador_sesion_web",
+    "traspaso_sesion_web",
     "marca_favicon",
     "marca_manifest",
     "correo_cierre_reservar",
@@ -114,15 +116,17 @@ class SesionConReferenciaWeb(SessionMiddleware):
 @require_GET
 def verificar_sesion(request):
     referencia = referencia_sesion(request)
-    if (
-        pestana_autorizada(request)
-        and referencia
+    if not (
+        referencia
+        and sesion_del_arranque(request)
         and constant_time_compare(
             referencia, request.headers.get("X-Stockex-Session", "")
         )
     ):
-        return HttpResponse(status=204)
-    return HttpResponse(status=403)
+        return HttpResponse(status=403, headers={"X-Stockex-Session-State": "invalida"})
+    if not pestana_autorizada(request):
+        return HttpResponse(status=403, headers={"X-Stockex-Session-State": "pestana"})
+    return HttpResponse(status=204)
 
 
 @never_cache
@@ -130,6 +134,14 @@ def verificar_sesion(request):
 def trabajador_sesion_web(request):
     ruta = finders.find("js/trabajador-sesion-web.js")
     return FileResponse(open(ruta, "rb"), content_type="text/javascript")
+
+
+@sensitive_post_parameters()
+@never_cache
+@require_POST
+def traspaso_sesion_web(request):
+    # Un trabajador sin control no puede entregar una navegación autorizada.
+    return HttpResponse("Vuelve a la página anterior y vuelve a intentar.", status=400)
 
 
 class CachePrivadaWeb:
@@ -144,7 +156,7 @@ class CachePrivadaWeb:
 
     def process_view(self, request, view_func, view_args, view_kwargs):
         ruta = request.resolver_match
-        if ruta.url_name in RUTAS_PUBLICAS:
+        if ruta.url_name in RUTAS_PUBLICAS or ruta.url_name == "verificar_sesion":
             return None
         if pestana_autorizada(request):
             return None
@@ -156,14 +168,10 @@ class CachePrivadaWeb:
             settings.MEDIA_URL
         ):
             return None
-        if (
-            request.method in ("GET", "HEAD")
-            and (
-                request.headers.get("Sec-Fetch-Dest") == "document"
-                or "text/html" in request.headers.get("Accept", "")
-                or not request.headers.get("Sec-Fetch-Mode")
-            )
-            and ruta.url_name != "verificar_sesion"
+        if request.method in ("GET", "HEAD") and (
+            request.headers.get("Sec-Fetch-Dest") == "document"
+            or "text/html" in request.headers.get("Accept", "")
+            or not request.headers.get("Sec-Fetch-Mode")
         ):
             respuesta = redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
         else:

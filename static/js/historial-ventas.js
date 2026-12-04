@@ -19,7 +19,7 @@ if (historial) {
                 signal: control.signal,
             });
             if (respuesta.redirected || !respuesta.ok) {
-                if (!control.signal.aborted) window.location.assign(respuesta.url || url);
+                if (!control.signal.aborted) stockexNavegar(respuesta.url || url);
                 return;
             }
             const documento = new DOMParser().parseFromString(await respuesta.text(), "text/html");
@@ -37,7 +37,7 @@ if (historial) {
             if (control.signal.aborted) return;
             estado.classList.remove("visually-hidden");
             estado.textContent = "No se pudo actualizar. Vuelve a usar el botón Actualizar.";
-            if (!navegacion) window.location.reload();
+            if (!navegacion) stockexNavegar(location.href, {reemplazar: true});
         } finally {
             if (solicitud === control) {
                 historial.removeAttribute("aria-busy");

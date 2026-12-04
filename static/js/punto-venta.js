@@ -203,7 +203,7 @@ async function montarPuntoVenta(raiz) {
         actualizarCaja.disabled = true;
         try {
             const respuesta = await fetch(raiz.dataset.estadoCaja, {
-                credentials: "same-origin", redirect: "error", signal: AbortSignal.timeout(12_000),
+                credentials: "same-origin", redirect: "error", signal: stockexSignal(12_000),
                 headers: {"X-Stockex-Account": usuario},
             });
             if (!respuesta.ok) throw new Error("Consulta rechazada");
@@ -789,7 +789,7 @@ async function montarPuntoVenta(raiz) {
     });
 
     protegerBorradorStockex(formulario,
-        () => !pendiente && !altaPendiente() && (lineas.size || monto.value.trim() || recibido.value.trim()),
+        () => pendiente || altaPendiente() || lineas.size || monto.value.trim() || recibido.value.trim(),
         () => window.removeEventListener("beforeunload", advertirSalida));
 
     mostrarEstado();

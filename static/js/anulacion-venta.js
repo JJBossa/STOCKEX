@@ -28,13 +28,13 @@
                 headers: {Accept: "application/json"},
                 redirect: "error",
                 cache: "no-store",
-                signal: AbortSignal.timeout(12_000),
+                signal: stockexSignal(12_000),
             });
             const datos = await respuesta.json();
             if ([200, 201].includes(respuesta.status) && datos.cancelada === true &&
                 datos.id === Number(formulario.dataset.venta)) {
                 estado.textContent = "Anulación confirmada. Abriendo el detalle…";
-                window.location.assign(revisar.href);
+                stockexNavegar(revisar.href);
                 return;
             }
             if (![400, 409, 503].includes(respuesta.status) || typeof datos.mensaje !== "string") {
@@ -62,13 +62,13 @@
             const respuesta = await fetch(revisar.href, {
                 cache: "no-store",
                 redirect: "error",
-                signal: AbortSignal.timeout(12_000),
+                signal: stockexSignal(12_000),
             });
             if (!respuesta.ok) throw new Error("No se pudo consultar");
             const pagina = new DOMParser().parseFromString(await respuesta.text(), "text/html");
             const venta = pagina.querySelector("[data-estado-venta]")?.dataset.estadoVenta;
             if (venta === "anulada") {
-                window.location.assign(revisar.href);
+                stockexNavegar(revisar.href);
                 return;
             }
             if (venta !== "vigente") throw new Error("Estado desconocido");

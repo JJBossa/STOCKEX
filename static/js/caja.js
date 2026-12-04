@@ -283,7 +283,7 @@ async function montarCaja(raiz) {
 
     async function obtenerResumen() {
         const respuesta = await fetch(raiz.dataset.resumen, {
-            credentials: "same-origin", redirect: "error", signal: AbortSignal.timeout(12_000),
+            credentials: "same-origin", redirect: "error", signal: stockexSignal(12_000),
         });
         if (!respuesta.ok) throw new Error("Consulta rechazada");
         const documento = new DOMParser().parseFromString(await respuesta.text(), "text/html");
@@ -337,7 +337,7 @@ async function montarCaja(raiz) {
 
     function mostrarCierre(resultado, instantanea) {
         if (raiz.dataset.detalle) {
-            window.location.assign(destino(raiz.dataset.detalle, resultado.id));
+            stockexNavegar(destino(raiz.dataset.detalle, resultado.id));
             return;
         }
         const contenedor = elemento("confirmado");
@@ -368,7 +368,7 @@ async function montarCaja(raiz) {
                     "Idempotency-Key": intento.clave,
                 },
                 body: intento.cuerpo,
-                signal: AbortSignal.timeout(12_000),
+                signal: stockexSignal(12_000),
             });
             mensaje.textContent = "";
             const {status} = respuesta;

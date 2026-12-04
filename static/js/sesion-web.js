@@ -3,6 +3,8 @@
     const panel = document.querySelector("#stockex-verificacion-sesion");
     const comprobando = document.querySelector("#stockex-sesion-comprobando");
     const sinConexion = document.querySelector("#stockex-sesion-sin-conexion");
+    const pestana = document.querySelector("#stockex-sesion-pestana");
+    const entrar = pestana.querySelector("a");
     const reintentar = panel.querySelector("button");
     const cuerpo = document.body;
     const bloqueo = "data-stockex-sesion-pendiente";
@@ -11,6 +13,7 @@
         .find(cookie => cookie.startsWith(nombreReferencia))?.slice(nombreReferencia.length);
     const inertes = new Set();
     let control, demora, foco;
+    let modal = false;
     let restaurando = false;
     let referenciaObservada = referenciaActual();
     let identidadConocida = referenciaObservada === sesion.content;
@@ -34,6 +37,7 @@
         control = null;
         clearTimeout(demora);
         panel.close();
+        modal = false;
     }
 
     function suspender() {
@@ -47,13 +51,14 @@
         navigator.serviceWorker.controller?.postMessage({sesionPendiente: false});
         cuerpo.removeAttribute(bloqueo);
         panel.close();
+        modal = false;
         const destino = foco;
         foco = null;
         const focoSuspendido = () => document.activeElement === cuerpo || panel.contains(document.activeElement);
         function restaurarFoco(reintentar) {
             if (cuerpo.hasAttribute(bloqueo) || !focoSuspendido()) return;
             const objetivo = destino?.isConnected && destino !== cuerpo ? destino
-                : cuerpo.querySelector("dialog[open]:modal [autofocus]");
+                : cuerpo.querySelector("dialog[open] [autofocus]");
             if (!objetivo) return;
             if (getComputedStyle(objetivo).visibility === "visible") objetivo.focus({preventScroll: true});
             // Al cerrar un modal nativo, Chromium puede liberar el foco tras actualizar la vista.
@@ -71,6 +76,7 @@
         bloquear(restaurando || ocultarHastaValidar || !conservada);
         comprobando.hidden = false;
         sinConexion.hidden = reintentar.hidden = true;
+        pestana.hidden = true;
         const actual = new AbortController();
         control = actual;
         demora = setTimeout(() => { if (!panel.open) panel.show(); }, 800);
@@ -79,10 +85,21 @@
                 headers: {"X-Stockex-Session": sesion.content},
                 cache: "no-store",
                 redirect: "error",
-                signal: AbortSignal.any([actual.signal, AbortSignal.timeout(5000)]),
+                signal: stockexSignal(5000, actual.signal),
             });
             if (control !== actual || document.hidden) return;
             const cambioIdentidad = referenciaActual() !== referencia || (identidadConocida && !conservada);
+            if (respuesta.status === 403 && respuesta.headers.get("X-Stockex-Session-State") === "pestana"
+                && !cambioIdentidad) {
+                bloquear(true);
+                comprobando.hidden = true;
+                pestana.hidden = false;
+                panel.close();
+                panel.showModal();
+                modal = true;
+                entrar.focus({preventScroll: true});
+                return;
+            }
             if (respuesta.status === 403 || (respuesta.status === 204 && cambioIdentidad)) {
                 bloquear(true);
                 cuerpo.setAttribute(bloqueo, "invalida");
@@ -98,9 +115,10 @@
             bloquear(true);
             comprobando.hidden = true;
             sinConexion.hidden = reintentar.hidden = false;
-            if (!panel.matches(":modal")) {
+            if (!modal) {
                 panel.close();
                 panel.showModal();
+                modal = true;
             }
             reintentar.focus({preventScroll: true});
         } finally {

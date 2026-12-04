@@ -632,6 +632,7 @@ dialog::backdrop { background: var(--stockex-overlay); }
     gap: var(--stockex-espacio-2);
 }
 .stockex-dialogo-acciones .btn, .modal-footer .btn { min-height: 2.75rem; }
+.stockex-consulta-operativa[open] { width: min(62rem, calc(100% - 2rem)); }
 .stockex-cierre-importes {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));

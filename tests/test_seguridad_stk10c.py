@@ -102,6 +102,12 @@ def test_referencia_visual_cambia_con_cookie_y_no_autoriza_pestana(normal_user):
     assert verificada.status_code == 204 and COOKIE_REFERENCIA not in verificada.cookies
     sin_pestana = client.get(ruta, headers={**cabeceras, "X-Stockex-Tab": ""})
     assert sin_pestana.status_code == 403
+    assert sin_pestana["X-Stockex-Session-State"] == "pestana"
+    referencia_anterior = client.get(
+        ruta, headers={"X-Stockex-Session": "referencia-de-otra-sesion"}
+    )
+    assert referencia_anterior.status_code == 403
+    assert referencia_anterior["X-Stockex-Session-State"] == "invalida"
 
     salida = client.post(reverse("logout"))
     assert salida.cookies[COOKIE_REFERENCIA]["max-age"] == 0

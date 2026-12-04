@@ -131,7 +131,7 @@ async function montarAbonos(raiz) {
         url.searchParams.set("fragmento", "abono");
         url.searchParams.delete("abonos_antes_de");
         const respuesta = await fetch(url, {
-            credentials: "same-origin", redirect: "error", signal: AbortSignal.timeout(12_000),
+            credentials: "same-origin", redirect: "error", signal: stockexSignal(12_000),
             headers: {"X-Stockex-Account": usuario},
         });
         if (!respuesta.ok) throw new Error("Consulta rechazada");
@@ -157,7 +157,7 @@ async function montarAbonos(raiz) {
             await recuperacion.respaldar(almacenamiento);
             const respuesta = await fetch(raiz.dataset.url, {
                 method: "POST", credentials: "same-origin", redirect: "manual",
-                signal: AbortSignal.timeout(12_000),
+                signal: stockexSignal(12_000),
                 headers: {
                     "Content-Type": "application/json",
                     "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content,
@@ -262,7 +262,7 @@ async function montarAbonos(raiz) {
         if (!aceptada || enviando) return;
         try {
             await retirar();
-            location.reload();
+            stockexNavegar(location.href, {reemplazar: true});
         } catch {
             avisar("No se pudo borrar el intento guardado.");
         }

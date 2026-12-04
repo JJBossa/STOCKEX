@@ -78,7 +78,7 @@ document.addEventListener('keydown', function(e) {
 
 // ===== BÚSQUEDA CON AUTOCOMPLETADO =====
 function initAutocompletado() {
-    const searchInputs = document.querySelectorAll('input[type="text"][placeholder*="Buscar"], input[type="search"]');
+    const searchInputs = document.querySelectorAll('input[data-autocompletar-productos]');
     
     searchInputs.forEach(input => {
         if (input.closest('[data-buscador-manual], [data-buscador-productos]')) return;
@@ -397,29 +397,41 @@ function protegerBorradorStockex(formulario, pendiente, confirmarSalida) {
     borradoresStockex.set(formulario, {pendiente, confirmarSalida});
 }
 
+function cambiosPendientesStockex() {
+    return [...document.querySelectorAll('form[data-proteger-cambios]')]
+        .map(formulario => borradoresStockex.get(formulario)).filter(borrador => borrador?.pendiente());
+}
+
+async function confirmarSalidaStockex(destino, origen) {
+    if (await stockexConfirmar({
+        titulo: 'Descartar cambios',
+        detalle: 'Si sales, se perderán los cambios sin guardar. Los intentos de envío guardados se podrán recuperar.',
+        accion: 'Descartar cambios', peligro: true, origen,
+    })) {
+        cambiosPendientesStockex().forEach(borrador => borrador.confirmarSalida?.());
+        stockexNavegar(destino);
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     for (const formulario of document.querySelectorAll('form[data-proteger-cambios]')) {
         if (!borradoresStockex.has(formulario)) protegerBorradorStockex(formulario);
     }
 });
 
-document.addEventListener('click', async evento => {
+document.addEventListener('click', evento => {
     const enlace = evento.target.closest('a[href]');
     if (evento.defaultPrevented || !enlace || evento.button !== 0 || evento.ctrlKey || evento.metaKey
-        || evento.shiftKey || evento.altKey || enlace.matches('[download], [data-bs-toggle], [data-soporte-abrir]')
+        || evento.shiftKey || evento.altKey || enlace.matches('[download], [data-bs-toggle]')
         || (enlace.target && enlace.target !== '_self')) return;
     const destino = new URL(enlace.href);
     if (destino.origin !== location.origin || destino.pathname === location.pathname && destino.search === location.search) return;
-    const cambios = [...document.querySelectorAll('form[data-proteger-cambios]')]
-        .map(formulario => borradoresStockex.get(formulario)).filter(borrador => borrador?.pendiente());
-    if (!cambios.length) return;
+    if (!cambiosPendientesStockex().length) return;
     evento.preventDefault();
-    if (await stockexConfirmar({
-        titulo: 'Descartar cambios', detalle: 'Si sales de esta página, perderás los cambios que todavía no has guardado.',
-        accion: 'Descartar cambios', peligro: true, origen: enlace,
-    })) {
-        cambios.forEach(borrador => borrador.confirmarSalida?.());
-        location.assign(destino);
+    if (enlace.hasAttribute('data-consulta-operativa') && typeof stockexConsultarOperacion === 'function') {
+        stockexConsultarOperacion(destino, enlace);
+    } else {
+        confirmarSalidaStockex(destino, enlace);
     }
 });
 

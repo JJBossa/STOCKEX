@@ -3,7 +3,7 @@ from django.urls import reverse
 
 import pytest
 
-from inventario.models import NotificacionUsuario
+from inventario.models import NotificacionUsuario, Producto
 
 pytestmark = pytest.mark.django_db
 API = reverse("obtener_notificaciones_api")
@@ -104,6 +104,57 @@ def test_panel_reciente_privado_contador_y_revocacion(client, normal_user, admin
     )
     assert client.post(reverse("marcar_todas_leidas")).json()["total"] == 0
     assert client.get(API, {"vista": "contador"}).json() == {"total": 0}
+
+
+def test_destino_de_avisos_historicos_es_consistente_en_las_tres_vistas(
+    client, admin_user
+):
+    admin_user.is_superuser = True
+    admin_user.save(update_fields=["is_superuser"])
+    client.force_login(admin_user)
+    producto = Producto.objects.create(nombre="Producto sintético", precio=500)
+    rutas = {
+        "stock_bajo": reverse("detalle_producto", args=[producto.pk]),
+        "cuenta_vencida": "/cuentas-cobrar/",
+        "orden_pendiente": "/compras/",
+        "soporte_admin": "/ayuda/mesa/",
+        "soporte_propio": "/ayuda/mis-reportes/",
+    }
+    for tipo, ruta in rutas.items():
+        NotificacionUsuario.objects.create(
+            usuario=admin_user, tipo=tipo, titulo=tipo, url_relacionada=ruta
+        )
+    urls_invalidas = (
+        "",
+        "https://externo.invalid/",
+        "//externo.invalid/",
+        "/%2fexterno.invalid/",
+        "/login/",
+        "/ruta-sin-destino/",
+        "/producto/999999/",
+    )
+    for url in urls_invalidas:
+        NotificacionUsuario.objects.create(
+            usuario=admin_user,
+            tipo="info",
+            titulo="Aviso sin destino",
+            url_relacionada=url,
+        )
+    centro = client.get(reverse("centro_notificaciones"))
+    assert centro.status_code == 200
+    assert centro.content.count(b"Sin destino disponible") == len(urls_invalidas)
+    for ruta in rutas.values():
+        assert (
+            f'href="{ruta}" class="btn btn-sm btn-primary"'.encode() in centro.content
+        )
+    for parametros in ({}, {"vista": "panel"}):
+        avisos = client.get(API, parametros).json()
+        assert avisos["total"] == len(rutas) + len(urls_invalidas)
+        assert all(
+            aviso["url"] == ""
+            for aviso in avisos["notificaciones"]
+            if aviso["titulo"] == "Aviso sin destino"
+        )
 
 
 def test_api_exige_sesion_y_solo_lectura(client, admin_user):

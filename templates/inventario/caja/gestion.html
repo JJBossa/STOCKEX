@@ -39,7 +39,7 @@
         <div class="col-lg-6" id="caja-apertura" {% if abierta %}hidden{% endif %}>
             <section class="card" aria-labelledby="caja-titulo-apertura"><div class="card-body">
                 <h2 class="h5" id="caja-titulo-apertura">Apertura</h2>
-                <form data-operacion="apertura" method="post">
+                <form data-operacion="apertura" method="post" data-proteger-cambios>
                     <fieldset disabled>
                         <label class="form-label" for="caja-inicial">Efectivo inicial (CLP)</label>
                         <input class="form-control mb-3" type="text" inputmode="numeric" maxlength="20"
@@ -57,7 +57,7 @@
             <section class="card" aria-labelledby="caja-titulo-movimiento"><div class="card-body">
                 <h2 class="h5" id="caja-titulo-movimiento">Ingresos y retiros</h2>
                 <p>Sesión <strong data-sesion>{{ sesion.pk|default:"" }}</strong></p>
-                <form data-operacion="movimiento" method="post">
+                <form data-operacion="movimiento" method="post" data-proteger-cambios>
                     <fieldset disabled>
                         <div class="row g-2 mb-3">
                             <div class="col-sm-5">
@@ -89,7 +89,7 @@
                     <p class="mb-1">El resumen cambió. Revisa las cifras y vuelve a confirmar el cierre.</p>
                     <ul id="caja-diferencias" class="mb-0"></ul>
                 </div>
-                <form data-operacion="cierre" method="post">
+                <form data-operacion="cierre" method="post" data-proteger-cambios>
                     <fieldset disabled>
                         <label class="form-label" for="caja-contado">Efectivo contado (CLP)</label>
                         <input class="form-control" type="text" inputmode="numeric" maxlength="24"
@@ -125,4 +125,4 @@
 </section>
 {% endblock %}
 
-{% block extra_js %}<script type="module" src="{% static 'js/caja.js' %}?v=stk10e4c"></script>{% endblock %}
+{% block extra_js %}<script type="module" src="{% static 'js/caja.js' %}?v=stk10e4d"></script>{% endblock %}

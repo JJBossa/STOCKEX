@@ -24,6 +24,8 @@ const maxSubtotalLinea = Number(formulario.dataset.maxSubtotalLinea);
 const cuenta = formulario.dataset.cuenta;
 const almacen = `stockex:cotizacion:${cuenta}`;
 const lineas = new Map();
+const borradorInicial = datosBorradorStockex(formulario);
+protegerBorradorStockex(formulario, () => lineas.size > 0 || datosBorradorStockex(formulario) !== borradorInicial);
 
 let clienteId = null;
 let pendiente = null;
@@ -226,7 +228,7 @@ async function guardar() {
             && Number.isSafeInteger(datos.total) && datos.total >= 0) {
             await retirarIntento();
             if (datos.detalle) {
-                location.assign(formulario.dataset.detalle.replace(/0\/$/, `${datos.cotizacion_id}/`));
+                stockexNavegar(formulario.dataset.detalle.replace(/0\/$/, `${datos.cotizacion_id}/`));
                 return;
             }
             formulario.reset();

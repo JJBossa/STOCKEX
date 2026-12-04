@@ -1,15 +1,15 @@
 <div class="stockex-page-actions">
     {% if mostrar_ayuda %}
-    <a class="btn btn-outline-secondary" href="{% url 'soporte_ayuda' %}" {% include "navegacion/pestana_operativa.html" %}>Ayuda de STOCKEX</a>
+    <a class="btn btn-outline-secondary" href="{% url 'soporte_ayuda' %}" data-consulta-operativa>Ayuda de STOCKEX</a>
     {% endif %}
     {% if perms.inventario.crear_incidencia_soporte and not ocultar_reporte %}
     <a class="btn btn-primary" href="{% url 'soporte_nuevo' %}{% if seccion.modulo_soporte %}?modulo={{ seccion.modulo_soporte }}{% endif %}"
-       {% if seccion.modulo_soporte %}target="_blank" rel="noopener" data-soporte-abrir{% endif %}>Reportar un problema</a>
+       {% if seccion.modulo_soporte %}data-soporte-abrir{% endif %}>Reportar un problema</a>
     {% endif %}
     {% if perms.inventario.consultar_incidencias_propias and not ocultar_propios %}
-    <a class="btn btn-outline-primary" href="{% url 'soporte_propios' %}" {% include "navegacion/pestana_operativa.html" %}>Mis reportes</a>
+    <a class="btn btn-outline-primary" href="{% url 'soporte_propios' %}" data-consulta-operativa>Mis reportes</a>
     {% endif %}
     {% if es_administrador_nav and perms.inventario.administrar_incidencias_soporte and not ocultar_mesa %}
-    <a class="btn btn-outline-primary" href="{% url 'soporte_admin' %}" {% include "navegacion/pestana_operativa.html" %}>Mesa de ayuda</a>
+    <a class="btn btn-outline-primary" href="{% url 'soporte_admin' %}" data-consulta-operativa>Mesa de ayuda</a>
     {% endif %}
 </div>

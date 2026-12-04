@@ -34,7 +34,7 @@
                 method: 'POST',
                 body: datos,
                 headers: {Accept: 'application/json'},
-                signal: AbortSignal.timeout(120_000),
+                signal: stockexSignal(120_000),
                 redirect: 'manual',
             });
             const tipo = respuesta.headers.get('Content-Type');
@@ -42,7 +42,7 @@
                 const resultado = await respuesta.json();
                 if ([200, 409].includes(respuesta.status)
                     && resultado.comprobante === enlace.getAttribute('href')) {
-                    window.location.replace(enlace.href);
+                    stockexNavegar(enlace.href, {reemplazar: true});
                     return;
                 }
                 if ([400, 409].includes(respuesta.status)) fallo = resultado.error;
