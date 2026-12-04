@@ -3,12 +3,12 @@ const stockexNavegar = (() => {
     const worker = navigator.serviceWorker;
     const estado = document.querySelector("#stockex-error-navegacion");
     const bloqueo = "data-stockex-sesion-pendiente";
-    let nativa = true;
+    let controladorNativo;
     let navegando = false;
+    let revision = 0;
 
-    function consultar(mensaje) {
+    function consultar(controlador, mensaje) {
         return new Promise((resolve, reject) => {
-            const controlador = worker?.controller;
             if (!controlador) {
                 reject(new Error("Trabajador sin control"));
                 return;
@@ -27,22 +27,36 @@ const stockexNavegar = (() => {
                 if (evento.data.error) reject(new Error("No se pudo preparar la navegación"));
                 else resolve(evento.data);
             };
-            controlador.postMessage(mensaje, [canal.port2]);
+            try {
+                controlador.postMessage(mensaje, [canal.port2]);
+            } catch (error) {
+                cerrar();
+                reject(error);
+            }
         });
     }
 
     function detectar() {
-        consultar({consultarNavegacion: true}).then(respuesta => {
-            nativa = respuesta.navegacionNativa;
+        controladorNativo = undefined;
+        const controlador = worker?.controller;
+        consultar(controlador, {consultarNavegacion: true}).then(respuesta => {
+            if (controlador === worker.controller && respuesta.navegacionNativa === true) {
+                controladorNativo = controlador;
+            }
         }).catch(() => {});
     }
+    const permiteNativa = () => controladorNativo && controladorNativo === worker.controller;
     detectar();
-    worker?.addEventListener("controllerchange", detectar);
+    worker?.addEventListener("controllerchange", () => {
+        revision++;
+        detectar();
+    });
+    document.addEventListener("visibilitychange", () => { revision++; });
     if (!sessionStorageActualizado()) worker?.getRegistration().then(registro => registro?.update()).catch(() => {});
 
     function sessionStorageActualizado() {
         try {
-            const clave = "stockex.revision-trabajador.stk10e4d";
+            const clave = "stockex.revision-trabajador.stk10e4d-recarga";
             if (sessionStorage.getItem(clave)) return true;
             sessionStorage.setItem(clave, "1");
         } catch {
@@ -58,16 +72,25 @@ const stockexNavegar = (() => {
     }
 
     async function preparar(destino, metodo, enviar, alFallar) {
-        if (navegando || document.body.hasAttribute(bloqueo)) return;
+        if (navegando) return;
+        if (document.hidden || document.body.hasAttribute(bloqueo)) {
+            alFallar?.();
+            return;
+        }
         navegando = true;
         estado.hidden = true;
+        const controlador = worker?.controller;
+        const vigente = revision;
         try {
-            const {ticket} = await consultar({prepararNavegacion: {destino: destino.href, metodo}});
-            if (!ticket || document.body.hasAttribute(bloqueo)) throw new Error("Navegación no disponible");
+            const {ticket} = await consultar(controlador, {prepararNavegacion: {destino: destino.href, metodo}});
+            if (!ticket || vigente !== revision || controlador !== worker.controller
+                || document.hidden || document.body.hasAttribute(bloqueo)) {
+                throw new Error("Navegación no disponible");
+            }
             enviar(ticket);
         } catch {
             alFallar?.();
-            informar();
+            if (!document.hidden && !document.body.hasAttribute(bloqueo)) informar();
         } finally {
             navegando = false;
         }
@@ -81,9 +104,9 @@ const stockexNavegar = (() => {
         return entrada;
     }
 
-    function ir(ruta, {reemplazar = false} = {}) {
+    function ir(ruta, {reemplazar = false, traspaso = false} = {}) {
         const destino = new URL(ruta, location.href);
-        if (nativa || destino.origin !== location.origin || destino.pathname === "/login/") {
+        if ((!traspaso && permiteNativa()) || destino.origin !== location.origin || destino.pathname === "/login/") {
             if (reemplazar) location.replace(destino);
             else location.assign(destino);
             return;
@@ -93,6 +116,7 @@ const stockexNavegar = (() => {
             formulario.hidden = true;
             formulario.action = estado.dataset.traspaso;
             formulario.method = "post";
+            formulario.target = "_self";
             formulario.append(campo("_stockex_traspaso", ticket));
             document.body.append(formulario);
             formulario.submit();
@@ -102,7 +126,7 @@ const stockexNavegar = (() => {
 
     document.addEventListener("click", evento => {
         const enlace = evento.target.closest("a[href]");
-        if (nativa || evento.defaultPrevented || !enlace || evento.button !== 0
+        if (permiteNativa() || evento.defaultPrevented || !enlace || evento.button !== 0
             || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey
             || enlace.matches("[download], [data-bs-toggle]")
             || (enlace.target && enlace.target !== "_self")) return;
@@ -115,7 +139,7 @@ const stockexNavegar = (() => {
 
     document.addEventListener("submit", evento => {
         const formulario = evento.target;
-        if (nativa || evento.defaultPrevented) return;
+        if (permiteNativa() || evento.defaultPrevented) return;
         const boton = evento.submitter;
         const atributo = (nombre, alternativo) => boton?.getAttribute("form" + nombre) ?? formulario[alternativo];
         const destino = new URL(atributo("action", "action"), location.href);
@@ -159,5 +183,20 @@ const stockexNavegar = (() => {
             enviosStockex.delete(formulario);
         });
     });
+
+    const actualizar = document.querySelector("[data-stockex-actualizar-pagina]");
+    if (actualizar && !document.querySelector("[data-stockex-actualizacion-local]")) {
+        actualizar.hidden = false;
+        actualizar.addEventListener("click", () => {
+            const cuenta = document.getElementById("stockex-cuenta-toggle");
+            window.bootstrap?.Dropdown.getInstance(cuenta)?.hide();
+            const opciones = {traspaso: true};
+            if (cambiosPendientesStockex().length) {
+                confirmarSalidaStockex(location.href, cuenta, opciones);
+            } else {
+                ir(location.href, opciones);
+            }
+        });
+    }
     return ir;
 })();

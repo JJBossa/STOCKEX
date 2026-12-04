@@ -14,7 +14,7 @@
         <p id="abono-estado" class="mb-2" role="status" tabindex="-1"></p>
         <p id="abono-error" class="mb-2 text-danger" role="alert" tabindex="-1"></p>
         <div class="d-flex flex-wrap gap-2 mb-3">
-            <a id="abono-actualizar" class="btn btn-sm btn-outline-secondary" href="{{ request.get_full_path }}">Actualizar saldo e historial</a>
+            <a id="abono-actualizar" class="btn btn-sm btn-outline-secondary" href="{{ request.get_full_path }}" data-stockex-actualizacion-local>Actualizar saldo e historial</a>
             <button type="button" class="btn btn-sm btn-primary" id="abono-reintentar" hidden>Reintentar abono pendiente</button>
             <a class="btn btn-sm btn-primary" id="abono-ir-pendiente" hidden>Ir a la cuenta del abono pendiente</a>
             <button type="button" class="btn btn-sm btn-outline-danger" id="abono-conciliar" hidden>Confirmar que concilié la operación</button>

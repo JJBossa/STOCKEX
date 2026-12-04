@@ -18,11 +18,21 @@ Django valida la credencial de pestaña contra la cookie de sesión y el arranqu
 
 Una apertura manual, una pestaña duplicada o una restauración que se presenta como documento nuevo necesita autenticarse. Las recargas o los recorridos de historial que reutilizan un documento válido pueden conservar la sesión. Cuando el navegador vuelve a cargar un documento sin exponer un identificador de origen, la aplicación requiere autenticación. La misma restricción aplica a una recarga forzada que omite el trabajador. La sesión puede seguir vigente al regresar desde otra aplicación si el navegador conserva el documento y Django valida la cuenta y el arranque. El sistema usa eventos de la página para comprobarlo.
 
+## Complemento de estabilidad y recarga
+
+El complemento parte del commit publicado `2f58a8f6f3c253ef0f486b4745f1801243a82b17`. La acción **Cuenta → Actualizar página** pide un comprobante al trabajador para abrir por GET la URL vigente, incluidos sus filtros. Cuando hay cambios sin guardar, pide confirmación y permite cancelar. Los intentos financieros con resultado incierto se recuperan con la clave original y requieren una acción explícita de reintento. Caja, el historial de ventas, el detalle de Fiados e Inteligencia comercial conservan sus controles propios de actualización cuando están disponibles.
+
+La primera interacción usa el traspaso explícito mientras se comprueba la capacidad de navegación nativa. Un cambio de controlador o de visibilidad invalida la preparación en curso. El trabajador comprueba que todos los identificadores de origen disponibles coincidan con el emisor. Cuando faltan, exige el comprobante efímero y la coincidencia del referente con la URL del emisor. El referente sólo identifica la URL y funciona como comprobación adicional. Un documento ajeno carece de acceso al comprobante durante el flujo normal. Un comprobante ausente, caducado, consumido o perteneciente a otro método o destino se rechaza.
+
+Firefox y WebKit pueden informar el tipo de recarga o historial y asignar un identificador al nuevo documento sin aportar el identificador del anterior. Los indicadores de recarga y de historial describen la operación del navegador. Para decidir si el documento anterior tenía autorización hace falta un vínculo adicional. Los navegadores pueden copiar estados de historial y almacenamiento de una pestaña auxiliar. Su conservación por sí sola resulta insuficiente para autorizar. La recarga nativa se mantiene con su comportamiento verificado. Cualquier concesión para admitirla sin vínculo de origen queda pendiente de aprobación expresa del propietario. [Especificación de Service Workers](https://www.w3.org/TR/service-workers/) · [Gecko, implementación del evento](https://searchfox.org/firefox-main/source/dom/serviceworkers/ServiceWorkerOp.cpp) · [WebKit 226638](https://bugs.webkit.org/show_bug.cgi?id=226638) · [Estándar HTML, almacenamiento de sesión](https://html.spec.whatwg.org/multipage/webstorage.html)
+
 ## Notificaciones, soporte y operaciones
 
 La campana y el Centro de notificaciones validan las rutas y conservan el contrato de lectura explícita. Con un aviso sin URL válida o con un registro eliminado, la campana abre su entrada en el centro y el centro indica «Sin destino disponible». Los permisos de la vista de destino siguen aplicándose. El contador y la coordinación entre pestañas se mantienen mediante la lectura autorizada y eventos sin datos privados.
 
 Con una operación pendiente, las consultas de historial, soporte o notificaciones se pueden abrir en un panel de lectura de la misma página. Cerrar el panel conserva los controles originales, incluidas las cantidades, los importes y los archivos seleccionados. Abrir la página completa solicita confirmación si quedan cambios sin guardar. El formulario de reporte conserva su diálogo contextual. Los intentos financieros enviados se conservan con sus claves originales mediante el mecanismo cifrado de recuperación. Consultar otra página no reenvía un intento.
+
+El panel interpreta la respuesta en una plantilla inerte y reconstruye el contenido con texto y etiquetas permitidas. Los formularios, recursos automáticos y atributos de comportamiento quedan fuera. Los enlaces de vistas GET revisadas se recrean como botones que actualizan la consulta dentro del panel. Los demás enlaces se muestran como texto. Las vistas de origen siguen aplicando sus permisos y la lectura de una notificación requiere la acción prevista en el centro.
 
 ## Compatibilidad de plataforma
 
@@ -34,7 +44,7 @@ Con una operación pendiente, las consultas de historial, soporte o notificacion
 
 1. En un iPhone físico con Safari, iniciar sesión y recorrer Inicio, Productos, Caja, Fiados, Cotizaciones y POS. Repetir como administrador y vendedor.
 2. En el POS, anotar un monto de prueba sin enviar y consultar soporte y notificaciones. Cerrar el panel y comprobar que el importe sigue en el formulario. Repetir con una línea de venta detallada.
-3. Comprobar la campana desde Inicio y desde el POS. Revisar el acceso a la Mesa de ayuda y a Mis reportes según el perfil. Probar el botón Atrás y una actualización normal, anotando versión de iOS y resultado.
+3. Comprobar la campana desde Inicio y desde el POS. Revisar el acceso a la Mesa de ayuda y a Mis reportes según el perfil. Comparar **Cuenta → Actualizar página**, la recarga nativa, Atrás y Adelante. Anotar la versión de iOS y el resultado de cada caso.
 4. Alternar con otra aplicación y retomar la misma pestaña. Abrir una pestaña independiente, duplicar y restaurar una cerrada. Verificar qué recorridos exigen credenciales.
 5. Hacer una consulta con una conexión interrumpida y comprobar que la interfaz conserva la separación entre sesión inválida y fallo temporal. Si se prueba una escritura de resultado incierto, usar una operación autorizada y comprobar su resultado antes de reintentar.
 6. Repetir en una instalación que conserve el trabajador anterior para verificar la actualización automática. Playwright WebKit ejecuta el motor mediante un perfil emulado de iPhone. La aceptación en el dispositivo físico sigue pendiente.

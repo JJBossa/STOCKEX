@@ -46,7 +46,7 @@
             <p class="admin-nota">El rango personalizado admite hasta {{ max_dias|unlocalize }} días.</p>
             <div class="admin-acciones">
                 <a class="btn btn-outline-secondary btn-sm" href="{% url 'estadisticas' %}">Limpiar filtros</a>
-                {% if actualizar %}<a class="btn btn-outline-primary btn-sm" href="{{ actualizar }}">Actualizar</a>{% endif %}
+                {% if actualizar %}<a class="btn btn-outline-primary btn-sm" href="{{ actualizar }}" data-stockex-actualizacion-local>Actualizar</a>{% endif %}
                 <button class="btn btn-primary btn-sm" type="submit">Aplicar filtros</button>
             </div>
         </div>

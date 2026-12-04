@@ -132,7 +132,9 @@ async function prepararTraspaso(evento) {
     }
     if (traspasos.size >= 32) return "";
     const ticket = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, "0")).join("");
-    traspasos.set(ticket, {id, token, destino: url, metodo, vence: ahora + 15_000});
+    const origen = new URL(evento.source.url);
+    origen.hash = "";
+    traspasos.set(ticket, {id, origen: origen.href, token, destino: url, metodo, vence: ahora + 15_000});
     return ticket;
 }
 
@@ -158,8 +160,10 @@ async function recibirTraspaso(evento, url) {
     if (!ticket && !lectura) return null;
     const traspaso = traspasos.get(ticket);
     traspasos.delete(ticket);
+    const emisores = [evento.replacesClientId, evento.clientId].filter(Boolean);
     if (!traspaso || traspaso.vence < Date.now() || !evento.resultingClientId
-        || (evento.replacesClientId && evento.replacesClientId !== traspaso.id)
+        || emisores.some(id => id !== traspaso.id)
+        || (!emisores.length && solicitud.referrer !== traspaso.origen)
         || traspaso.metodo !== (lectura ? "GET" : "POST")
         || (!lectura && traspaso.destino.href.split("#")[0] !== url.href)
         || await suspendida(traspaso.id)) {
@@ -178,6 +182,9 @@ async function enviar(evento, url) {
     const navegacion = solicitud.mode === "navigate";
     const entrada = navegacion && solicitud.method === "POST"
         && ["/login/", "/admin/login/"].includes(url.pathname);
+    if (navegacion && evento.replacesClientId && evento.clientId && evento.replacesClientId !== evento.clientId) {
+        return errorTemporal(solicitud, !seguros.has(solicitud.method) && url.pathname !== rutaTraspaso);
+    }
     const id = evento.replacesClientId || evento.clientId;
     if (!entrada && !seguros.has(solicitud.method) && await suspendida(id)) {
         return Response.json({error: "Espera la comprobación de sesión y vuelve a intentar.", codigo: "sesion_web"}, {

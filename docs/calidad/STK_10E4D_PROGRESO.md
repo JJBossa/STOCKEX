@@ -77,3 +77,29 @@ La recarga normal desde el navegador llevó al login en Firefox y WebKit al recr
 - Destinos y lectura en `inventario/views_notificaciones.py`, la campana superior, el Centro y `static/js/navegacion-superior.js`.
 - Consultas y formularios pendientes en `static/js/consulta-operativa.js`, `static/js/mejoras-ux.js`, la plantilla base y las plantillas de navegación, POS, cotizaciones, caja y fiados. Los módulos con navegación programática comparten la función de navegación.
 - Pruebas de Playwright y Django en `tests/browser/`, `tests/test_navegacion_stk10e4b.py` y `tests/test_seguridad_stk10c.py`.
+
+## Complemento de estabilidad y recarga
+
+El complemento continúa sobre `2f58a8f6f3c253ef0f486b4745f1801243a82b17`. Verifica la acción **Cuenta → Actualizar página**, filtros, borradores, reintentos financieros y las transiciones del trabajador. `tests/browser/estabilidad-stk10e4d.mjs` crea una base SQLite temporal, usa ambos perfiles sintéticos y ejecuta Django a través de Gunicorn. La referencia del trabajador anterior se obtiene de Git. `STOCKEX_MOTORES` y `STOCKEX_USUARIO` permiten aislar una combinación. `STOCKEX_HISTORIAL=0` permite repetir las otras verificaciones si el controlador del navegador falla durante la prueba de historial.
+
+| Comprobación del código del complemento | Resultado |
+| --- | --- |
+| SQLite completa | 599 aprobadas, 17 omitidas. |
+| PostgreSQL 15.20 completa | 615 aprobadas, 1 omitida y advertencia al retirar la base temporal. |
+| Apps Script simulado | 13 aprobadas. |
+| Pruebas Node del trabajador | 13 aprobadas. |
+| Django check, migraciones, Flake8, Black, sintaxis JavaScript y espacios de Git | Aprobados. |
+
+En PostgreSQL, el seguimiento de conexiones después de cada prueba localizó los dos procesos que permanecieron activos al ejecutar `test_doble_pulsacion_concurrente_en_postgresql`, una prueba existente de soporte. La ejecución aislada también aprobó y reprodujo por sí sola la advertencia con dos conexiones. Sus hilos llaman a `close_old_connections()`, que conserva las conexiones vigentes. Las pruebas nuevas usan Node o una base SQLite propia del navegador. El diagnóstico quedó acotado al entorno de pruebas.
+
+| Motor | Actualización interna, ambos perfiles | Recarga nativa | Atrás y Adelante |
+| --- | --- | --- | --- |
+| Chromium 156 | Conservó Fiados y su filtro. | Productos, HTTP 200 en ambos perfiles. | Fiados y Caja, HTTP 200 en ambos perfiles. |
+| Firefox 159 | Conservó Fiados y su filtro. | Login en ambos perfiles. | Login en ambos recorridos de historial. |
+| WebKit 27.2 | Conservó Fiados y su filtro en escritorio y con el perfil de iPhone. | Login en ambos perfiles. | Atrás recuperó una página privada en escritorio. El controlador de Playwright falló durante Adelante. El par completo queda pendiente en ambos perfiles. |
+
+Los tres motores completaron el clic con capacidad retenida, el doble clic con un solo comprobante, la interrupción de preparación por señales de visibilidad y de controlador, la actualización desde el trabajador anterior y el reinicio de Gunicorn. Cada perfil confirmó el acceso de soporte, el tratamiento de avisos históricos y sin destino, y la reapertura de una dirección privada en una pestaña independiente con retorno al login. El POS conservó el importe al cancelar y recuperó el intento incierto con la misma clave. El botón de actualización no produjo un envío de venta adicional. La consulta reconstruida dejó fuera un formulario, un recurso incrustado y atributos activos incluidos en una respuesta sintética.
+
+Las pruebas del trabajador simularon caducidad, repetición, método o ruta incorrectos, otro documento, identificadores contradictorios, reinicio entre preparación y consumo y pérdida de red. La prueba de otro documento con identificadores ausentes usó un referente distinto del emisor. La duplicación y restauración desde los controles nativos quedaron pendientes. La prueba de reapertura automatizada verifica un documento independiente con la cookie de la misma sesión.
+
+El comportamiento de recarga nativa en Firefox y WebKit queda sujeto a la protección estricta. Un cambio de ese requisito necesita aprobación del propietario. Safari en un iPhone físico, la suspensión al cambiar de aplicación y los casos de historial pendientes requieren comprobación en el dispositivo.

@@ -75,7 +75,7 @@
         <header class="hist-cabecera">
             <h2 id="hist-resultados" tabindex="-1">Ventas del período</h2>
             <a class="btn btn-outline-primary btn-sm" id="hist-actualizar"
-               href="{% querystring filtros_url page=ventas.number %}" data-historial-enlace>Actualizar</a>
+               href="{% querystring filtros_url page=ventas.number %}" data-historial-enlace data-stockex-actualizacion-local>Actualizar</a>
         </header>
         {% if ventas %}
         {% if sello_limpieza %}
