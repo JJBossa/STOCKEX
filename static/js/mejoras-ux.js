@@ -402,14 +402,14 @@ function cambiosPendientesStockex() {
         .map(formulario => borradoresStockex.get(formulario)).filter(borrador => borrador?.pendiente());
 }
 
-async function confirmarSalidaStockex(destino, origen, opciones) {
+async function confirmarSalidaStockex(destino, origen) {
     if (await stockexConfirmar({
         titulo: 'Descartar cambios',
         detalle: 'Si sales, se perderán los cambios sin guardar. Los intentos de envío guardados se podrán recuperar.',
         accion: 'Descartar cambios', peligro: true, origen,
     })) {
         cambiosPendientesStockex().forEach(borrador => borrador.confirmarSalida?.());
-        stockexNavegar(destino, opciones);
+        location.assign(destino);
     }
 }
 

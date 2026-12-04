@@ -72,10 +72,8 @@ async function entrar(tab, username) {
 
 async function salir(tab) {
     await tab.goto(origen + "/");
-    const respuesta = await peticionWeb(tab, "post", origen + "/logout/", {
-        headers: {"X-CSRFToken": await tab.locator(meta).getAttribute("content")}, maxRedirects: 0,
-    });
-    assert.equal(respuesta.status(), 302);
+    await tab.locator("#stockex-cuenta-toggle").click();
+    await tab.getByRole("button", {name: "Cerrar sesión"}).click();
     await tab.waitForURL(url => url.pathname === "/login/");
 }
 
@@ -114,11 +112,9 @@ const cambioVisibilidad = (tab, hidden) => tab.evaluate(valor => {
     document.dispatchEvent(new Event("visibilitychange"));
 }, hidden);
 
-const intentarSalida = tab => tab.evaluate(async () => {
-    const respuesta = await fetch("/logout/", {method: "POST", headers: {
-        "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content,
-    }});
-    return [respuesta.status, (await respuesta.json()).codigo];
+const intentarEnvioSuspendido = tab => tab.evaluate(() => {
+    const formulario = document.querySelector('form[action="/logout/"]');
+    return formulario.dispatchEvent(new SubmitEvent("submit", {cancelable: true, bubbles: true}));
 });
 
 async function verificarMarca(tab, estadoSesion) {
@@ -175,7 +171,6 @@ try {
     const actual = await contexto.newPage();
     const [a, b] = cfg.cuentas;
     await anterior.goto(origen + "/login/");
-    await anterior.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await verificarMarca(anterior, 403);
     await entrar(actual, a);
     await verificarMarca(actual, 204);
@@ -187,10 +182,9 @@ try {
         recargaMarca.send("Page.reload", {ignoreCache: true}),
     ]);
     await anterior.waitForLoadState("load");
-    await verificarMarca(anterior, 403);
+    await verificarMarca(anterior, 204);
     await recargaMarca.detach();
-    console.log("OK marca pública sin sesión, con pestaña autorizada y con cookie sola tras recarga sin caché");
-    await entrar(anterior, a);
+    console.log("OK marca pública y sesión compartida tras recarga sin caché");
     await anterior.goto(origen + "/pos/");
     await anterior.locator('label[for="pos-modo-rapida"]').click();
     await anterior.locator("#pos-monto").fill("742");
@@ -212,12 +206,12 @@ try {
     await cambioVisibilidad(anterior, false);
     await consultaOrdinaria;
     try {
-        assert.equal(await anterior.locator("main").isVisible(), true);
+        assert.equal(await anterior.locator("main").isVisible(), false);
         assert.equal(await anterior.locator(".stockex-shell").evaluate(n => n.inert), true);
         assert.equal(await anterior.locator("#stockex-verificacion-sesion").isVisible(), false);
-        assert.deepEqual(await intentarSalida(anterior), [403, "sesion_web"]);
+        assert.equal(await intentarEnvioSuspendido(anterior), false);
         await anterior.locator("#stockex-sesion-comprobando").waitFor();
-        assert.equal(await anterior.locator("main").isVisible(), true);
+        assert.equal(await anterior.locator("main").isVisible(), false);
         assert.equal(await anterior.evaluate(() => scrollY), posicion);
         await captura(anterior, "sesion-revalidacion-demora");
     } finally {
@@ -273,14 +267,9 @@ try {
     for (const caso of pendientes) {
         const respuesta = await enviar(anterior, caso);
         assert.equal(respuesta.estado, 403, caso.nombre);
-        const firmados = {"alta de cliente": 0, "consolidación": 409,
-            "mantenimiento": 403, "importación Excel": 403};
-        const esperado = caso.clave ? 403 : firmados[caso.nombre];
-        if (esperado !== undefined) {
-            // El servidor coteja la cuenta del intento incluso con CSRF vigente.
-            assert.equal((await enviar(anterior, {...caso, token: tokenB})).estado, 403);
-            const actualizada = await enviar(actual, {...caso, token: tokenB});
-            assert.equal(actualizada.estado, esperado, caso.nombre);
+        if (caso.clave) {
+            // Las operaciones financieras están vinculadas a la cuenta incluso con CSRF vigente.
+            assert.equal((await enviar(actual, {...caso, token: tokenB})).estado, 403);
         }
         console.log("OK cambio de cuenta y rechazo de escritura · " + caso.nombre);
     }
@@ -291,7 +280,7 @@ try {
     await entrar(actual, a);
     assert.equal((await peticionWeb(actual, "get", urlRecibo)).status(), 200);
     await anterior.context().unroute(verificar);
-    await entrar(anterior, a);
+    await anterior.goto(origen + "/");
     const ingreso = pendientes.find(caso => caso.nombre === "ingreso");
     const vigente = await anterior.locator(meta).getAttribute("content");
     const respuesta = await enviar(anterior, {...ingreso, token: vigente});
@@ -311,7 +300,7 @@ try {
     console.log("OK permiso revocado y sesión vencida sin escrituras");
 
     await entrar(actual, a);
-    await entrar(anterior, a);
+    await anterior.goto(origen + "/");
     await anterior.setViewportSize({width: 390, height: 720});
     await anterior.evaluate(() => {
         const abierto = document.createElement("div");
@@ -328,18 +317,14 @@ try {
     await aviso.waitFor();
     assert.equal(await anterior.locator("main").isVisible(), false);
     assert.equal(await anterior.locator("#contenido-sintetico-visible").isVisible(), false);
-    const devtools = await contexto.newCDPSession(anterior);
-    await devtools.send("ServiceWorker.enable");
-    await devtools.send("ServiceWorker.stopAllWorkers");
-    assert.deepEqual(await intentarSalida(anterior), [403, "sesion_web"]);
-    await devtools.detach();
+    assert.equal(await intentarEnvioSuspendido(anterior), false);
     await captura(anterior, "sesion-sin-conexion");
     await anterior.context().route(verificar, route => route.fulfill({status: 503}), {times: 1});
     await reintentar.click();
     await aviso.waitFor();
     await anterior.evaluate(() => window.dispatchEvent(new Event("online")));
     await anterior.locator("main").waitFor();
-    console.log("OK desconexión, HTTP 503, bloqueo tras reciclar el trabajador y recuperación sin mostrar datos privados");
+    console.log("OK desconexión, HTTP 503 y recuperación sin mostrar datos privados");
 
     let soltar, confirmarSolicitud;
     const demorada = new Promise(resolve => { confirmarSolicitud = resolve; });

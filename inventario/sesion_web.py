@@ -1,79 +1,21 @@
 from django.conf import settings
-from django.contrib.auth import login
-from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth import SESSION_KEY, login, logout
 from django.contrib.auth.views import redirect_to_login
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.contrib.staticfiles import finders
-from django.http import FileResponse, HttpResponse, HttpResponseRedirect, JsonResponse
+from django.http import FileResponse, HttpResponse, JsonResponse
 from django.utils.cache import add_never_cache_headers
 from django.utils.crypto import constant_time_compare, salted_hmac
-from django.utils.encoding import iri_to_uri
 from django.views.decorators.cache import never_cache
-from django.views.decorators.debug import sensitive_post_parameters
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET
 
 CLAVE_ARRANQUE = "stockex_arranque_web"
-CABECERA_PESTANA = "X-Stockex-Tab"
 COOKIE_REFERENCIA = "stockex_referencia_web"
-RUTAS_PUBLICAS = {
-    "login",
-    "login_administracion",
-    "trabajador_sesion_web",
-    "traspaso_sesion_web",
-    "marca_favicon",
-    "marca_manifest",
-    "correo_cierre_reservar",
-    "correo_cierre_iniciar",
-    "correo_cierre_confirmar",
-}
-
-
-def sesion_del_arranque(request):
-    return (
-        request.session.session_key
-        and request.session.get(CLAVE_ARRANQUE) == settings.STOCKEX_WEB_BOOT_ID
-    )
-
-
-def credencial_pestana(request):
-    return salted_hmac(
-        "stockex.pestana-web.v1",
-        f"{settings.STOCKEX_WEB_BOOT_ID}:{request.session.session_key}",
-        algorithm="sha256",
-    ).hexdigest()
-
-
-def pestana_autorizada(request):
-    return bool(
-        request.user.is_authenticated
-        and sesion_del_arranque(request)
-        and constant_time_compare(
-            credencial_pestana(request), request.headers.get(CABECERA_PESTANA, "")
-        )
-    )
 
 
 def iniciar_sesion(request, usuario):
-    anterior = request.user
-    vigente = sesion_del_arranque(request)
-    if not vigente or anterior.pk != usuario.pk:
-        if anterior.is_authenticated and not vigente:
-            request.session.flush()
-        login(request, usuario)
-        if not request.session.session_key:
-            request.session.cycle_key()
-        request.session[CLAVE_ARRANQUE] = settings.STOCKEX_WEB_BOOT_ID
-
-
-def respuesta_entrada(request, destino):
-    if request.headers.get("X-Stockex-Worker") == "1":
-        respuesta = HttpResponse(
-            status=200, headers={"X-Stockex-Next": iri_to_uri(destino)}
-        )
-    else:
-        respuesta = HttpResponseRedirect(destino)
-    respuesta[CABECERA_PESTANA] = credencial_pestana(request)
-    return respuesta
+    login(request, usuario)
+    request.session[CLAVE_ARRANQUE] = settings.STOCKEX_WEB_BOOT_ID
 
 
 def referencia_sesion(request):
@@ -118,14 +60,11 @@ def verificar_sesion(request):
     referencia = referencia_sesion(request)
     if not (
         referencia
-        and sesion_del_arranque(request)
         and constant_time_compare(
             referencia, request.headers.get("X-Stockex-Session", "")
         )
     ):
         return HttpResponse(status=403, headers={"X-Stockex-Session-State": "invalida"})
-    if not pestana_autorizada(request):
-        return HttpResponse(status=403, headers={"X-Stockex-Session-State": "pestana"})
     return HttpResponse(status=204)
 
 
@@ -136,42 +75,42 @@ def trabajador_sesion_web(request):
     return FileResponse(open(ruta, "rb"), content_type="text/javascript")
 
 
-@sensitive_post_parameters()
-@never_cache
-@require_POST
-def traspaso_sesion_web(request):
-    # Un trabajador sin control no puede entregar una navegación autorizada.
-    return HttpResponse("Vuelve a la página anterior y vuelve a intentar.", status=400)
-
-
 class CachePrivadaWeb:
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
+        tenia_sesion = SESSION_KEY in request.session
+        autenticado = request.user.is_authenticated
+        revocada = tenia_sesion and (
+            not autenticado
+            or not request.user.is_active
+            or request.session.get(CLAVE_ARRANQUE) != settings.STOCKEX_WEB_BOOT_ID
+        )
+        if revocada:
+            # Django REST Framework recibe un usuario anónimo para SessionAuthentication.
+            # JWT y la autenticación HMAC conservan su flujo independiente.
+            logout(request)
+
         respuesta = self.get_response(request)
-        if request.user.is_authenticated:
+        if (
+            settings.SESSION_COOKIE_NAME in request.COOKIES
+            or request.user.is_authenticated
+        ):
             add_never_cache_headers(respuesta)
         return respuesta
 
     def process_view(self, request, view_func, view_args, view_kwargs):
-        ruta = request.resolver_match
-        if ruta.url_name in RUTAS_PUBLICAS or ruta.url_name == "verificar_sesion":
-            return None
-        if pestana_autorizada(request):
-            return None
-        if ruta.namespace == "api":
-            # SessionAuthentication omite esta cookie. JWT sigue su flujo normal.
-            request.user = AnonymousUser()
-            return None
-        if not request.user.is_authenticated and not request.path.startswith(
+        # También protege el servidor de archivos de desarrollo, que no usa decoradores.
+        if request.user.is_authenticated or not request.path.startswith(
             settings.MEDIA_URL
         ):
             return None
+        modo = request.headers.get("Sec-Fetch-Mode")
         if request.method in ("GET", "HEAD") and (
             request.headers.get("Sec-Fetch-Dest") == "document"
             or "text/html" in request.headers.get("Accept", "")
-            or not request.headers.get("Sec-Fetch-Mode")
+            or not modo
         ):
             respuesta = redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
         else:

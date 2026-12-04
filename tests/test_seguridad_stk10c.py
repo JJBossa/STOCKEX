@@ -84,7 +84,7 @@ def test_sesion_web_vinculada_al_inicio_autenticado(client, admin_user, normal_u
     )
 
 
-def test_referencia_visual_cambia_con_cookie_y_no_autoriza_pestana(normal_user):
+def test_referencia_visual_cambia_con_cookie_y_no_autentica(normal_user):
     client = Client()
     entrada = client.post(
         reverse("login"), {"username": normal_user.username, "password": "testpass123"}
@@ -101,8 +101,16 @@ def test_referencia_visual_cambia_con_cookie_y_no_autoriza_pestana(normal_user):
     verificada = client.get(ruta, headers=cabeceras)
     assert verificada.status_code == 204 and COOKIE_REFERENCIA not in verificada.cookies
     sin_pestana = client.get(ruta, headers={**cabeceras, "X-Stockex-Tab": ""})
-    assert sin_pestana.status_code == 403
-    assert sin_pestana["X-Stockex-Session-State"] == "pestana"
+    assert sin_pestana.status_code == 204
+    sin_cookie = Client()
+    assert (
+        sin_cookie.get(
+            ruta, headers={**cabeceras, "X-Stockex-Tab": cookie.value}
+        ).status_code
+        == 403
+    )
+    sin_cookie.cookies[settings.SESSION_COOKIE_NAME] = "sesion-inexistente"
+    assert sin_cookie.get(reverse("inicio"), headers=cabeceras).status_code == 302
     referencia_anterior = client.get(
         ruta, headers={"X-Stockex-Session": "referencia-de-otra-sesion"}
     )
@@ -200,3 +208,40 @@ def test_transiciones_administrativas_exigen_post_y_csrf(admin_user):
         ruta = reverse(nombre, args=[1])
         assert client.get(ruta).status_code == 405
         assert client.post(ruta).status_code == 403
+
+
+def test_cuenta_desactivada_y_sesion_expirada_no_reviven(client, admin_user):
+    from django.contrib.sessions.models import Session
+
+    inicio = reverse("inicio")
+    client.force_login(admin_user)
+    cookie = client.cookies[settings.SESSION_COOKIE_NAME].value
+    admin_user.is_active = False
+    admin_user.save(update_fields=["is_active"])
+    assert client.get(inicio).status_code == 302
+
+    admin_user.is_active = True
+    admin_user.save(update_fields=["is_active"])
+    client.cookies[settings.SESSION_COOKIE_NAME] = cookie
+    assert client.get(inicio).status_code == 302
+
+    client.force_login(admin_user)
+    Session.objects.filter(session_key=client.session.session_key).update(
+        expire_date=timezone.now() - timedelta(seconds=1)
+    )
+    assert client.get(reverse("admin:index")).status_code == 302
+
+
+def test_jwt_no_depende_de_una_cookie_de_otro_arranque(client, admin_user, settings):
+    from rest_framework_simplejwt.tokens import AccessToken
+
+    settings.STOCKEX_WEB_BOOT_ID = "antes"
+    client.force_login(admin_user)
+    token = AccessToken.for_user(admin_user)
+    settings.STOCKEX_WEB_BOOT_ID = "después"
+    respuesta = client.get(
+        reverse("api:producto-list"), headers={"Authorization": f"Bearer {token}"}
+    )
+    assert respuesta.status_code == 200
+    assert "no-store" in respuesta["Cache-Control"]
+    assert client.get(reverse("api:producto-list")).status_code == 403

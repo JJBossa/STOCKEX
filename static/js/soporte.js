@@ -145,7 +145,7 @@
     }
 
     for (const form of document.querySelectorAll('[data-soporte-form]')) {
-        preparar(form, ({url}) => stockexNavegar(url));
+        preparar(form, ({url}) => location.assign(url));
     }
 
     if (!dialogo || !window.bootstrap?.Modal) return;

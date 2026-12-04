@@ -1,4 +1,4 @@
-import {peticionWeb, prepararSinJavaScript, leerIntento} from "./transporte-web.mjs";
+import {peticionWeb, leerIntento} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {createHmac, randomUUID} from "node:crypto";
 import {spawn, spawnSync} from "node:child_process";
@@ -97,7 +97,6 @@ async function contexto(opciones = {}) {
 async function entrar(page, cuenta, ruta, javaScriptEnabled = true, borrar = true) {
     if (borrar) await page.context().clearCookies({name: "sessionid"});
     await page.goto(origen + "/login/");
-    if (!javaScriptEnabled) await prepararSinJavaScript(page);
     await page.locator("#id_username").fill(cuenta);
     await page.locator("#id_password").fill("Prueba-local-STK04B!");
     await Promise.all([
@@ -133,7 +132,7 @@ const envio = request => ({clave: request.headers()["idempotency-key"], cuerpo: 
 function observar(page, patron) {
     const envios = [];
     page.context().on("request", request => {
-        if (request.serviceWorker() && request.method() === "POST" && request.url().match(patron)) envios.push(envio(request));
+        if (request.method() === "POST" && request.url().match(patron)) envios.push(envio(request));
     });
     return envios;
 }

@@ -228,7 +228,7 @@ async function guardar() {
             && Number.isSafeInteger(datos.total) && datos.total >= 0) {
             await retirarIntento();
             if (datos.detalle) {
-                stockexNavegar(formulario.dataset.detalle.replace(/0\/$/, `${datos.cotizacion_id}/`));
+                location.assign(formulario.dataset.detalle.replace(/0\/$/, `${datos.cotizacion_id}/`));
                 return;
             }
             formulario.reset();

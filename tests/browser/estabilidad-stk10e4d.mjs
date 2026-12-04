@@ -14,7 +14,10 @@ const play = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || "pl
 const raiz = fileURLToPath(new URL("../../", import.meta.url));
 const python = process.env.PYTHON || "python";
 const motores = (process.env.STOCKEX_MOTORES || "chromium,firefox,webkit").split(",");
-const anterior = process.env.STOCKEX_REVISION_ANTERIOR || "2f58a8f6f3c253ef0f486b4745f1801243a82b17";
+const anteriores = {
+    main: "5a5d3e7b65103d9595964794437ec6452d639c12",
+    stk10e4d: "a93cf3bc680728a13f244479c076911e26186633",
+};
 const directorio = await mkdtemp(join(tmpdir(), "stockex-estabilidad-"));
 const rutaWorker = "static/js/trabajador-sesion-web.js";
 const instalado = join(directorio, rutaWorker);
@@ -31,6 +34,7 @@ const entorno = {
 };
 if (python.includes("/")) entorno.PATH = dirname(python) + delimiter + process.env.PATH;
 let django;
+const registroDjango = [];
 
 function comando(binario, argumentos) {
     const resultado = spawnSync(binario, argumentos, {cwd: raiz, env: entorno, encoding: "utf8"});
@@ -42,12 +46,12 @@ async function arrancar() {
     django = spawn(python, ["-m", "control_stock.arranque_web", "--bind", direccion], {
         cwd: raiz, env: entorno, stdio: ["ignore", "ignore", "pipe"],
     });
-    django.stderr.resume();
-    for (let i = 0; i < 100; i++) {
+    django.stderr.on("data", datos => registroDjango.push(String(datos)));
+    for (let i = 0; i < 300 && django.exitCode === null; i++) {
         if (await fetch(origen + "/login/").then(r => r.ok).catch(() => false)) return;
         await esperar(100);
     }
-    throw new Error("Gunicorn no está disponible");
+    throw new Error("Gunicorn no está disponible\n" + registroDjango.slice(-12).join(""));
 }
 
 async function parar() {
@@ -66,278 +70,265 @@ async function autenticar(pagina, rol) {
     await pagina.waitForURL(url => url.pathname !== "/login/", {waitUntil: "domcontentloaded"});
 }
 
-async function comprobar(navegador, motor, rol) {
-    const perfil = motor === "webkit" && rol === "vendedor-a" ? play.devices["iPhone 13"] : {};
-    const contexto = await navegador.newContext({...perfil, reducedMotion: "reduce"});
-    const resultados = {motor, rol, dispositivo: perfil.hasTouch ? "iPhone emulado" : "escritorio"};
+const ruta = url => new URL(url).pathname;
+const documento = {waitUntil: "domcontentloaded"};
+const venta = "/pos/registrar-venta/";
+const codigoWorker = await readFile(join(raiz, rutaWorker));
+const trabajadores = Object.fromEntries(Object.entries(anteriores).map(([nombre, commit]) => [
+    nombre, comando("git", ["show", commit + ":" + rutaWorker]),
+]));
+
+async function contextoDe(navegador, opciones) {
+    const contexto = await navegador.newContext({...opciones, reducedMotion: "reduce"});
+    contexto.setDefaultTimeout(18000);
+    if (process.env.POS_CDN_LOCAL) {
+        const archivos = new Set(await readdir(process.env.POS_CDN_LOCAL));
+        await contexto.route("https://cdn.jsdelivr.net/**", route => {
+            const nombre = basename(new URL(route.request().url()).pathname);
+            if (!archivos.has(nombre)) return route.abort();
+            const contentType = nombre.endsWith(".css") ? "text/css"
+                : nombre.endsWith(".js") ? "text/javascript" : "font/woff2";
+            return route.fulfill({path: join(process.env.POS_CDN_LOCAL, nombre), contentType});
+        });
+    }
+    return contexto;
+}
+
+function activa(pagina) {
+    return pagina.waitForFunction(() => !document.body.hasAttribute("data-stockex-sesion-pendiente"));
+}
+
+async function sinTrabajador(pagina) {
+    assert.deepEqual(await pagina.evaluate(async () => [
+        Boolean(navigator.serviceWorker.controller),
+        (await navigator.serviceWorker.getRegistrations()).length,
+    ]), [false, 0]);
+}
+
+async function ir(pagina, destino) {
+    const respuesta = await pagina.goto(origen + destino, documento);
+    assert.equal(ruta(pagina.url()), destino);
+    assert.equal(respuesta.status(), 200);
+    assert.match(respuesta.headers()["cache-control"], /no-store/);
+    if (!await pagina.evaluate(() => document.hidden)) await activa(pagina);
+}
+
+async function recargaSinCache(pagina, motor) {
+    if (["chromium", "edge"].includes(motor)) {
+        const cdp = await pagina.context().newCDPSession(pagina);
+        try {
+            await Promise.all([pagina.waitForEvent("domcontentloaded"), cdp.send("Page.reload", {ignoreCache: true})]);
+        } finally {
+            await cdp.detach();
+        }
+    } else {
+        // El enrutamiento de Playwright deshabilita la caché HTTP del motor.
+        const continuar = peticion => peticion.continue();
+        await pagina.route("**/*", continuar);
+        try {
+            assert.equal((await pagina.reload(documento)).status(), 200);
+        } finally {
+            await pagina.unroute("**/*", continuar);
+        }
+    }
+}
+
+async function salir(pagina) {
+    await pagina.locator("#stockex-cuenta-toggle").click();
+    await Promise.all([
+        pagina.waitForURL(url => url.pathname === "/login/", documento),
+        pagina.getByRole("button", {name: "Cerrar sesión"}).click(),
+    ]);
+}
+
+async function cicloSesion(navegador, motor, opciones, rol, informe) {
+    const contexto = await contextoDe(navegador, opciones);
+    const pagina = await contexto.newPage();
     try {
-        if (process.env.POS_CDN_LOCAL) {
-            const archivos = new Set(await readdir(process.env.POS_CDN_LOCAL));
-            await contexto.route("https://cdn.jsdelivr.net/**", route => {
-                const nombre = basename(new URL(route.request().url()).pathname);
-                if (!archivos.has(nombre)) return route.abort();
-                const contentType = nombre.endsWith(".css") ? "text/css" : nombre.endsWith(".js") ? "text/javascript" : "font/woff2";
-                return route.fulfill({path: join(process.env.POS_CDN_LOCAL, nombre), contentType});
-            });
-        }
-        await contexto.addInitScript(servidor => {
-            if (location.origin !== servidor || window !== top) return;
-            localStorage.setItem("primer_uso_favoritos", "true");
-        }, origen);
-        const pagina = await contexto.newPage();
-        pagina.setDefaultTimeout(20000);
-        const errores = [];
-        pagina.on("pageerror", error => errores.push(error.message));
-        if (process.env.STOCKEX_TRAZA) pagina.on("framenavigated", marco => {
-            if (marco === pagina.mainFrame()) console.error(motor, rol, new URL(marco.url()).pathname);
-        });
-        const click = locator => perfil.hasTouch ? locator.tap() : locator.click();
-        const cuenta = () => click(pagina.locator("#stockex-cuenta-toggle"));
-        const accionActualizar = pagina.getByRole("button", {name: "Actualizar página"});
-        const cambios = pagina.getByRole("dialog", {name: "Descartar cambios"});
-        const entrarMenu = async tipo => {
-            const boton = pagina.locator(`#stockex-${tipo}-toggle`);
-            if (await boton.getAttribute("aria-expanded") !== "true") await click(boton);
-        };
-        const ir = async seccion => {
-            if (perfil.hasTouch) await click(pagina.locator("#stockex-nav-toggle"));
-            const enlace = pagina.locator(`#stockex-sidebar [data-stockex-section="${seccion}"]`);
-            if (!await enlace.evaluate(el => el.closest("details")?.open ?? true)) {
-                await click(enlace.locator("xpath=ancestor::details[1]/summary"));
-            }
-            const destino = await enlace.evaluate(el => el.href);
-            await Promise.all([pagina.waitForURL(destino, {waitUntil: "domcontentloaded"}), click(enlace)]);
-        };
-        const refrescar = async ({confirmar = false} = {}) => {
-            const url = pagina.url();
-            await entrarMenu("cuenta");
-            if (confirmar) {
-                await click(accionActualizar);
-                await cambios.waitFor();
-            }
-            await Promise.all([
-                pagina.waitForEvent("framenavigated", f => f === pagina.mainFrame()),
-                click(confirmar ? cambios.getByRole("button", {name: "Descartar cambios"}) : accionActualizar),
-            ]);
-            await pagina.waitForURL(url, {waitUntil: "domcontentloaded"});
-        };
-        const informeNativo = accion => accion().then(
-            respuesta => ({ruta: new URL(pagina.url()).pathname, estado: respuesta?.status() ?? null}),
-            error => { throw new Error("Navegación del navegador: " + error.message.split("\n")[0]); },
-        );
-
-        await writeFile(instalado, workerAnterior);
         await autenticar(pagina, rol);
-        await pagina.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
-        await writeFile(instalado, workerActual);
-        await pagina.evaluate(async () => {
-            const sw = navigator.serviceWorker;
-            const control = new AbortController();
-            try {
-                const cambio = new Promise((resolve, reject) => {
-                    sw.addEventListener("controllerchange", resolve, {once: true, signal: control.signal});
-                    control.signal.addEventListener("abort", () => reject(new Error("Sin cambio de controlador")), {once: true});
-                });
-                const limite = setTimeout(() => control.abort(), 10000);
-                try {
-                    await Promise.all([cambio, sw.getRegistration().then(registro => registro.update())]);
-                } finally {
-                    clearTimeout(limite);
-                }
-            } finally {
-                control.abort();
-            }
-        });
-        await ir("productos");
-        resultados.trabajadorAnterior = true;
+        await sinTrabajador(pagina);
+        await ir(pagina, "/productos/");
+        await ir(pagina, "/fiados/");
+        assert.equal((await pagina.reload(documento)).status(), 200);
+        assert.equal(ruta(pagina.url()), "/fiados/");
+        await recargaSinCache(pagina, motor);
+        assert.equal(ruta(pagina.url()), "/fiados/");
+        informe.recargas = true;
 
-        // La respuesta de capacidad queda retenida durante el primer clic del siguiente documento.
-        await pagina.addInitScript(servidor => {
-            if (location.origin !== servidor || !new URLSearchParams(location.search).has("capacidad_lenta")) return;
-            const post = ServiceWorker.prototype.postMessage;
-            ServiceWorker.prototype.postMessage = function (mensaje, puertos) {
-                if (mensaje.consultarNavegacion) return;
-                if (mensaje.prepararNavegacion) console.info("STOCKEX_PRUEBA_PREPARACION");
-                return post.call(this, mensaje, puertos);
-            };
-        }, origen);
-        await pagina.evaluate(() => stockexNavegar("/productos/?capacidad_lenta=1", {traspaso: true}));
-        await pagina.waitForURL(u => u.searchParams.get("capacidad_lenta") === "1", {waitUntil: "domcontentloaded"});
-        const relevo = [];
-        const registrar = mensaje => {
-            if (mensaje.text() === "STOCKEX_PRUEBA_PREPARACION") relevo.push(true);
-        };
-        pagina.on("console", registrar);
-        await Promise.all([
-            pagina.waitForURL(origen + "/fiados/", {waitUntil: "domcontentloaded"}),
-            pagina.evaluate(() => {
-                const enlace = document.querySelector('#stockex-sidebar [data-stockex-section="fiados"]');
-                enlace.click();
-                enlace.click();
-            }),
-        ]);
-        pagina.off("console", registrar);
-        assert.equal(relevo.length, 1);
-        resultados.clicTemprano = true;
+        await pagina.goBack(documento);
+        assert.equal(ruta(pagina.url()), "/productos/");
+        await activa(pagina);
+        await pagina.goForward(documento);
+        assert.equal(ruta(pagina.url()), "/fiados/");
+        await activa(pagina);
+        informe.historial = true;
 
-        const busqueda = pagina.locator("#fiados-buscar");
-        await busqueda.fill("sintético");
-        await Promise.all([
-            pagina.waitForURL(u => u.searchParams.get("q") === "sintético", {waitUntil: "domcontentloaded"}),
-            click(pagina.locator('main form[method="get"] button[type="submit"]').first()),
-        ]);
-        await refrescar();
-        assert.equal(await busqueda.inputValue(), "sintético");
-        resultados.actualizarConFiltro = true;
+        const otra = await contexto.newPage();
+        // Reproduce la dirección de una pestaña duplicada en un documento distinto.
+        await ir(otra, ruta(pagina.url()));
+        await Promise.all([ir(pagina, "/productos/"), ir(otra, "/caja/")]);
+        await otra.close();
+        const reabierta = await contexto.newPage();
+        await ir(reabierta, "/caja/");
+        await sinTrabajador(reabierta);
+        informe.tabs = true;
 
-        for (const cambio of ["visibilitychange", "controllerchange"]) {
+        await pagina.bringToFront();
+        await activa(pagina);
+        await contexto.setOffline(true);
+        try {
             await pagina.evaluate(() => {
-                const post = ServiceWorker.prototype.postMessage;
-                ServiceWorker.prototype.postMessage = function (mensaje, puertos) {
-                    if (!mensaje.prepararNavegacion) return post.call(this, mensaje, puertos);
-                    ServiceWorker.prototype.postMessage = post;
-                    window.probarPreparacion = () => post.call(this, mensaje, puertos);
-                };
+                window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
             });
-            const url = pagina.url();
-            await entrarMenu("cuenta");
-            await click(accionActualizar);
-            await pagina.waitForFunction(() => typeof window.probarPreparacion === "function");
-            await pagina.evaluate(tipo => {
-                const destino = tipo === "visibilitychange" ? document : navigator.serviceWorker;
-                destino.dispatchEvent(new Event(tipo));
-                window.probarPreparacion();
-                delete window.probarPreparacion;
-            }, cambio);
-            await pagina.locator("#stockex-error-navegacion").waitFor();
-            assert.equal(pagina.url(), url);
-            await refrescar();
+            await pagina.locator("#stockex-sesion-sin-conexion").waitFor();
+            assert.equal(ruta(pagina.url()), "/productos/");
+            await pagina.locator("main").waitFor({state: "hidden", timeout: 3000});
+        } finally {
+            await contexto.setOffline(false);
         }
-        resultados.preparacionInterrumpida = true;
+        // Según el motor, el evento online puede resolver la comprobación antes del clic.
+        const boton = pagina.getByRole("button", {name: "Volver a intentar"});
+        if (await boton.isVisible()) await boton.click().catch(() => {});
+        await activa(pagina);
+        assert.equal(ruta(pagina.url()), "/productos/");
+        informe.red = true;
 
-        await ir("caja");
-        await cuenta();
-        assert.equal(await accionActualizar.isVisible(), false);
-        await pagina.keyboard.press("Escape");
+        await salir(reabierta);
+        await pagina.bringToFront();
+        await pagina.evaluate(() => window.dispatchEvent(new Event("focus"))).catch(() => {});
+        await pagina.waitForURL(url => url.pathname === "/login/", documento);
+        await pagina.goto(origen + "/caja/", documento);
+        assert.equal(ruta(pagina.url()), "/login/");
+        informe.logout = true;
 
-        await ir("pos");
-        await click(pagina.locator('label[for="pos-modo-rapida"]'));
-        const monto = pagina.locator("#pos-monto");
-        await monto.fill("742");
-        await pagina.evaluate(() => {
-            const original = window.fetch;
-            window.fetch = async (url, opciones) => {
-                const respuesta = await original(url, opciones);
-                if (!new URL(url, location.href).pathname.startsWith("/ayuda/")) return respuesta;
-                const pagina = await respuesta.text();
-                return new Response(pagina.replace("</main>", `
-                    <a href="/logout/" data-bs-toggle="modal" onclick="">Enlace fuera de consulta</a>
-                    <form action="/logout/" method="post"><button>Control fuera de consulta</button></form>
-                    <iframe src="/sesion/navegar/?marcador=consulta"></iframe>
-                    </main>`), {headers: {"Content-Type": "text/html"}, status: respuesta.status});
-            };
-        });
-        let recursosInactivos = 0;
-        pagina.on("request", solicitud => {
-            if (new URL(solicitud.url()).searchParams.get("marcador") === "consulta") recursosInactivos++;
-        });
-        await entrarMenu("notificaciones");
-        await click(pagina.locator("#stockex-notificaciones-panel a.stockex-notification-item").first());
-        const consulta = pagina.locator("#stockex-consulta-operativa");
-        await consulta.locator("[data-consulta-contenido] h1").waitFor();
-        assert.equal(await consulta.locator("form:not([method=dialog]), a[href], [onclick], [data-bs-toggle]").count(), 0);
-        assert.equal(await consulta.getByText("Control fuera de consulta").count(), 0);
-        await consulta.getByText("Enlace fuera de consulta").waitFor();
-        await click(consulta.getByRole("button", {name: "Volver a la operación"}));
-        for (const aviso of ["Aviso antiguo", "Aviso sin destino"]) {
-            await entrarMenu("notificaciones");
-            await click(pagina.locator("#stockex-notificaciones-panel").getByRole("link", {name: new RegExp(aviso)}));
-            await consulta.getByText("Sin destino disponible").waitFor();
-            await click(consulta.getByRole("button", {name: "Volver a la operación"}));
-        }
-        assert.equal(recursosInactivos, 0);
-        assert.equal(await monto.inputValue(), "742");
-        await entrarMenu("cuenta");
-        await click(accionActualizar);
-        await click(cambios.getByRole("button", {name: "Cancelar"}));
-        assert.equal(await monto.inputValue(), "742");
-
-        await pagina.evaluate(() => {
-            const original = window.fetch;
-            window.fetch = async (url, opciones) => {
-                const respuesta = await original(url, opciones);
-                if (String(url).endsWith("/pos/registrar-venta/") && respuesta.status === 201) throw new TypeError("Respuesta perdida");
-                return respuesta;
-            };
-        });
-        const envios = [];
-        pagina.on("request", solicitud => {
-            if (new URL(solicitud.url()).pathname === "/pos/registrar-venta/" && solicitud.method() === "POST") {
-                envios.push(solicitud.headers()["idempotency-key"]);
-            }
-        });
-        await click(pagina.locator("#pos-registrar"));
-        const reintentar = pagina.getByRole("button", {name: "Reintentar registro"});
-        await reintentar.waitFor();
-        await refrescar({confirmar: true});
-        await reintentar.waitFor();
-        assert.equal(envios.length, 1);
-        await click(reintentar);
-        await pagina.getByRole("button", {name: "Registrar venta"}).waitFor();
-        assert.equal(envios.length, 2);
-        assert.ok(envios[0]);
-        assert.equal(envios[0], envios[1]);
-        resultados.operacionPendiente = true;
-
-        await ir("productos");
-        resultados.recargaNativa = await informeNativo(() => pagina.reload({waitUntil: "domcontentloaded"}));
-        if (resultados.recargaNativa.ruta === "/login/") await autenticar(pagina, rol);
-
-        for (let i = 0; i < 2; i++) {
-            const secundaria = await contexto.newPage();
-            await secundaria.goto(origen + "/productos/", {waitUntil: "domcontentloaded"});
-            assert.equal(new URL(secundaria.url()).pathname, "/login/");
-            await secundaria.close();
-            await pagina.bringToFront();
-            await pagina.waitForFunction(() => !document.body.hasAttribute("data-stockex-sesion-pendiente"));
-        }
-        resultados.pestanaIndependienteYReapertura = true;
+        await autenticar(pagina, rol);
+        await ir(pagina, "/productos/");
         await parar();
         await arrancar();
-        await irTrasReinicio();
-        resultados.reinicioGunicorn = true;
-
-        assert.deepEqual(errores, []);
-        if (process.env.STOCKEX_HISTORIAL !== "0") {
-            await autenticar(pagina, rol);
-            await ir("fiados");
-            await ir("caja");
-            resultados.atras = await informeNativo(() => pagina.goBack({waitUntil: "load"}));
-            await pagina.locator("#main-content").waitFor();
-            await pagina.waitForFunction(() => !document.body.hasAttribute("data-stockex-sesion-pendiente"));
-            resultados.adelante = await informeNativo(() => pagina.goForward({waitUntil: "load"}));
-            assert.deepEqual(errores, []);
+        try {
+            await pagina.reload(documento);
+        } catch (error) {
+            // Firefox puede cancelar la navegación inicial si la revalidación
+            // del documento entra al login antes de la redirección del servidor.
+            if (motor !== "firefox" || !/NS_ERROR_FAILURE|NS_BINDING_ABORTED/.test(error.message)) throw error;
         }
-
-        async function irTrasReinicio() {
-            if (perfil.hasTouch) await click(pagina.locator("#stockex-nav-toggle"));
-            await click(pagina.locator('#stockex-sidebar [data-stockex-section="caja"]'));
-            await pagina.waitForURL(u => u.pathname === "/login/", {waitUntil: "domcontentloaded"});
-            assert.equal(new URL(pagina.url()).searchParams.get("next"), "/caja/");
-        }
-    } catch (error) {
-        resultados.fallo = error.message;
-        process.exitCode = 1;
+        await pagina.locator(".stockex-login h1").waitFor();
+        assert.equal(ruta(pagina.url()), "/login/");
+        informe.reinicio = true;
     } finally {
-        console.log(JSON.stringify(resultados));
         await contexto.close();
     }
 }
 
-const workerAnterior = comando("git", ["show", anterior + ":" + rutaWorker]);
-const workerActual = await readFile(join(raiz, rutaWorker));
+function numeroDeVentas(rol) {
+    return Number(comando(python, ["manage.py", "shell", "-c",
+        `from inventario.models import Venta; print(Venta.objects.filter(usuario__username="pos-${rol}").count())`
+    ]).trim().split("\n").at(-1));
+}
+
+async function migrarTrabajador(navegador, opciones, rol, nombre) {
+    const contexto = await contextoDe(navegador, opciones);
+    const pagina = await contexto.newPage();
+    try {
+        await writeFile(instalado, trabajadores[nombre]);
+        await pagina.goto(origen + "/login/", documento);
+        await pagina.evaluate(async () => {
+            await navigator.serviceWorker.register("/stockex-sesion-worker.js");
+            await navigator.serviceWorker.ready;
+        });
+        await pagina.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+
+        // Registra con la interfaz normal mientras el trabajador histórico está activo.
+        await autenticar(pagina, rol);
+        await ir(pagina, "/pos/");
+        await pagina.evaluate(() => {
+            localStorage.setItem("stockex-prueba-preferencia", "preferencia-conservada");
+            window.documentoAntesDelRetiro = true;
+            const fetchOriginal = window.fetch;
+            window.enviosAntesDelRetiro = [];
+            window.fetch = async (url, opciones) => {
+                const esVenta = new URL(url, location.href).pathname === "/pos/registrar-venta/";
+                if (esVenta) enviosAntesDelRetiro.push(new Headers(opciones.headers).get("Idempotency-Key"));
+                const respuesta = await fetchOriginal(url, opciones);
+                if (esVenta && respuesta.status === 201) throw new TypeError("Confirmación perdida");
+                return respuesta;
+            };
+        });
+        const ventasAntes = numeroDeVentas(rol);
+        await pagina.locator('label[for="pos-modo-rapida"]').click();
+        await pagina.locator("#pos-monto").fill("742");
+        await pagina.locator("#pos-registrar").click();
+        const recuperar = pagina.getByRole("button", {name: "Reintentar registro"});
+        await recuperar.waitFor();
+        assert.equal(numeroDeVentas(rol), ventasAntes + 1);
+        const [clave] = await pagina.evaluate(() => enviosAntesDelRetiro);
+        assert.ok(clave);
+        const cifrado = await pagina.evaluate(() => Object.entries(localStorage)
+            .find(([nombre]) => nombre.startsWith("stockex.recuperacion.v1.")));
+        assert.ok(cifrado?.[1] && !cifrado[1].includes(clave));
+
+        // Una página nueva solicita la actualización igual que en producción.
+        await writeFile(instalado, codigoWorker);
+        const otra = await contexto.newPage();
+        await ir(otra, "/productos/");
+        await otra.waitForFunction(async () => (await navigator.serviceWorker.getRegistrations()).length === 0);
+        await otra.waitForFunction(async () => !(await indexedDB.databases()).some(db => db.name === "stockex-pestanas"));
+        await pagina.bringToFront();
+        await activa(pagina);
+        // Un documento que sigue controlado tras el desregistro puede recibir la
+        // capacidad nativa que consulta la versión STK-10E4D en controllerchange.
+        if (nombre === "stk10e4d") {
+            const capacidad = await pagina.evaluate(() => {
+                const controlador = navigator.serviceWorker.controller;
+                if (!controlador) return true;
+                return new Promise(resolve => {
+                    const canal = new MessageChannel();
+                    const finalizar = resultado => {
+                        clearTimeout(limite);
+                        canal.port1.close();
+                        resolve(resultado);
+                    };
+                    const limite = setTimeout(() => finalizar(false), 3000);
+                    canal.port1.onmessage = evento => finalizar(evento.data.navegacionNativa);
+                    controlador.postMessage({consultarNavegacion: true}, [canal.port2]);
+                });
+            });
+            assert.equal(capacidad, true);
+        }
+        assert.deepEqual(await pagina.evaluate(([nombre, valor]) => [
+            window.documentoAntesDelRetiro,
+            window.enviosAntesDelRetiro.length,
+            localStorage.getItem("stockex-prueba-preferencia"),
+            localStorage.getItem(nombre),
+        ], cifrado), [true, 1, "preferencia-conservada", cifrado[1]]);
+        assert.equal(numeroDeVentas(rol), ventasAntes + 1);
+
+        await otra.close();
+        const recarga = await pagina.reload(documento);
+        assert.equal(recarga.fromServiceWorker(), false);
+        await recuperar.waitFor();
+        assert.equal(numeroDeVentas(rol), ventasAntes + 1);
+        const [respuesta] = await Promise.all([
+            pagina.waitForResponse(r => ruta(r.url()) === venta && r.request().method() === "POST"),
+            recuperar.click(),
+        ]);
+        assert.equal(respuesta.status(), 200);
+        assert.equal(respuesta.request().headers()["idempotency-key"], clave);
+        assert.equal(numeroDeVentas(rol), ventasAntes + 1);
+
+        await pagina.close();
+        const reabierta = await contexto.newPage();
+        await ir(reabierta, "/pos/");
+        await sinTrabajador(reabierta);
+    } finally {
+        await writeFile(instalado, codigoWorker);
+        await contexto.close();
+    }
+}
+
 try {
     await mkdir(dirname(instalado), {recursive: true});
+    await writeFile(instalado, codigoWorker);
     await writeFile(join(directorio, "estabilidad_settings.py"), `
 from control_stock.settings import *
 from pathlib import Path
@@ -346,27 +337,45 @@ WHITENOISE_USE_FINDERS = True
 WHITENOISE_AUTOREFRESH = True
 `);
     comando(python, ["manage.py", "migrate", "--noinput", "--verbosity", "0"]);
-    comando(python, ["manage.py", "shell", "-c", `
-from django.contrib.auth.models import User
-from django.urls import reverse
-from inventario.models import NotificacionUsuario
-from tests.browser.punto_venta_django import preparar_datos
-preparar_datos()
-for nombre, tipo, destino in [
-    ("administrador", "soporte_admin", "soporte_admin"),
-    ("vendedor-a", "soporte_propio", "soporte_propios"),
-]:
-    cuenta = User.objects.get(username=f"pos-{nombre}")
-    NotificacionUsuario.objects.create(usuario=cuenta, tipo="info", titulo="Aviso sin destino")
-    NotificacionUsuario.objects.create(usuario=cuenta, tipo="info", titulo="Aviso antiguo", url_relacionada="/producto/999999/")
-    NotificacionUsuario.objects.create(usuario=cuenta, tipo=tipo, titulo="Reporte sintético", url_relacionada=reverse(destino))
-`]);
+    comando(python, ["manage.py", "shell", "-c",
+        "from tests.browser.punto_venta_django import preparar_datos; preparar_datos()"]);
     await arrancar();
     for (const motor of motores) {
-        const navegador = await play[motor].launch(motor === "chromium" ? {executablePath: process.env.CHROMIUM_PATH} : {});
+        const navegador = await (motor === "edge" ? play.chromium : play[motor]).launch(
+            motor === "edge" ? {channel: "msedge", executablePath: process.env.EDGE_PATH}
+                : motor === "chromium" ? {executablePath: process.env.CHROMIUM_PATH} : {},
+        );
         try {
-            for (const rol of ["administrador", "vendedor-a"]) {
-                if (!process.env.STOCKEX_USUARIO || process.env.STOCKEX_USUARIO === rol) await comprobar(navegador, motor, rol);
+            const perfiles = [["escritorio", {}]];
+            if (motor === "chromium") perfiles.push(["android", play.devices["Pixel 7"]]);
+            if (motor === "webkit") perfiles.push(["iphone", play.devices["iPhone 13"]]);
+            for (const [dispositivo, opciones] of perfiles) {
+                if (process.env.STOCKEX_DISPOSITIVO && process.env.STOCKEX_DISPOSITIVO !== dispositivo) continue;
+                for (const rol of ["administrador", "vendedor-a"]) {
+                    if (process.env.STOCKEX_USUARIO && process.env.STOCKEX_USUARIO !== rol) continue;
+                    if (process.env.STOCKEX_CASO !== "retirada") {
+                        const informe = {motor, dispositivo, rol};
+                        try {
+                            await cicloSesion(navegador, motor, opciones, rol, informe);
+                        } catch (error) {
+                            informe.fallo = error.stack;
+                            process.exitCode = 1;
+                        }
+                        console.log(JSON.stringify(informe));
+                    }
+                    if (process.env.STOCKEX_CASO === "sesion") continue;
+                    for (const nombre of Object.keys(trabajadores)) {
+                        const retiro = {motor, dispositivo, rol, trabajador: nombre};
+                        try {
+                            await migrarTrabajador(navegador, opciones, rol, nombre);
+                            retiro.retirado = true;
+                        } catch (error) {
+                            retiro.fallo = error.stack;
+                            process.exitCode = 1;
+                        }
+                        console.log(JSON.stringify(retiro));
+                    }
+                }
             }
         } finally {
             await navegador.close();

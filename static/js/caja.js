@@ -337,7 +337,7 @@ async function montarCaja(raiz) {
 
     function mostrarCierre(resultado, instantanea) {
         if (raiz.dataset.detalle) {
-            stockexNavegar(destino(raiz.dataset.detalle, resultado.id));
+            location.assign(destino(raiz.dataset.detalle, resultado.id));
             return;
         }
         const contenedor = elemento("confirmado");

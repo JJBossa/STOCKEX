@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {spawn, spawnSync} from "node:child_process";
 import {randomBytes} from "node:crypto";
-import {mkdir, mkdtemp, readdir, rm} from "node:fs/promises";
+import {mkdir, mkdtemp, readFile, readdir, rm} from "node:fs/promises";
 import {createRequire} from "node:module";
 import {createServer} from "node:net";
 import {tmpdir} from "node:os";
@@ -19,7 +19,6 @@ const entorno = {
 };
 const motores = (process.env.STOCKEX_MOTORES || "chromium,webkit,firefox").split(",");
 const capturas = process.env.STOCKEX_CAPTURAS;
-const base = process.env.STOCKEX_BASE === "1";
 const recorrido = ["inicio", "productos", "caja", "fiados", "cotizaciones", "inicio", "pos", "ventas"];
 const administrativos = [
     "estadisticas", "categorias", "clientes", "usuarios", "almacenes", "movimientos", "ajustes",
@@ -27,6 +26,7 @@ const administrativos = [
     "mantenimiento", "backups",
 ];
 let django, origen;
+const registroDjango = [];
 const ruta = url => new URL(url).pathname;
 const resultados = [];
 
@@ -64,12 +64,12 @@ for cuenta, tipo, destino in ((administrador, "soporte_admin", "soporte_admin"),
     await new Promise(resolve => puerto.close(resolve));
     origen = "http://" + direccion;
     django = spawn(process.env.PYTHON || "python", ["manage.py", "runserver", "--noreload", direccion], {cwd: raiz, env: entorno});
-    django.stderr.resume();
-    for (let i = 0; i < 100; i++) {
+    django.stderr.on("data", datos => registroDjango.push(String(datos)));
+    for (let i = 0; i < 300 && django.exitCode === null; i++) {
         if (await fetch(origen + "/login/").then(r => r.ok).catch(() => false)) return;
         await esperar(100);
     }
-    throw new Error("Django no inició");
+    throw new Error("Django no inició\n" + registroDjango.slice(-12).join(""));
 }
 
 async function configurar(contexto, oscuro) {
@@ -98,7 +98,7 @@ async function evaluar(browser, motor, dispositivo, opciones, usuario) {
     const admin = usuario === "administrador";
     await configurar(contexto, movil);
     const pagina = await contexto.newPage();
-    pagina.setDefaultTimeout(8500);
+    pagina.setDefaultTimeout(20000);
     const errores = [], trazas = [], ciclo = [], pasos = [];
     const pulsar = elemento => movil ? elemento.tap() : elemento.click();
     const seleccionar = selector => pagina.locator(selector);
@@ -119,8 +119,7 @@ async function evaluar(browser, motor, dispositivo, opciones, usuario) {
             const headers = await respuesta.allHeaders();
             trazas.push({
                 metodo: inicial.method(), ruta: ruta(respuesta.url()), estado: respuesta.status(), redirecciones,
-                worker: respuesta.fromServiceWorker(), autorizacion: headers["x-stk-prueba-tab"],
-                identificadores: headers["x-stk-prueba-ids"],
+                worker: respuesta.fromServiceWorker(), cache: headers["cache-control"],
             });
         });
     }
@@ -138,6 +137,7 @@ async function evaluar(browser, motor, dispositivo, opciones, usuario) {
         assert.equal(contexto.pages().length, 1, nombre);
     }
     async function seccion(nombre) {
+        if (process.env.STOCKEX_TRAZA) console.error(dispositivo, usuario, ruta(pagina.url()), nombre);
         if (movil) await pulsar(seleccionar("#stockex-nav-toggle"));
         const enlace = seleccionar(`#stockex-sidebar a[data-stockex-section="${nombre}"]`);
         if (await enlace.count() === 0) {
@@ -163,30 +163,50 @@ async function evaluar(browser, motor, dispositivo, opciones, usuario) {
         await navegar("Ingreso", "/", () => pulsar(seleccionar('button[type="submit"]')));
     }
 
+    async function probarCotizacion() {
+        await seccion("cotizaciones");
+        await navegar("Nueva cotización", "/cotizaciones/crear/",
+            () => pulsar(pagina.getByRole("link", {name: "Nueva cotización"})));
+        await seleccionar("#cotizacion-cliente").fill("Cliente sintético");
+        await seleccionar("[data-consulta]").fill("Jugo de manzana");
+        await pulsar(pagina.getByRole("option").filter({hasText: "Jugo de manzana"}));
+        const [guardada] = await Promise.all([
+            pagina.waitForResponse(r => r.url().endsWith("/cotizaciones/crear/") && r.request().method() === "POST"),
+            pulsar(pagina.getByRole("button", {name: "Guardar cotización"})),
+        ]);
+        assert.equal(guardada.status(), 201);
+        await pagina.getByRole("heading", {name: /Cotización COT-/}).waitFor();
+        pasos.push({nombre: "Guardar cotización", final: ruta(pagina.url())});
+        const [archivo] = await Promise.all([
+            pagina.waitForEvent("download"),
+            pulsar(pagina.getByRole("link", {name: "Descargar A4"})),
+        ]);
+        assert.match(archivo.suggestedFilename(), /^cotizacion_a4_.*\.pdf$/);
+        assert.equal((await readFile(await archivo.path())).subarray(0, 4).toString(), "%PDF");
+        pasos.push({nombre: "Descargar PDF", final: ruta(pagina.url())});
+    }
+
     try {
         await entrar();
         informe.capacidades = await pagina.evaluate(() => ({
-            worker: Boolean(navigator.serviceWorker.controller), locks: Boolean(navigator.locks),
+            worker: Boolean(navigator.serviceWorker?.controller), locks: Boolean(navigator.locks),
             plazo: Boolean(AbortSignal.timeout), combinado: Boolean(AbortSignal.any),
             indexedDB: Boolean(window.indexedDB), crypto: Boolean(crypto.subtle),
             inert: "inert" in HTMLElement.prototype, dialogo: Boolean(HTMLDialogElement.prototype.showModal),
             canal: Boolean(window.BroadcastChannel), cookieStore: Boolean(window.cookieStore),
         }));
+        assert.equal(informe.capacidades.worker, false);
+        assert.equal(await pagina.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), 0);
+        if (process.env.STOCKEX_CASO === "formularios") {
+            await probarCotizacion();
+            assert.deepEqual(errores, []);
+            return;
+        }
+        await menu("notificaciones", "a.stockex-notification-item", "Campana desde Inicio");
         for (const nombre of recorrido) {
             if (nombre !== "inicio" || ruta(pagina.url()) !== "/") await seccion(nombre);
         }
         await seccion("pos");
-        if (base) {
-            await pulsar(campana());
-            const aviso = top("notificaciones").locator("a.stockex-notification-item").first();
-            const destino = ruta(await aviso.evaluate(a => a.href));
-            const nueva = contexto.waitForEvent("page", {timeout: 3500}).catch(() => null);
-            await pulsar(aviso);
-            const secundaria = await nueva;
-            await (secundaria || pagina).waitForLoadState("domcontentloaded");
-            pasos.push({nombre: "Campana desde POS", desde: "/pos/", solicitada: destino, final: ruta((secundaria || pagina).url()), nueva: Boolean(secundaria)});
-            return;
-        }
         await menu("notificaciones", "a.stockex-notification-item", "Campana desde POS");
         await menu("notificaciones", "[data-notificaciones-todas]", "Ver todas");
         const detalle = seleccionar("#stockex-notificaciones a").first();
@@ -230,13 +250,22 @@ async function evaluar(browser, motor, dispositivo, opciones, usuario) {
         await seleccionar("#fiados-buscar").fill("sintético");
         await navegar("Filtro GET", "/fiados/", () => pulsar(seleccionar('main form[method="get"] button[type="submit"]').first()));
         await pagina.waitForURL(u => u.searchParams.get("q") === "sintético");
-        const sinAutorizar = await contexto.newPage();
-        await sinAutorizar.goto(origen + "/productos/");
-        assert.equal(ruta(sinAutorizar.url()), "/login/");
-        await sinAutorizar.close();
-        assert.equal(ruta(pagina.url()), "/fiados/");
+
+        await probarCotizacion();
+        const secundaria = await contexto.newPage();
+        await secundaria.goto(origen + "/productos/");
+        assert.equal(ruta(secundaria.url()), "/productos/");
+        await secundaria.close();
+        assert.match(ruta(pagina.url()), /^\/cotizaciones\/\d+\/$/);
         assert.ok(pasos.length >= 30, String(pasos.length));
         assert.deepEqual(errores, []);
+    } catch (error) {
+        informe.estado = await pagina.evaluate(() => ({
+            ruta: location.pathname, oculta: document.hidden,
+            comprobacion: document.body.getAttribute("data-stockex-sesion-pendiente"),
+            sinConexion: !document.querySelector("#stockex-sesion-sin-conexion")?.hidden,
+        })).catch(() => null);
+        throw error;
     } finally {
         await contexto.close();
     }
@@ -261,8 +290,8 @@ try {
                     try {
                         await evaluar(browser, motor, dispositivo, opciones, usuario);
                     } catch (error) {
-                        resultados.at(-1).fallo = error.message.split("\n")[0];
-                        if (!base) process.exitCode = 1;
+                        resultados.at(-1).fallo = error.stack;
+                        process.exitCode = 1;
                     }
                 }
             }

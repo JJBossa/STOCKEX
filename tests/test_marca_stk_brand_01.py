@@ -183,22 +183,20 @@ def test_iconos_publicos_con_collectstatic(
 
     anonimo = Client()
     client.force_login(admin_user)
-    sin_credencial = Client()
-    sin_credencial.cookies.update(client.cookies)
-    assert ajustes.SESSION_COOKIE_NAME in sin_credencial.cookies
+    solo_cookie = Client()
+    solo_cookie.cookies.update(client.cookies)
+    assert ajustes.SESSION_COOKIE_NAME in solo_cookie.cookies
     privado = reverse("inicio")
     assert client.get(privado, secure=True).status_code == 200
-    for visitante in (anonimo, sin_credencial):
-        respuesta = visitante.get(privado, secure=True)
-        assert respuesta.status_code == 302 and respuesta.url.startswith(
-            reverse("login")
-        )
-    respuesta_api = sin_credencial.get(
+    assert solo_cookie.get(privado, secure=True).status_code == 200
+    respuesta = anonimo.get(privado, secure=True)
+    assert respuesta.status_code == 302 and respuesta.url.startswith(reverse("login"))
+    respuesta_api = solo_cookie.get(
         reverse("verificar_sesion"), secure=True, headers={"Sec-Fetch-Mode": "cors"}
     )
     assert respuesta_api.status_code == 403
 
-    for visitante in (anonimo, client, sin_credencial):
+    for visitante in (anonimo, client, solo_cookie):
         for recarga in ({}, {"Cache-Control": "no-cache", "Pragma": "no-cache"}):
             manifiesto = visitante.get(
                 reverse("marca_manifest"),

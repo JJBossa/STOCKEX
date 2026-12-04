@@ -164,7 +164,7 @@ def test_api_exige_sesion_y_solo_lectura(client, admin_user):
     respuesta = client.get(
         API,
         {"vista": "panel"},
-        HTTP_X_STOCKEX_TAB="otra-pestana",
+        HTTP_X_STOCKEX_TAB="obsoleta",
         HTTP_SEC_FETCH_MODE="cors",
     )
-    assert respuesta.status_code == 403
+    assert respuesta.status_code == 200

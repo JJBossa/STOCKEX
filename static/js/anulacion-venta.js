@@ -34,7 +34,7 @@
             if ([200, 201].includes(respuesta.status) && datos.cancelada === true &&
                 datos.id === Number(formulario.dataset.venta)) {
                 estado.textContent = "Anulación confirmada. Abriendo el detalle…";
-                stockexNavegar(revisar.href);
+                location.assign(revisar.href);
                 return;
             }
             if (![400, 409, 503].includes(respuesta.status) || typeof datos.mensaje !== "string") {
@@ -68,7 +68,7 @@
             const pagina = new DOMParser().parseFromString(await respuesta.text(), "text/html");
             const venta = pagina.querySelector("[data-estado-venta]")?.dataset.estadoVenta;
             if (venta === "anulada") {
-                stockexNavegar(revisar.href);
+                location.assign(revisar.href);
                 return;
             }
             if (venta !== "vigente") throw new Error("Estado desconocido");

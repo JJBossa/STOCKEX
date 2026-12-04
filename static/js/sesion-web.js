@@ -1,10 +1,11 @@
 (() => {
     const sesion = document.querySelector('meta[name="stockex-session"]');
     const panel = document.querySelector("#stockex-verificacion-sesion");
+    if (!sesion || !panel) return;
+
     const comprobando = document.querySelector("#stockex-sesion-comprobando");
     const sinConexion = document.querySelector("#stockex-sesion-sin-conexion");
-    const pestana = document.querySelector("#stockex-sesion-pestana");
-    const entrar = pestana.querySelector("a");
+    const cambio = document.querySelector("#stockex-sesion-cambio");
     const reintentar = panel.querySelector("button");
     const cuerpo = document.body;
     const bloqueo = "data-stockex-sesion-pendiente";
@@ -12,19 +13,16 @@
     const referenciaActual = () => document.cookie.split(/;\s*/)
         .find(cookie => cookie.startsWith(nombreReferencia))?.slice(nombreReferencia.length);
     const inertes = new Set();
-    let control, demora, foco;
-    let modal = false;
-    let restaurando = false;
+    let control, foco;
     let referenciaObservada = referenciaActual();
-    let identidadConocida = referenciaObservada === sesion.content;
-    let ocultarHastaValidar = false;
+    let huboReferencia = referenciaObservada === sesion.content;
+    const cambioIdentidad = referencia => huboReferencia && referencia !== sesion.content;
 
-    function bloquear(oculta) {
-        if (!cuerpo.hasAttribute(bloqueo)) {
-            foco = document.activeElement;
-            navigator.serviceWorker.controller?.postMessage({sesionPendiente: true});
+    function bloquear(ocultar) {
+        if (!cuerpo.hasAttribute(bloqueo)) foco = document.activeElement;
+        if (ocultar || !cuerpo.hasAttribute(bloqueo)) {
+            cuerpo.setAttribute(bloqueo, ocultar ? "oculta" : "visible");
         }
-        cuerpo.setAttribute(bloqueo, oculta ? "oculta" : "visible");
         for (const nodo of [...cuerpo.children, ...cuerpo.querySelectorAll("dialog[open]")]) {
             if (nodo === panel || nodo.inert || nodo.matches("script, style, template")) continue;
             nodo.inert = true;
@@ -32,54 +30,46 @@
         }
     }
 
-    function detener() {
-        control?.abort();
-        control = null;
-        clearTimeout(demora);
-        panel.close();
-        modal = false;
-    }
-
     function suspender() {
         bloquear(true);
-        detener();
+        control?.abort();
+        control = null;
+        panel.close();
     }
 
     function reanudar() {
         for (const nodo of inertes) nodo.inert = false;
         inertes.clear();
-        navigator.serviceWorker.controller?.postMessage({sesionPendiente: false});
         cuerpo.removeAttribute(bloqueo);
         panel.close();
-        modal = false;
+
         const destino = foco;
         foco = null;
         const focoSuspendido = () => document.activeElement === cuerpo || panel.contains(document.activeElement);
-        function restaurarFoco(reintentar) {
+        function restaurarFoco(repetir) {
             if (cuerpo.hasAttribute(bloqueo) || !focoSuspendido()) return;
             const objetivo = destino?.isConnected && destino !== cuerpo ? destino
                 : cuerpo.querySelector("dialog[open] [autofocus]");
             if (!objetivo) return;
             if (getComputedStyle(objetivo).visibility === "visible") objetivo.focus({preventScroll: true});
             // Al cerrar un modal nativo, Chromium puede liberar el foco tras actualizar la vista.
-            if (reintentar && focoSuspendido()) setTimeout(restaurarFoco, 100, false);
+            if (repetir && focoSuspendido()) setTimeout(restaurarFoco, 100, false);
         }
         setTimeout(restaurarFoco, 0, true);
     }
 
     async function comprobar() {
-        if (control || document.hidden) return;
-        const referencia = referenciaActual();
-        referenciaObservada = referencia;
-        const conservada = referencia === sesion.content;
-        identidadConocida ||= conservada;
-        bloquear(restaurando || ocultarHastaValidar || !conservada);
+        if (control || document.hidden || cuerpo.getAttribute(bloqueo) === "invalida") return;
+        referenciaObservada = referenciaActual();
+        huboReferencia ||= referenciaObservada === sesion.content;
+        bloquear(cambioIdentidad(referenciaObservada));
         comprobando.hidden = false;
-        sinConexion.hidden = reintentar.hidden = true;
-        pestana.hidden = true;
+        cambio.hidden = sinConexion.hidden = reintentar.hidden = true;
         const actual = new AbortController();
         control = actual;
-        demora = setTimeout(() => { if (!panel.open) panel.show(); }, 800);
+        const demora = setTimeout(() => {
+            if (control === actual && !panel.open) panel.show();
+        }, 800);
         try {
             const respuesta = await fetch(sesion.dataset.verificar, {
                 headers: {"X-Stockex-Session": sesion.content},
@@ -88,65 +78,47 @@
                 signal: stockexSignal(5000, actual.signal),
             });
             if (control !== actual || document.hidden) return;
-            const cambioIdentidad = referenciaActual() !== referencia || (identidadConocida && !conservada);
-            if (respuesta.status === 403 && respuesta.headers.get("X-Stockex-Session-State") === "pestana"
-                && !cambioIdentidad) {
-                bloquear(true);
-                comprobando.hidden = true;
-                pestana.hidden = false;
-                panel.close();
-                panel.showModal();
-                modal = true;
-                entrar.focus({preventScroll: true});
-                return;
-            }
-            if (respuesta.status === 403 || (respuesta.status === 204 && cambioIdentidad)) {
+            const revocada = respuesta.status === 403
+                && respuesta.headers.get("X-Stockex-Session-State") === "invalida";
+            if (revocada || (respuesta.status === 204 && cambioIdentidad(referenciaActual()))) {
                 bloquear(true);
                 cuerpo.setAttribute(bloqueo, "invalida");
                 location.replace(sesion.dataset.entrada);
                 return;
             }
             if (respuesta.status !== 204) throw new Error("No se pudo verificar la sesión.");
-            restaurando = ocultarHastaValidar = false;
             reanudar();
         } catch {
             if (control !== actual || document.hidden) return;
-            ocultarHastaValidar = true;
             bloquear(true);
             comprobando.hidden = true;
             sinConexion.hidden = reintentar.hidden = false;
-            if (!modal) {
-                panel.close();
-                panel.showModal();
-                modal = true;
-            }
+            panel.close();
+            panel.showModal();
             reintentar.focus({preventScroll: true});
         } finally {
-            if (control === actual) {
-                control = null;
-                clearTimeout(demora);
-            }
+            clearTimeout(demora);
+            if (control === actual) control = null;
         }
     }
 
-    // También detiene envíos programáticos desde formularios suspendidos.
-    for (const tipo of ["click", "keydown", "submit"]) {
-        window.addEventListener(tipo, evento => {
-            if (!cuerpo.hasAttribute(bloqueo) || (evento.target instanceof Node && panel.contains(evento.target))) return;
-            if (tipo !== "keydown" || evento.key === "Escape") evento.preventDefault();
-            evento.stopImmediatePropagation();
-        }, true);
-    }
     function detectarCambio() {
         const referencia = referenciaActual();
-        if (referencia === referenciaObservada) return;
+        if (referencia === referenciaObservada) return false;
         referenciaObservada = referencia;
-        if (referencia === sesion.content) {
-            identidadConocida = true;
-            return;
-        }
+        huboReferencia ||= referencia === sesion.content;
+        if (!cambioIdentidad(referencia)) return false;
         suspender();
-        comprobar();
+        return true;
+    }
+
+    for (const tipo of ["click", "keydown", "submit"]) {
+        window.addEventListener(tipo, evento => {
+            if (detectarCambio()) comprobar();
+            if (!cuerpo.hasAttribute(bloqueo) || (evento.target instanceof Node && panel.contains(evento.target))) return;
+            evento.preventDefault();
+            evento.stopImmediatePropagation();
+        }, true);
     }
 
     reintentar.addEventListener("click", comprobar);
@@ -154,26 +126,32 @@
     window.addEventListener("online", () => {
         if (cuerpo.hasAttribute(bloqueo)) comprobar();
     });
-    window.cookieStore?.addEventListener("change", detectarCambio);
-    window.addEventListener("focus", detectarCambio);
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
-        if (cuerpo.hasAttribute(bloqueo)) {
-            navigator.serviceWorker.controller?.postMessage({sesionPendiente: true});
-        }
+    window.cookieStore?.addEventListener("change", () => {
+        if (!detectarCambio() || document.hidden) return;
+        // Oculta el documento desde el cambio de cookie. Una navegación nativa
+        // que ya está en curso conserva su propia redirección de Django.
+        comprobando.hidden = sinConexion.hidden = true;
+        cambio.hidden = reintentar.hidden = false;
+        panel.showModal();
+    });
+    window.addEventListener("focus", () => {
+        if (detectarCambio() || cuerpo.hasAttribute(bloqueo)) comprobar();
     });
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) suspender();
-        else if (cuerpo.hasAttribute(bloqueo)) comprobar();
+        else comprobar();
     });
     window.addEventListener("pagehide", evento => {
-        if (!evento.persisted) return;
-        restaurando = true;
-        suspender();
+        if (evento.persisted) suspender();
     });
     window.addEventListener("pageshow", evento => {
         if (!evento.persisted) return;
-        restaurando = true;
+        suspender();
         comprobar();
     });
     if (document.hidden) suspender();
+    else if (referenciaObservada !== sesion.content) {
+        suspender();
+        comprobar();
+    }
 })();

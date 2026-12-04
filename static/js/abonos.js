@@ -262,7 +262,7 @@ async function montarAbonos(raiz) {
         if (!aceptada || enviando) return;
         try {
             await retirar();
-            stockexNavegar(location.href, {reemplazar: true});
+            location.replace(location.href);
         } catch {
             avisar("No se pudo borrar el intento guardado.");
         }

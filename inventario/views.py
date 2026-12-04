@@ -24,7 +24,7 @@ from .forms import FormularioInicioSesion
 from .utils import es_administrador, registrar_cambio
 from .access import permiso_requerido
 from .preferencias_operativas import destino_al_entrar, destino_siguiente
-from .sesion_web import iniciar_sesion, pestana_autorizada, respuesta_entrada
+from .sesion_web import iniciar_sesion
 from .views_administracion import inicio_administrativo
 from .views_operaciones import inicio_operativo
 
@@ -38,7 +38,7 @@ def login_view(request, administracion=False):
     siguiente = request.POST.get("next", request.GET.get("next", ""))
     if administracion and not siguiente:
         siguiente = reverse("admin:index")
-    if pestana_autorizada(request) and (not administracion or request.user.is_staff):
+    if request.user.is_authenticated and (not administracion or request.user.is_staff):
         return redirect(destino_siguiente(request, request.user, siguiente) or "inicio")
     clase_formulario = (
         AdminAuthenticationForm if administracion else FormularioInicioSesion
@@ -49,9 +49,7 @@ def login_view(request, administracion=False):
     if request.method == "POST" and formulario.is_valid():
         usuario = formulario.get_user()
         iniciar_sesion(request, usuario)
-        return respuesta_entrada(
-            request, destino_al_entrar(request, usuario, siguiente)
-        )
+        return redirect(destino_al_entrar(request, usuario, siguiente))
     request.user = AnonymousUser()
     return render(
         request, "inventario/login.html", {"form": formulario, "next": siguiente}

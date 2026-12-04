@@ -1,105 +1,46 @@
 # STK-10E4D · Progreso y matriz
 
-La revisión base fue `5a5d3e7b65103d9595964794437ec6452d639c12`. Se partió de un árbol limpio en `JJBossa/STOCKEX`. No se encontró la skill de inicio de STOCKEX ni una rama local o remota de STK-11B que se cruzara con la corrección. [Arquitectura y aceptación](../funcionalidades/STK_10E4D_SESION_NAVEGACION_MULTIPLATAFORMA.md)
+La política autorizada de sesión compartida continúa sobre `a93cf3bc680728a13f244479c076911e26186633` en `fix/stk-10e4d-sesion-navegacion-multiplataforma`. Los ensayos usan Django y datos sintéticos. El trabajador anterior se reproduce con el archivo exacto de `main` en `5a5d3e7b65103d9595964794437ec6452d639c12` y el archivo exacto de STK-10E4D en la revisión base. [Política y arquitectura](../funcionalidades/STK_10E4D_SESION_NAVEGACION_MULTIPLATAFORMA.md)
 
-## Auditoría
+## Recorridos reproducibles
 
-| Superficie | Revisión |
-| --- | --- |
-| Infraestructura de sesión | `inventario/sesion_web.py`, middleware, cookies de Django, arranque, login, trabajador, IndexedDB y revalidación del documento. |
-| Navegación común | Plantillas base, grupos de ambos roles, plantillas de soporte y POS, enlaces tradicionales y dinámicos, filtros GET, formularios POST, historial, buscador y atajos. |
-| API del navegador | Identificadores de FetchEvent, almacenamiento, Web Crypto, Web Locks, cancelación, diálogos, inert, eventos de la página, BroadcastChannel y Cookie Store. |
-| Notificaciones | Campana, Centro, soporte administrativo y propio, stock, cuentas vencidas, compras, información general, permisos, contador, estados de lectura y destinos ausentes. |
-| Operaciones | POS rápido y detallado, cotizaciones, caja, abonos y formularios de productos. Las consultas contextuales mantienen el formulario vivo. |
-| Despliegue | Recursos con revisión actualizada, worker con URL estable y DB del navegador compatible. Los cambios no necesitan migraciones ni infraestructura nueva. |
+- `tests/browser/navegacion-stk10e4d.mjs` usa Django y SQLite temporal. Recorre los módulos de ambos perfiles, la campana desde Inicio y POS, el Centro, soporte, filtros, consultas con borrador, envío de cotización y descarga de PDF. Registra rutas, redirecciones, caché y errores de página.
+- `tests/browser/estabilidad-stk10e4d.mjs` inicia Gunicorn con el comando de arranque de STOCKEX. Comprueba recarga, historial, pestañas, desconexión, logout compartido y reinicio del maestro. La prueba de retirada conserva un POS abierto con una confirmación de venta perdida. Comprueba el desregistro, el borrado de la base antigua, la conservación del cifrado y la recuperación explícita con la clave original.
+- `tests/browser/sesiones-stk10c.mjs` comprueba la recuperación visual, los formularios de una identidad anterior, la rotación de CSRF, el rechazo de intentos financieros de otra cuenta y los permisos revocados.
+- `STOCKEX_MOTORES`, `STOCKEX_DISPOSITIVO`, `STOCKEX_USUARIO`, `STOCKEX_CASO`, `CHROMIUM_PATH`, `EDGE_PATH`, `PLAYWRIGHT_MODULE` y `POS_CDN_LOCAL` permiten seleccionar motor, dispositivo, cuenta y dependencias locales en los recorridos correspondientes.
 
-## Verificación reproducible
+## Cambios en las pruebas de seguridad
 
-`tests/browser/navegacion-stk10e4d.mjs` inicia Django con SQLite temporal y navega mediante interacción de navegador. Las variables `STOCKEX_MOTORES`, `CHROMIUM_PATH`, `PLAYWRIGHT_MODULE`, `POS_CDN_LOCAL` y `STOCKEX_CAPTURAS` permiten seleccionar motores, navegador o recursos locales y generar capturas. La ejecución estándar usa Chromium, Firefox y WebKit. El informe JSON por perfil registra rutas y estados sin valores de autorización.
+La prueba de cookie sola ahora comprueba acceso autorizado a módulos, Admin y API con una cookie Django del arranque vigente. Las pruebas mantienen el rechazo de la cookie de otro arranque, la cuenta inactiva, la caducidad, el cambio de contraseña, la ausencia o invalidez de cookie y los permisos insuficientes. La referencia de un documento anterior no permite comprobar una sesión con otra identidad. Una cabecera antigua no concede acceso. Se comprueba también un JWT válido acompañado por una cookie web de otro arranque, además de las pruebas existentes de HMAC, CSRF, cuota, costos administrativos, fotografías y exportaciones.
 
-## Matriz de navegación
+Las pruebas de comprobantes del trabajador se sustituyeron por la retirada real de las dos versiones instaladas y la prueba del contrato de Django. La prueba de seguridad del navegador observa que los formularios suspendidos quedan bloqueados en la interfaz y que los datos anteriores son rechazados por CSRF y por la vinculación financiera a la cuenta. El contador de ventas confirma que un cambio de trabajador, abrir otra pestaña o recargar no vuelven a registrar una operación.
 
-Los números cuentan acciones de navegador consecutivas por perfil. Las capturas usan importes y datos sintéticos. Los perfiles móviles utilizaron toques reales mediante Playwright. Las consultas al panel mantuvieron el formulario de origen y la prueba verificó una pestaña independiente sin autorización.
+## Matriz de navegadores
 
-| Motor y perfil de dispositivo | Administrador | Vendedor | Tema |
-| --- | ---: | ---: | --- |
-| Chromium 156, escritorio | 49 | 40 | Claro |
-| Chromium 156, Pixel 7 | 49 | 40 | Oscuro |
-| Firefox 159, escritorio | 48 | 40 | Claro |
-| WebKit 27.2, escritorio | 49 | 40 | Claro |
-| WebKit 27.2, iPhone 13 | 48 | 41 | Oscuro |
-| Microsoft Edge, escritorio | 49 | 40 | Claro |
+Se probaron los perfiles administrador y vendedor con navegación de navegador, sin entregar cabeceras de autorización por pestaña al cliente. La recarga forzada se probó con las teclas del navegador en Chromium y Firefox. En los recorridos automatizados se usó la recarga del motor con la caché deshabilitada.
 
-El recorrido común incluyó Inicio, Productos, Caja, Fiados, Cotizaciones, POS, Historial o Mis ventas, soporte, campana, Centro, Ver, atajo, filtro GET y trayectos repetidos. La versión final de la matriz añadió Favoritos. El recorrido administrativo también cubrió Inteligencia comercial, Categorías, Clientes, Usuarios, Almacenes, Movimientos, Ajustes, Proveedores, Facturas, Compras, Devoluciones, Reportes programados, Exportación avanzada, Auditoría y Mantenimiento. La ejecución con el usuario sintético superusuario incluyó Copias de seguridad. Los controles de permisos del vendedor se verificaron con las suites de sesión y soporte.
+| Motor y dispositivo | Recarga e historial | Sesión compartida y trabajador anterior |
+| --- | --- | --- |
+| Chromium 156, escritorio | Recarga normal, sin caché, Atrás y Adelante | Pestañas simultáneas, logout compartido y retirada de las dos versiones. |
+| Chromium 156, Android emulado | Recarga normal, sin caché, Atrás y Adelante | Pestañas simultáneas, logout compartido y retirada de las dos versiones. |
+| Firefox 159, escritorio | F5, Ctrl+R, Ctrl+Mayús+R, Atrás y Adelante | Pestañas simultáneas, logout compartido y retirada de las dos versiones. |
+| WebKit 27.2, escritorio | Recarga normal, sin caché, Atrás y Adelante | Pestañas simultáneas, logout compartido y retirada de las dos versiones. |
+| WebKit 27.2, iPhone 13 emulado | Recarga normal, sin caché, Atrás y Adelante | Pestañas simultáneas, logout compartido y retirada de las dos versiones. |
+| Microsoft Edge 158, escritorio | Recarga normal, sin caché, Atrás y Adelante | Pestañas simultáneas, logout compartido y retirada de las dos versiones. |
 
-WebKit detectó una consulta de productos que el autocompletado global lanzaba desde el filtro de clientes de Fiados. Se acotó el autocompletado a los campos de búsqueda de productos que lo usan. La comprobación de navegador conserva el envío del filtro y verifica el destino.
+Las pruebas de Chromium con interfaz también usaron la duplicación nativa y Ctrl+Mayús+T para reabrir una pestaña. El modo `STOCKEX_BROWSER_NATIVE=1` de `tests/browser/complemento-stk10d1b.mjs` ejecuta esos controles con una ventana X11 y `xdotool`. Se simularon ocho horas con una sesión todavía vigente en Django. Se recicló un proceso hijo de Gunicorn y se comprobó acceso desde los dos procesos del maestro. El reinicio completo exigió login y permitió recuperar una venta incierta con su clave original.
 
-### Capturas
-
-- [Administrador en Chromium](stk_10e4d_capturas/chromium-escritorio-administrador-consulta.png)
-- [Vendedor en Android emulado](stk_10e4d_capturas/chromium-android-vendedor-a-consulta.png)
-- [Vendedor en Firefox](stk_10e4d_capturas/firefox-escritorio-vendedor-a-consulta.png)
-- [Administrador en WebKit con perfil de iPhone](stk_10e4d_capturas/webkit-iphone-administrador-consulta.png)
-
-## Seguridad y operaciones
-
-| Verificación | Resultado |
-| --- | --- |
-| Cookie sola, otra cuenta, CSRF, autorización revocada, caché privada y suspensión de escrituras | Suite de Django y pruebas de navegador STK-10C. |
-| Trabajador anterior y actualización | Chromium conservó la autorización después de actualizar el trabajador en el mismo origen. La repetición del comprobante de navegación devolvió 503. |
-| Reinicio del servicio | Gunicorn arrancó con `control_stock.arranque_web`. Tras reiniciarlo, el mismo documento necesitó una autenticación nueva al abrir Caja. |
-| Escritura con navegación y POST nativo | Firefox y WebKit crearon un cliente desde el formulario y siguieron la redirección de Django hasta el detalle. |
-| POS y operaciones inciertas | La suite de POS verificó venta rápida y detallada, Ctrl+Enter, respuesta perdida después del registro, recuperación con la misma clave, aislamiento entre cuentas y reversión de cambios cancelados. |
-| Mesa de ayuda y fotografías | La suite de soporte verificó envío y reintento idempotente, borrador del POS intacto, acceso a imágenes según cuenta y permisos tras reiniciar Django. |
-| Notificaciones | Estado y contador, marcado explícito, destinos externos, registros inexistentes, tipos históricos y visibilidad por perfil. |
-| Otras regresiones de negocio | Las suites SQLite y PostgreSQL cubrieron costo histórico, fiados, abonos, caja, cierre, anulaciones, cotizaciones, correo, exportaciones, Inteligencia comercial y limpieza autorizada. |
+Los recorridos de módulos incluyeron notificaciones desde Inicio y POS, soporte, el filtro GET de Fiados, el guardado de una cotización y la descarga de PDF. El administrador recorrió además los módulos de gestión, exportación, auditoría y mantenimiento. El panel contextual mantuvo el importe y las líneas del POS. En Firefox, el formulario y el PDF se verificaron en un recorrido dirigido para ambos perfiles.
 
 ## Suites
 
 | Suite | Resultado |
 | --- | --- |
-| SQLite completa | 598 aprobadas, 17 omitidas. |
-| PostgreSQL 15.20 completa | 614 aprobadas, 1 omitida. Pytest informó dos conexiones activas al retirar la base de prueba. |
-| SQLite dirigida después de los cambios finales de sesión y destinos | 12 aprobadas, 1 omitida. |
-| PostgreSQL dirigida después de los cambios finales de sesión y destinos | 13 aprobadas. |
+| SQLite completa y repetición dirigida | 601 aprobadas, 17 omitidas. |
+| PostgreSQL 15.20 completa y repetición dirigida | 617 aprobadas, 1 omitida. |
 | Apps Script simulado | 13 aprobadas. |
-| Django check, migraciones, Flake8, Black, sintaxis JavaScript y `git diff --check` | Aprobados. |
+| Django check, migraciones, Flake8, Black, sintaxis JavaScript y espacios de Git | Aprobados. Flake8 y Black usan la línea base del repositorio. |
 
-Las suites completas comenzaron antes de incorporar la prueba nueva de destinos históricos. Las suites dirigidas la ejecutaron con la versión final de la validación y de las pruebas de seguridad.
+Las dos ejecuciones completas detectaron una prueba de correo que todavía exigía autorización de pestaña. La prueba se actualizó para verificar acceso denegado con CSRF válido y sin cookie de sesión, y aprobó la repetición dirigida en ambos motores. PostgreSQL volvió a informar dos conexiones activas al retirar la base temporal, la advertencia observada en la prueba de concurrencia de soporte del complemento anterior.
 
-## Limitaciones de aceptación
-
-La recarga normal desde el navegador llevó al login en Firefox y WebKit al recrear el documento sin un identificador de origen. La aplicación mantiene la exigencia de una autorización propia para esos casos. Si Atrás o Adelante requiere la misma clase de recarga, tiene la misma limitación. Las distinciones entre pestaña duplicada, restauración y documento conservado dependen de lo que expone el navegador. La verificación de suspensión de una aplicación móvil y la aceptación en Safari de iPhone físico quedan pendientes.
-
-## Archivos de la corrección
-
-- Autorización y recuperación de navegación en `inventario/sesion_web.py`, `inventario/urls.py`, `static/js/trabajador-sesion-web.js`, `static/js/navegacion-sesion.js`, `static/js/sesion-web.js` y `static/js/plazo-web.js`.
-- Destinos y lectura en `inventario/views_notificaciones.py`, la campana superior, el Centro y `static/js/navegacion-superior.js`.
-- Consultas y formularios pendientes en `static/js/consulta-operativa.js`, `static/js/mejoras-ux.js`, la plantilla base y las plantillas de navegación, POS, cotizaciones, caja y fiados. Los módulos con navegación programática comparten la función de navegación.
-- Pruebas de Playwright y Django en `tests/browser/`, `tests/test_navegacion_stk10e4b.py` y `tests/test_seguridad_stk10c.py`.
-
-## Complemento de estabilidad y recarga
-
-El complemento continúa sobre `2f58a8f6f3c253ef0f486b4745f1801243a82b17`. Verifica la acción **Cuenta → Actualizar página**, filtros, borradores, reintentos financieros y las transiciones del trabajador. `tests/browser/estabilidad-stk10e4d.mjs` crea una base SQLite temporal, usa ambos perfiles sintéticos y ejecuta Django a través de Gunicorn. La referencia del trabajador anterior se obtiene de Git. `STOCKEX_MOTORES` y `STOCKEX_USUARIO` permiten aislar una combinación. `STOCKEX_HISTORIAL=0` permite repetir las otras verificaciones si el controlador del navegador falla durante la prueba de historial.
-
-| Comprobación del código del complemento | Resultado |
-| --- | --- |
-| SQLite completa | 599 aprobadas, 17 omitidas. |
-| PostgreSQL 15.20 completa | 615 aprobadas, 1 omitida y advertencia al retirar la base temporal. |
-| Apps Script simulado | 13 aprobadas. |
-| Pruebas Node del trabajador | 13 aprobadas. |
-| Django check, migraciones, Flake8, Black, sintaxis JavaScript y espacios de Git | Aprobados. |
-
-En PostgreSQL, el seguimiento de conexiones después de cada prueba localizó los dos procesos que permanecieron activos al ejecutar `test_doble_pulsacion_concurrente_en_postgresql`, una prueba existente de soporte. La ejecución aislada también aprobó y reprodujo por sí sola la advertencia con dos conexiones. Sus hilos llaman a `close_old_connections()`, que conserva las conexiones vigentes. Las pruebas nuevas usan Node o una base SQLite propia del navegador. El diagnóstico quedó acotado al entorno de pruebas.
-
-| Motor | Actualización interna, ambos perfiles | Recarga nativa | Atrás y Adelante |
-| --- | --- | --- | --- |
-| Chromium 156 | Conservó Fiados y su filtro. | Productos, HTTP 200 en ambos perfiles. | Fiados y Caja, HTTP 200 en ambos perfiles. |
-| Firefox 159 | Conservó Fiados y su filtro. | Login en ambos perfiles. | Login en ambos recorridos de historial. |
-| WebKit 27.2 | Conservó Fiados y su filtro en escritorio y con el perfil de iPhone. | Login en ambos perfiles. | Atrás recuperó una página privada en escritorio. El controlador de Playwright falló durante Adelante. El par completo queda pendiente en ambos perfiles. |
-
-Los tres motores completaron el clic con capacidad retenida, el doble clic con un solo comprobante, la interrupción de preparación por señales de visibilidad y de controlador, la actualización desde el trabajador anterior y el reinicio de Gunicorn. Cada perfil confirmó el acceso de soporte, el tratamiento de avisos históricos y sin destino, y la reapertura de una dirección privada en una pestaña independiente con retorno al login. El POS conservó el importe al cancelar y recuperó el intento incierto con la misma clave. El botón de actualización no produjo un envío de venta adicional. La consulta reconstruida dejó fuera un formulario, un recurso incrustado y atributos activos incluidos en una respuesta sintética.
-
-Las pruebas del trabajador simularon caducidad, repetición, método o ruta incorrectos, otro documento, identificadores contradictorios, reinicio entre preparación y consumo y pérdida de red. La prueba de otro documento con identificadores ausentes usó un referente distinto del emisor. La duplicación y restauración desde los controles nativos quedaron pendientes. La prueba de reapertura automatizada verifica un documento independiente con la cookie de la misma sesión.
-
-El comportamiento de recarga nativa en Firefox y WebKit queda sujeto a la protección estricta. Un cambio de ese requisito necesita aprobación del propietario. Safari en un iPhone físico, la suspensión al cambiar de aplicación y los casos de historial pendientes requieren comprobación en el dispositivo.
+Las pruebas pendientes en dispositivos físicos están descritas en la documentación funcional. El perfil de iPhone corresponde a WebKit en Linux y usa el dispositivo emulado por Playwright.

@@ -1,4 +1,3 @@
-import {prepararSinJavaScript} from "./transporte-web.mjs";
 import assert from "node:assert/strict";
 import {existsSync} from "node:fs";
 import {mkdir} from "node:fs/promises";
@@ -129,7 +128,6 @@ try {
     const sinJS = await contexto(browser, {javaScriptEnabled: false});
     const pageSinJS = await sinJS.newPage();
     await pageSinJS.goto(origin + "/login/");
-    await prepararSinJavaScript(pageSinJS);
     await entrar(pageSinJS, cuentaPersonalizada, "/pos/");
     assert.equal(await pageSinJS.locator("#stockex-bienvenida").isVisible(), false);
     assert.equal(await pageSinJS.getByRole("heading", {name: "Punto de venta", exact: true}).isVisible(), true);

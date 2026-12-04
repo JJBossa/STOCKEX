@@ -42,7 +42,7 @@
                 const resultado = await respuesta.json();
                 if ([200, 409].includes(respuesta.status)
                     && resultado.comprobante === enlace.getAttribute('href')) {
-                    stockexNavegar(enlace.href, {reemplazar: true});
+                    location.replace(enlace.href);
                     return;
                 }
                 if ([400, 409].includes(respuesta.status)) fallo = resultado.error;
