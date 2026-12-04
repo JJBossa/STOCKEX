@@ -112,6 +112,133 @@ async function captura(p, nombre, guardar = true, inicio = true) {
     }
 }
 
+async function pegar(p, destino, texto) {
+    const fuente = p.locator("#stockex-prueba-portapapeles");
+    await p.evaluate(valor => {
+        const campo = document.createElement("textarea");
+        campo.id = "stockex-prueba-portapapeles";
+        campo.value = valor;
+        campo.style.cssText = "position:fixed;inset:0 auto auto 0;opacity:0;pointer-events:none";
+        document.body.append(campo);
+    }, texto);
+    await fuente.press("Control+a");
+    await fuente.press("Control+c");
+    await fuente.evaluate(campo => campo.remove());
+    await destino.press("Control+a");
+    await destino.press("Control+v");
+}
+
+async function comprobarExpresionesInvalidas(p, campo) {
+    await campo.pressSequentially("az-+,@#e");
+    await expect(campo).toHaveValue("");
+    await expect(pos(p, "error")).toContainText("Ingresa");
+    for (const texto of ["-5000", "+5000", "5000,50", "5000.50", "5e3", "5..000", "5 000", "5\n000", "123abc"]) {
+        await pegar(p, campo, texto);
+        await expect(campo).toHaveValue("");
+    }
+}
+
+async function comprobarCamposNumericos(p, nombre, guardar) {
+    const monto = pos(p, "monto");
+    const recibido = pos(p, "recibido");
+    await expect(monto).toHaveAttribute("inputmode", "numeric");
+    await expect(recibido).toHaveAttribute("inputmode", "numeric");
+    await comprobarExpresionesInvalidas(p, monto);
+    await monto.press("Control+Enter");
+    await expect(dialogo(p)).toBeHidden();
+    await monto.pressSequentially("5.00.");
+    await expect(monto).toHaveValue("5.00");
+    await monto.press("Control+Enter");
+    await expect(dialogo(p)).toBeHidden();
+    await monto.press("End");
+    await monto.press("0");
+    await expect(monto).toHaveValue("5.000");
+    await pegar(p, monto, "-5000");
+    await expect(monto).toHaveValue("5.000");
+    assert.deepEqual(await monto.evaluate(c => [c.selectionStart, c.selectionEnd]), [0, 5]);
+    await expect(pos(p, "error")).toContainText("Ingresa pesos enteros");
+    await captura(p, `${nombre}-pegado-rechazado`, guardar);
+
+    await monto.press("Control+x");
+    await expect(monto).toHaveValue("");
+    await monto.press("Control+z");
+    await expect(monto).toHaveValue("5.000");
+    await monto.evaluate(campo => campo.setSelectionRange(0, 0));
+    await monto.press("Delete");
+    await expect(monto).toHaveValue(".000");
+    await monto.press("0");
+    await expect(monto).toHaveValue("0.000");
+    await monto.press("Control+Enter");
+    await expect(dialogo(p)).toBeHidden();
+
+    await pegar(p, monto, "999.999.999.999");
+    await expect(monto).toHaveValue("999.999.999.999");
+    await pegar(p, monto, "10000000000000");
+    await expect(monto).toHaveValue("999.999.999.999");
+    await pegar(p, monto, "5500");
+    await monto.press("Tab");
+    await expect(monto).toHaveValue("5.500");
+    await comprobarExpresionesInvalidas(p, recibido);
+    await monto.press("Control+a");
+    await monto.press("Control+c");
+    await recibido.press("Control+v");
+    await expect(recibido).toHaveValue("5.500");
+    await expect(pos(p, "vuelto")).toHaveText("$0");
+    await pegar(p, recibido, "10.000");
+    await expect(pos(p, "vuelto")).toHaveText("$4.500");
+    await recibido.press("Control+Enter");
+    await comprobarDialogo(p, 5500, "Efectivo");
+    await expect(pos(p, "confirmacion-vuelto")).toHaveText("$4.500");
+    await captura(p, `${nombre}-monto-y-vuelto`, guardar);
+    await p.keyboard.press("Escape");
+    await expect(recibido).toBeFocused();
+    await expect(recibido).toHaveValue("10.000");
+
+    await monto.focus();
+    await monto.evaluate(campo => {
+        campo.setSelectionRange(1, 3);
+        campo.dispatchEvent(new CompositionEvent("compositionstart"));
+        campo.value = "５０００";
+        campo.dispatchEvent(new InputEvent("input", {data: "５０００", isComposing: true}));
+        campo.dispatchEvent(new CompositionEvent("compositionend", {data: "５０００"}));
+    });
+    await expect(monto).toHaveValue("5.500");
+    assert.deepEqual(await monto.evaluate(c => [c.selectionStart, c.selectionEnd]), [1, 3]);
+    await monto.evaluate(campo => {
+        campo.value = "5e3";
+        campo.dispatchEvent(new InputEvent("input", {inputType: "insertReplacementText", data: "5e3"}));
+    });
+    await expect(monto).toHaveValue("5.500");
+    await monto.fill("");
+    await recibido.fill("");
+
+    await elegir(p, "modo-detallada");
+    const buscador = pos(p, "detallada").locator("[data-consulta]");
+    await buscador.pressSequentially("STK04B-0012");
+    await expect(buscador).toHaveValue("STK04B-0012");
+    await p.getByRole("option", {name: /Bebida sintética 12/}).first().click();
+    const cantidad = pos(p, "lineas").locator("input[data-cantidad]");
+    await expect(cantidad).toHaveAttribute("inputmode", "numeric");
+    await cantidad.press("Control+a");
+    await cantidad.pressSequentially("a.-+e,");
+    await expect(cantidad).toHaveValue("1");
+    await pegar(p, cantidad, "2.000");
+    await expect(cantidad).toHaveValue("1");
+    await pegar(p, cantidad, "1000000");
+    await expect(cantidad).toHaveValue("1000000");
+    await pegar(p, cantidad, "1000001");
+    await expect(cantidad).toHaveValue("1000000");
+    await cantidad.press("Backspace");
+    await expect(cantidad).toHaveValue("");
+    await cantidad.press("Control+Enter");
+    await expect(dialogo(p)).toBeHidden();
+    await pegar(p, cantidad, "2");
+    await expect(pos(p, "total")).toHaveText("$2.400");
+    await captura(p, `${nombre}-cantidad-y-sku`, guardar, false);
+    await pos(p, "lineas").getByRole("button", {name: /Quitar/}).click();
+    await elegir(p, "modo-rapida");
+}
+
 async function rapida(p, monto, metodo, atajo) {
     if (metodo) await elegir(p, metodo);
     await pos(p, "monto").fill(String(monto));
@@ -178,7 +305,12 @@ async function sinDesbordes(p, medidas) {
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const caja = await pos(p, "registrar").boundingBox();
     assert.ok(caja.x >= 0 && caja.x + caja.width <= medidas.width);
-    if (medidas.width === 950) assert.ok(caja.y >= 0 && caja.y + caja.height <= 510, JSON.stringify(caja));
+    if (medidas.width === 950) {
+        await expect.poll(async () => {
+            const {y, height} = await pos(p, "registrar").boundingBox();
+            return y >= 0 && y + height <= 510;
+        }).toBe(true);
+    }
 }
 
 async function evaluar(browser, origen, motor) {
@@ -198,6 +330,8 @@ async function evaluar(browser, origen, motor) {
     await expect(panel(p).locator("[data-sin-ventas]")).toBeVisible();
     assert.equal(consultas, 0);
     await captura(p, "07-caja-sin-ventas", guardar);
+    await comprobarCamposNumericos(p, "stk10g1-escritorio", guardar);
+    assert.equal(envios, 0);
 
     await comprobarMetodos(p, 1);
     await pos(p, "registrar").click();
@@ -240,8 +374,8 @@ async function evaluar(browser, origen, motor) {
     });
     assert.equal(confirmadas, 0);
 
-    await pos(p, "recibido").fill("20000");
-    await pos(p, "monto").fill("10000");
+    await pegar(p, pos(p, "recibido"), "20.000");
+    await pegar(p, pos(p, "monto"), "10.000");
     await pos(p, "monto").press("Control+Enter");
     await comprobarDialogo(p, 10000, "Efectivo");
     await expect(pos(p, "confirmacion-recibido")).toHaveText("$20.000");
@@ -259,6 +393,7 @@ async function evaluar(browser, origen, motor) {
     assert.equal(primera.cambio, 10000);
     assert.equal(envios, 1);
     await comprobarTotal(p, 10000, 1);
+    await captura(p, "stk10g1-venta-y-resumen", guardar);
     await expect(ventaNueva(p)).toHaveAttribute("data-venta", String(primera.id));
     await expect(ventaNueva(p)).toContainText("Registrada");
     await captura(p, "03-venta-confirmada", guardar);
@@ -335,7 +470,8 @@ async function evaluar(browser, origen, motor) {
     await panel(p).getByRole("link", {name: "Ver historial de ventas"}).click();
     const consulta = p.locator("#stockex-consulta-operativa");
     await expect(consulta).toBeVisible();
-    await consulta.getByRole("button", {name: "Volver a la operación"}).click();
+    await consulta.getByRole("button", {name: "Volver a la operación"}).press("Enter");
+    await expect(consulta).toBeHidden();
     await expect(pos(p, "monto")).toHaveValue(/4.?300/);
     await pos(p, "monto").fill("");
 
@@ -445,6 +581,7 @@ async function evaluar(browser, origen, motor) {
     await iniciarSesion(m, origen, "pos-vendedor-a");
     await m.goto(origen + "/pos/");
     await comprobarTotal(m, 0, 0);
+    await comprobarCamposNumericos(m, "stk10g1-movil", guardar);
     await rapida(m, 1200, "efectivo");
     await comprobarTotal(m, 1200, 1);
     await comprobarMetodos(m, 2);
@@ -484,6 +621,19 @@ async function evaluar(browser, origen, motor) {
     await comprobarDialogo(m, 6000, "Efectivo");
     await pos(m, "confirmacion-cancelar").click();
     await movil.close();
+
+    for (const [usuario, opciones] of [["pos-vendedor-a", {}], ["pos-administrador", {...dispositivo, isMobile: motor !== "firefox" && isMobile}]]) {
+        const contextoCruzado = await contexto(browser, opciones);
+        const cruzada = await contextoCruzado.newPage();
+        await iniciarSesion(cruzada, origen, usuario);
+        await cruzada.goto(origen + "/pos/");
+        const monto = pos(cruzada, "monto");
+        await monto.pressSequentially("abc-@");
+        await expect(monto).toHaveValue("");
+        await pegar(cruzada, monto, "5.000");
+        await expect(monto).toHaveValue("5.000");
+        await contextoCruzado.close();
+    }
 
     const limitado = await contexto(browser, {viewport: ancho(390)});
     const l = await limitado.newPage();
@@ -544,7 +694,7 @@ async function evaluar(browser, origen, motor) {
     assert.equal(envios, antesDelCierre);
     assert.deepEqual(errores, []);
     await c.close();
-    console.log(`${motor}: venta, foco, fallo de red, idempotencia, respuestas desordenadas, anulación, cambio de caja, historial, temas y tamaños aprobados`);
+    console.log(`${motor} ${browser.version()}: campos numéricos, portapapeles, ambos perfiles, confirmación, idempotencia y regresiones del resumen aprobados`);
 }
 
 if (capturas) await mkdir(capturas, {recursive: true});
