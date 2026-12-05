@@ -662,6 +662,7 @@ async function evaluar(browser, origen, motor) {
     await expect(dialogo(p)).toBeVisible();
     assert.equal(envios, antesDelCierre);
     await otra.goto(origen + "/caja/");
+    await otra.getByRole("button", {name: "Cerrar caja", exact: true}).click();
     await otra.locator("#caja-contado").fill("11700");
     await otra.getByRole("button", {name: "Revisar cierre"}).click();
     await otra.locator("#caja-confirmar").click();
@@ -672,8 +673,8 @@ async function evaluar(browser, origen, motor) {
     await expect(panel(p).locator("[data-total]")).toBeHidden();
     await captura(p, "06-caja-cerrada", guardar);
     await otra.goto(origen + "/caja/");
-    await otra.locator('[name="efectivo_inicial"]').fill("0");
     await otra.getByRole("button", {name: "Abrir caja", exact: true}).click();
+    await otra.locator('[name="efectivo_inicial"]').fill("0");
     await otra.getByRole("dialog").getByRole("button", {name: "Confirmar apertura"}).click();
     await p.bringToFront();
     await comprobarTotal(p, 0, 0);

@@ -2,16 +2,17 @@
 Vistas para sistema de notificaciones en tiempo real
 """
 
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, render
 from django.contrib.auth.decorators import login_required
-from django.http import JsonResponse
+from django.http import JsonResponse, QueryDict
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.urls import Resolver404, resolve
+from django.urls import Resolver404, resolve, reverse
 from django.db.models import Q, F
 from django.utils import timezone
-from urllib.parse import unquote, urlsplit
+from django.utils.html import format_html
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
 from .models import NotificacionUsuario, CuentaPorCobrar, OrdenCompra, Producto
 from .models_soporte import IncidenciaSoporte
 from .utils import es_administrador
@@ -35,6 +36,8 @@ DESTINOS_NOTIFICACIONES = frozenset(
         "centro_notificaciones",
     }
 )
+PARAMETRO_APERTURA = "aviso_abierto"
+MARCADOR_APERTURA = '<meta name="stockex-notificacion-abierta">'
 OBJETOS_NOTIFICACIONES = {
     "consultar_producto": (Producto, "producto_id"),
     "detalle_producto": (Producto, "producto_id"),
@@ -86,7 +89,83 @@ def _destinos_notificaciones(notificaciones):
         for notificacion, pk in entradas:
             if pk in existentes:
                 notificacion.destino = notificacion.url_relacionada
+    for notificacion in notificaciones:
+        if not notificacion.destino:
+            notificacion.enlace = reverse(
+                "detalle_notificacion", args=[notificacion.pk]
+            )
+            continue
+        url = urlsplit(notificacion.destino)
+        parametros = [
+            (clave, valor)
+            for clave, valor in parse_qsl(url.query, keep_blank_values=True)
+            if clave != PARAMETRO_APERTURA
+        ]
+        parametros.append((PARAMETRO_APERTURA, notificacion.pk))
+        notificacion.enlace = url._replace(query=urlencode(parametros)).geturl()
     return notificaciones
+
+
+@login_required
+@require_safe
+@never_cache
+def detalle_notificacion(request, notificacion_id):
+    notificacion = get_object_or_404(
+        notificaciones_visibles(request.user), pk=notificacion_id
+    )
+    if not notificacion.leida:
+        request.stockex_notificacion_abierta = notificacion.pk
+    return render(
+        request, "inventario/detalle_notificacion.html", {"notificacion": notificacion}
+    )
+
+
+def confirmar_destino_notificacion(get_response):
+    """Identifica la apertura en el HTML autorizado y servido correctamente."""
+
+    def responder(request):
+        respuesta = get_response(request)
+        identificador = request.GET.get(PARAMETRO_APERTURA)
+        detalle = getattr(request, "stockex_notificacion_abierta", None)
+        if (
+            not (identificador or detalle)
+            or request.method != "GET"
+            or respuesta.status_code != 200
+            or respuesta.streaming
+            or not respuesta.get("Content-Type", "").startswith("text/html")
+            or not request.user.is_authenticated
+        ):
+            return respuesta
+        if identificador and identificador.isascii() and identificador.isdecimal():
+            if len(identificador) > 19 or not 0 < int(identificador) <= 2**63 - 1:
+                return respuesta
+            notificacion = (
+                notificaciones_visibles(request.user)
+                .filter(pk=identificador, leida=False)
+                .first()
+            )
+            if not notificacion:
+                return respuesta
+            _destinos_notificaciones([notificacion])
+            url = urlsplit(notificacion.enlace)
+            if unquote(url.path) != request.path or QueryDict(url.query) != request.GET:
+                return respuesta
+        elif detalle and not identificador:
+            identificador = detalle
+        else:
+            return respuesta
+        meta = format_html(
+            '<meta name="stockex-notificacion-abierta" content="{}">',
+            reverse("marcar_notificacion_leida", args=[identificador]),
+        )
+        respuesta.content = respuesta.content.replace(
+            MARCADOR_APERTURA.encode(respuesta.charset),
+            meta.encode(respuesta.charset),
+            1,
+        )
+        return respuesta
+
+    return responder
 
 
 def notificaciones_visibles(usuario):
@@ -151,6 +230,7 @@ def _entrada_panel(notificacion):
         "fecha": notificacion.fecha.isoformat(),
         "leida": notificacion.leida,
         "url": notificacion.destino,
+        "enlace": notificacion.enlace,
     }
 
 
@@ -164,6 +244,9 @@ def obtener_notificaciones_api(request):
     vista = request.GET.get("vista")
     if vista == "contador":
         return JsonResponse({"total": pendientes.count()})
+    if vista == "centro":
+        lecturas = visibles.order_by("-fecha", "-pk").values_list("pk", "leida")[:50]
+        return JsonResponse({"total": pendientes.count(), "lecturas": dict(lecturas)})
     if vista == "panel":
         recientes = visibles.only(
             "id", "tipo", "titulo", "fecha", "leida", "url_relacionada"
@@ -194,11 +277,15 @@ def crear_notificaciones_automaticas():
     """Crea notificaciones automáticas para eventos del sistema"""
     from django.contrib.auth.models import User
 
-    admins = User.objects.filter(is_active=True).filter(
-        Q(is_superuser=True) | Q(groups__name='Administrador')
-    ).distinct()
-    admins_cuentas = [u for u in admins if u.has_perm('inventario.view_cuentaporcobrar')]
-    
+    admins = (
+        User.objects.filter(is_active=True)
+        .filter(Q(is_superuser=True) | Q(groups__name="Administrador"))
+        .distinct()
+    )
+    admins_cuentas = [
+        u for u in admins if u.has_perm("inventario.view_cuentaporcobrar")
+    ]
+
     # Notificaciones de cuentas por cobrar vencidas
     cuentas_vencidas = CuentaPorCobrar.objects.filter(
         estado__in=["pendiente", "parcial"], fecha_vencimiento__lt=timezone.now().date()
@@ -209,16 +296,16 @@ def crear_notificaciones_automaticas():
             for admin in admins_cuentas:
                 NotificacionUsuario.objects.get_or_create(
                     usuario=admin,
-                    tipo='cuenta_vencida',
-                    titulo=f'Cuenta por Cobrar Vencida',
-                    mensaje=f'La cuenta #{cuenta.id} del cliente {cuenta.cliente.nombre} está vencida',
-                    url_relacionada=f'/cuentas-cobrar/{cuenta.id}/',
+                    tipo="cuenta_vencida",
+                    titulo="Cuenta por Cobrar Vencida",
+                    mensaje=f"La cuenta #{cuenta.id} del cliente {cuenta.cliente.nombre} está vencida",
+                    url_relacionada=f"/cuentas-cobrar/{cuenta.id}/",
                     defaults={
-                        'leida': False,
-                        'datos_adicionales': {'cuenta_id': cuenta.id}
-                    }
+                        "leida": False,
+                        "datos_adicionales": {"cuenta_id": cuenta.id},
+                    },
                 )
-    
+
     # Notificaciones de stock bajo
     productos_bajo_stock = Producto.objects.filter(
         activo=True, stock__lte=F("stock_minimo"), stock__gt=0
@@ -228,31 +315,26 @@ def crear_notificaciones_automaticas():
         for admin in admins:
             NotificacionUsuario.objects.get_or_create(
                 usuario=admin,
-                tipo='stock_bajo',
-                titulo=f'Stock Bajo: {producto.nombre}',
-                mensaje=f'El producto {producto.nombre} tiene stock bajo ({producto.stock} unidades)',
-                url_relacionada=f'/producto/{producto.id}/',
+                tipo="stock_bajo",
+                titulo=f"Stock Bajo: {producto.nombre}",
+                mensaje=f"El producto {producto.nombre} tiene stock bajo ({producto.stock} unidades)",
+                url_relacionada=f"/producto/{producto.id}/",
                 defaults={
-                    'leida': False,
-                    'datos_adicionales': {'producto_id': producto.id}
-                }
+                    "leida": False,
+                    "datos_adicionales": {"producto_id": producto.id},
+                },
             )
-    
+
     # Notificaciones de órdenes de compra pendientes
-    ordenes_pendientes = OrdenCompra.objects.filter(
-        estado__in=['pendiente', 'parcial']
-    )
-    
+    ordenes_pendientes = OrdenCompra.objects.filter(estado__in=["pendiente", "parcial"])
+
     for orden in ordenes_pendientes:
         for admin in admins:
             NotificacionUsuario.objects.get_or_create(
                 usuario=admin,
-                tipo='orden_pendiente',
-                titulo=f'Orden de Compra Pendiente',
-                mensaje=f'La orden #{orden.numero_orden} está pendiente',
-                url_relacionada=f'/compras/{orden.id}/',
-                defaults={
-                    'leida': False,
-                    'datos_adicionales': {'orden_id': orden.id}
-                }
+                tipo="orden_pendiente",
+                titulo="Orden de Compra Pendiente",
+                mensaje=f"La orden #{orden.numero_orden} está pendiente",
+                url_relacionada=f"/compras/{orden.id}/",
+                defaults={"leida": False, "datos_adicionales": {"orden_id": orden.id}},
             )

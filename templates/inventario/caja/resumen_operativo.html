@@ -1,0 +1,92 @@
+{% load tz ventas_tags %}
+<div class="row g-2 mb-3 stockex-numero">
+    <div class="col-sm-6">
+        <div class="card h-100"><div class="card-body">
+            <h3 class="h6"><i class="bi bi-receipt" aria-hidden="true"></i> Total vendido</h3>
+            <strong class="fs-3 text-break">{{ resumen.total_vigente|clp }}</strong>
+            <p class="mb-0">{{ resumen.cantidad_vigente }} venta{{ resumen.cantidad_vigente|pluralize }} vigente{{ resumen.cantidad_vigente|pluralize }}. Incluye todos los medios de pago.</p>
+        </div></div>
+    </div>
+    <div class="col-sm-6">
+        <div class="card h-100 border-primary"><div class="card-body">
+            <h3 class="h6"><i class="bi bi-cash" aria-hidden="true"></i> Efectivo esperado en caja</h3>
+            <strong class="fs-3 text-break">{{ resumen.efectivo_esperado|clp }}</strong>
+            <p class="mb-0">Dinero en billetes y monedas que debería haber en caja.</p>
+        </div></div>
+    </div>
+</div>
+
+<section aria-labelledby="caja-pagos" class="mb-3">
+    <h3 id="caja-pagos" class="h6">Ventas por método de pago</h3>
+    <dl class="caja-pagos stockex-numero mb-0">
+        {% for nombre, pago in pagos %}
+        <div><dt>{{ nombre }}</dt><dd>{{ pago.importe|clp }} <small class="text-body-secondary">· {{ pago.cantidad }} venta{{ pago.cantidad|pluralize }}</small></dd></div>
+        {% endfor %}
+    </dl>
+</section>
+
+{% if resumen.efectivo_esperado < 0 %}
+<p class="alert alert-warning" role="status">El efectivo esperado es negativo. Revisa los movimientos antes de cerrar la caja.</p>
+{% endif %}
+<section class="caja-detalles" aria-labelledby="caja-titulo-detalles">
+    <h3 class="h6" id="caja-titulo-detalles">Detalles de la caja</h3>
+    <details>
+        <summary>Detalle del efectivo</summary>
+        <dl class="caja-importes stockex-numero">
+            <div><dt>Efectivo inicial</dt><dd>{{ resumen.efectivo_inicial|clp }}</dd></div>
+            <div><dt>Ventas en efectivo</dt><dd>{{ resumen.por_metodo.efectivo.importe|clp }}</dd></div>
+            {% if recibido %}<div><dt>Abonos en efectivo</dt><dd>{{ resumen.abonos.por_metodo.efectivo.importe|clp }}</dd></div>{% endif %}
+            <div><dt>Ingresos adicionales</dt><dd>{{ resumen.ingresos|clp }}</dd></div>
+            <div><dt>Retiros</dt><dd>{{ resumen.retiros|clp }}</dd></div>
+        </dl>
+    </details>
+    <details>
+        <summary>Ingresos y retiros</summary>
+        <dl class="caja-importes stockex-numero">
+            <div><dt>Ingresos ({{ resumen.cantidad_ingresos }})</dt><dd>{{ resumen.ingresos|clp }}</dd></div>
+            <div><dt>Retiros ({{ resumen.cantidad_retiros }})</dt><dd>{{ resumen.retiros|clp }}</dd></div>
+        </dl>
+    </details>
+    {% if recibido %}
+    <details>
+        <summary>Abonos recibidos</summary>
+        <dl class="caja-importes stockex-numero">
+            <div><dt>Total ({{ resumen.abonos.cantidad }})</dt><dd>{{ resumen.abonos.importe|clp }}</dd></div>
+            {% for metodo, cobros, abonos in recibido %}
+            <div><dt>{{ metodo }} ({{ abonos.cantidad }})</dt><dd>{{ abonos.importe|clp }}</dd></div>
+            {% endfor %}
+        </dl>
+    </details>
+    {% endif %}
+    <details>
+        <summary>Ventas anuladas</summary>
+        <dl class="caja-importes stockex-numero">
+            <div><dt>Ventas anuladas ({{ resumen.cantidad_anulada }})</dt><dd>{{ resumen.monto_anulado|clp }}</dd></div>
+        </dl>
+    </details>
+    {% if recibido %}
+    <details>
+        <summary>Detalle de ventas y cobros</summary>
+        <p>Pago inmediato {{ resumen.ventas_directas.importe|clp }} ({{ resumen.ventas_directas.cantidad }}) · Fiados {{ resumen.fiados.importe|clp }} ({{ resumen.fiados.cantidad }})</p>
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Cobros por método de pago">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th scope="col">Método</th><th scope="col" class="text-end">Ventas directas</th><th scope="col" class="text-end">Abonos</th><th scope="col" class="text-end">Total recibido</th></tr></thead>
+                <tbody>
+                    {% for metodo, cobros, abonos in recibido %}
+                    <tr><th scope="row">{{ metodo }}</th><td class="text-end">{{ cobros.ventas_directas|clp }}</td><td class="text-end">{{ cobros.abonos|clp }} ({{ abonos.cantidad }})</td><td class="text-end">{{ cobros.total|clp }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+    {% endif %}
+    <details>
+        <summary>Información de apertura</summary>
+        <p>Sesión #{{ sesion.pk }} · Abierta por <strong>{{ sesion.abierta_por.get_username }}</strong></p>
+        {% if sesion.observaciones_apertura %}<p class="text-break">{{ sesion.observaciones_apertura }}</p>{% endif %}
+    </details>
+    <details>
+        <summary>Movimientos de caja</summary>
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'caja_listado_movimientos' sesion.pk %}">Ver movimientos</a>
+    </details>
+</section>

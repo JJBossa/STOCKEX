@@ -21,11 +21,20 @@ CLASIFICACIONES = {
 METODOS = dict(Venta.METODO_PAGO_CHOICES)
 
 
-def pagos_resumen(resumen):
+def pagos_resumen(resumen, *, operativo=False):
     return [
-        (METODOS.get(metodo, "Otros históricos"), pago)
+        (
+            (
+                "Fiado"
+                if operativo and metodo == "credito"
+                else METODOS.get(metodo, "Otros históricos")
+            ),
+            pago,
+        )
         for metodo, pago in resumen["por_metodo"].items()
-        if metodo not in {"credito", "mixto"} or pago["cantidad"]
+        if metodo not in {"credito", "mixto"}
+        or pago["cantidad"]
+        or (operativo and metodo == "credito")
     ]
 
 

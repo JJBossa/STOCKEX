@@ -376,4 +376,9 @@ urlpatterns += [
         views_correo_documentos.recuperar,
         name="recuperar_correo_documento",
     ),
+    path(
+        "notificaciones/<int:notificacion_id>/ver/",
+        views_notificaciones.detalle_notificacion,
+        name="detalle_notificacion",
+    ),
 ]

@@ -1,3 +1,4 @@
+import {DIGITOS, FORMATO_CLP, enteroPositivo, restringirEntradaNumerica} from "./entrada-numerica.js";
 import {recuperacion} from "./recuperacion-web.js";
 import {uuidV4} from "./solicitud-financiera.js";
 import {avisarCambioVentasCaja} from "./cambios-ventas-caja.js";
@@ -14,9 +15,6 @@ const MAX_MONTO = 999_999_999_999;
 const MAX_SUBTOTAL = 9_999_999_999;
 const MAX_LINEAS = 100;
 const MAX_CANTIDAD = 1_000_000;
-const DIGITOS = /^\d+$/;
-const FORMATO_CLP = /^(?:\d+|\d{1,3}(?:\.\d{3})+)$/;
-const GRUPO_CLP_EN_EDICION = /^\d{1,3}(?:\.\d{3})*\.\d{0,3}$/;
 const UUID_V4 = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 const rechazosDefinitivos = new Map([
     [400, new Set([
@@ -30,10 +28,6 @@ const rechazosDefinitivos = new Map([
     [415, new Set(["tipo_de_contenido_invalido"])],
 ]);
 
-function enteroPositivo(valor, maximo) {
-    return Number.isSafeInteger(valor) && valor > 0 && valor <= maximo;
-}
-
 function montoCL(texto) {
     if (!FORMATO_CLP.test(texto)) return null;
     const monto = Number(texto.replaceAll(".", ""));
@@ -43,93 +37,6 @@ function montoCL(texto) {
 function cantidadPositiva(texto) {
     const cantidad = Number(texto);
     return DIGITOS.test(texto) && enteroPositivo(cantidad, MAX_CANTIDAD) ? cantidad : null;
-}
-
-function restringirEntradaNumerica(entrada, {conMiles = false, avisar, actualizar}) {
-    const patron = conMiles ? FORMATO_CLP : DIGITOS;
-    const maximo = conMiles ? MAX_MONTO : MAX_CANTIDAD;
-    let anterior, componiendo;
-
-    function permitido(texto, tipo = "", dato = "") {
-        if (texto.length > entrada.maxLength) return false;
-        const valor = Number(conMiles ? texto.replaceAll(".", "") : texto);
-        if (valor !== 0 && !enteroPositivo(valor, maximo)) return false;
-        if (texto === "" || patron.test(texto)) return true;
-        if (!conMiles) return false;
-        // Borrar o deshacer puede dejar temporalmente un grupo incompleto.
-        if (tipo.startsWith("delete") || tipo.startsWith("history")) return /^[\d.]+$/.test(texto);
-        if (tipo !== "insertText") return false;
-        if (dato === ".") return GRUPO_CLP_EN_EDICION.test(texto);
-        return DIGITOS.test(dato) && /^\d{0,3}(?:\.\d{0,3})+$/.test(texto);
-    }
-
-    function recordar() {
-        if (componiendo) return;
-        anterior = {
-            valor: entrada.value,
-            inicio: entrada.selectionStart,
-            fin: entrada.selectionEnd,
-            direccion: entrada.selectionDirection,
-        };
-    }
-
-    const insertar = texto => entrada.value.slice(0, entrada.selectionStart)
-        + texto + entrada.value.slice(entrada.selectionEnd);
-
-    function rechazar(evento) {
-        evento.preventDefault();
-        avisar(true);
-    }
-
-    function comprobarCambio(tipo, dato) {
-        const actual = entrada.value;
-        // WebKit puede exponer un salto de línea interno al borrar después de deshacer un corte.
-        const texto = tipo.startsWith("delete") ? actual.replaceAll("\n", "") : actual;
-        if (!permitido(texto, tipo, dato)) {
-            entrada.value = anterior.valor;
-            entrada.setSelectionRange(anterior.inicio, anterior.fin, anterior.direccion);
-            avisar(true);
-            return;
-        }
-        if (texto !== actual) {
-            const posicion = indice => actual.slice(0, indice).replaceAll("\n", "").length;
-            const inicio = posicion(entrada.selectionStart);
-            const fin = posicion(entrada.selectionEnd);
-            const direccion = entrada.selectionDirection;
-            entrada.value = texto;
-            entrada.setSelectionRange(inicio, fin, direccion);
-        }
-        recordar();
-        avisar(false);
-        actualizar();
-    }
-
-    recordar();
-    for (const tipo of ["focus", "select", "keydown"]) entrada.addEventListener(tipo, recordar);
-    entrada.addEventListener("beforeinput", evento => {
-        if (componiendo || evento.isComposing) return;
-        recordar();
-        const tipo = evento.inputType ?? "";
-        const dato = evento.data ?? evento.dataTransfer?.getData("text/plain");
-        if (evento.cancelable && tipo.startsWith("insert") && dato != null
-            && !permitido(insertar(dato), tipo, dato)) rechazar(evento);
-    });
-    entrada.addEventListener("paste", evento => {
-        recordar();
-        const texto = evento.clipboardData?.getData("text/plain");
-        if (texto != null && (!permitido(texto) || !permitido(insertar(texto)))) rechazar(evento);
-    });
-    entrada.addEventListener("input", evento => {
-        if (!componiendo && !evento.isComposing) comprobarCambio(evento.inputType ?? "", evento.data ?? "");
-    });
-    entrada.addEventListener("compositionstart", () => {
-        recordar();
-        componiendo = true;
-    });
-    entrada.addEventListener("compositionend", () => {
-        componiendo = false;
-        comprobarCambio("", "");
-    });
 }
 
 function subtotalLinea(linea, precio = linea.precio) {
@@ -427,7 +334,7 @@ async function montarPuntoVenta(raiz) {
         const entrada = fila.querySelector("[data-cantidad]");
         const linea = {id, nombre, precio, cantidad, fila, entrada, indisponible: false};
         entrada.value = cantidad;
-        restringirEntradaNumerica(entrada, {
+        restringirEntradaNumerica(entrada, {maximo: MAX_CANTIDAD,
             avisar: avisoNumerico("Ingresa una cantidad entera sin separadores, hasta 1.000.000."),
             actualizar() {
                 linea.cantidad = cantidadPositiva(entrada.value);
@@ -957,7 +864,7 @@ async function montarPuntoVenta(raiz) {
     const avisarMonto = avisoNumerico("Ingresa pesos enteros. Usa puntos solo para separar miles, como en 5.000.");
     for (const entrada of [monto, recibido]) {
         restringirEntradaNumerica(entrada, {
-            conMiles: true,
+            conMiles: true, maximo: MAX_MONTO,
             avisar: avisarMonto,
             actualizar() {
                 entrada.removeAttribute("aria-invalid");

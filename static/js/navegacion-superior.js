@@ -13,6 +13,8 @@
     const canal = typeof BroadcastChannel === "function" ? new BroadcastChannel("stockex-notificaciones") : null;
     let contadorPendiente = campana.dataset.totalInicial === undefined;
     let panelPendiente = false;
+    let centroPendiente = false;
+    const centro = document.querySelector("#stockex-notificaciones");
     let solicitud;
     const sesionPendiente = "data-stockex-sesion-pendiente";
 
@@ -35,15 +37,8 @@
         const entradas = notificaciones.map(notificacion => {
             const item = document.createElement("li");
             const enlace = document.createElement("a");
-            const destino = new URL(todas.href);
-            destino.hash = Number.isSafeInteger(notificacion.id) ? `notif-${notificacion.id}` : "";
-            const ruta = notificacion.url;
-            if (typeof ruta === "string" && ruta.startsWith("/") && !ruta.startsWith("//") && !ruta.includes("\\")) {
-                const interno = new URL(ruta, location.origin);
-                enlace.href = interno.origin === location.origin ? interno.href : destino.href;
-            } else {
-                enlace.href = destino.href;
-            }
+            const destino = new URL(notificacion.enlace || todas.href, location.origin);
+            enlace.href = destino.origin === location.origin ? destino.href : todas.href;
             enlace.className = "dropdown-item stockex-notification-item";
             enlace.setAttribute("data-consulta-operativa", "");
             const titulo = document.createElement("span");
@@ -68,11 +63,13 @@
 
     async function cargar() {
         if (solicitud || document.hidden || document.body.hasAttribute(sesionPendiente)) return;
-        const vista = abierto() && panelPendiente ? "panel" : (contadorPendiente ? "contador" : "");
+        const vista = abierto() && panelPendiente ? "panel"
+            : centroPendiente ? "centro" : contadorPendiente ? "contador" : "";
         if (!vista) return;
         const control = new AbortController();
         solicitud = {control, vista};
         contadorPendiente = false;
+        if (vista === "centro") centroPendiente = false;
         if (vista === "panel") {
             panelPendiente = false;
             estado.textContent = "Cargando notificaciones…";
@@ -92,6 +89,9 @@
             if (control.signal.aborted) return;
             if (!Number.isSafeInteger(datos.total) || datos.total < 0) throw new Error("Contador inválido");
             if (vista === "panel") mostrarRecientes(datos.notificaciones);
+            if (vista === "centro") {
+                document.dispatchEvent(new CustomEvent("stockex:notificaciones-centro", {detail: datos}));
+            }
             mostrarTotal(datos.total);
         } catch {
             if (control.signal.aborted) return;
@@ -117,6 +117,7 @@
         if (document.hidden) {
             if (solicitud) {
                 contadorPendiente = true;
+                if (solicitud.vista === "centro") centroPendiente = true;
                 solicitud.control.abort();
             }
             if (abierto()) {
@@ -131,24 +132,23 @@
     function invalidarContador() {
         solicitud?.control.abort();
         contadorPendiente = true;
+        centroPendiente = Boolean(centro);
         if (abierto()) panelPendiente = true;
         cargar();
     }
 
     document.addEventListener("stockex:notificaciones-actualizadas", evento => {
-        solicitud?.control.abort();
-        contadorPendiente = false;
-        mostrarTotal(evento.detail);
-        if (abierto()) actualizarPanel();
-        // Las otras pestañas reciben una señal sin datos y consultan bajo su propia sesión.
+        if (evento.detail.total !== null) mostrarTotal(evento.detail.total);
+        invalidarContador();
+        // Cada pestaña consulta el estado bajo su propia sesión.
         canal?.postMessage("actualizar");
     });
-    document.addEventListener("stockex:notificaciones-inciertas", () => {
-        solicitud?.control.abort();
-        mostrarTotal(null);
-    });
+    document.addEventListener("stockex:notificaciones-inciertas", invalidarContador);
     canal?.addEventListener("message", evento => {
-        if (evento.data === "actualizar") invalidarContador();
+        if (evento.data === "actualizar") {
+            document.dispatchEvent(new Event("stockex:notificaciones-invalidacion"));
+            invalidarContador();
+        }
     });
     window.addEventListener("pageshow", evento => {
         if (evento.persisted) invalidarContador();

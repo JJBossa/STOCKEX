@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token }}">
     {% if user.is_authenticated %}
+    <meta name="stockex-notificacion-abierta">
     <meta name="stockex-recuperacion" content="{% clave_recuperacion_web user %}">
     {% include "navegacion/verificacion_sesion_meta.html" %}
     <link rel="stylesheet" href="{% static 'css/sesion-web.css' %}">
@@ -20,7 +21,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css"
           integrity="sha384-QuGBSgV5Im3DzL2z+8Ko9/hqNy/N0O7zwvXAtfd1MvPKWa/UbeLV65cfm4BV5Wgq" crossorigin="anonymous">
     <link rel="stylesheet" href="{% static 'css/design-tokens.css' %}">
-    <link rel="stylesheet" href="{% static 'css/main.css' %}?v=stk10e4d">
+    <link rel="stylesheet" href="{% static 'css/main.css' %}?v=stk10h">
     <link rel="stylesheet" href="{% static 'css/accesibilidad.css' %}">
     {% seccion_stockex request.resolver_match es_administrador_nav as seccion %}
     {% block extra_css %}{% endblock %}
@@ -49,6 +50,12 @@
         <div class="stockex-workspace">
             {% include "navegacion/superior.html" %}
             <main id="main-content" class="main-container" tabindex="-1">
+                {% if user.is_authenticated %}
+                <div id="stockex-aviso-lectura" class="alert alert-warning" hidden>
+                    <span role="status">No se pudo confirmar la lectura de la notificación.</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary ms-2">Reintentar lectura</button>
+                </div>
+                {% endif %}
                 {% if messages %}
                     {% for message in messages %}
                         {% include "retroalimentacion/aviso.html" with nivel=message.level_tag texto=message cerrar=True only %}
@@ -73,6 +80,7 @@
         <dialog id="stockex-consulta-operativa" class="stockex-confirmacion stockex-consulta-operativa" aria-labelledby="stockex-consulta-titulo">
             <h2 id="stockex-consulta-titulo" class="stockex-dialogo-titulo h5">Consulta</h2>
             <p data-consulta-estado role="status" class="mb-0"></p>
+            <button type="button" class="btn btn-sm btn-outline-secondary align-self-start" data-consulta-reintentar-lectura hidden>Reintentar lectura</button>
             <div data-consulta-contenido class="stockex-dialogo-cuerpo"></div>
             <form method="dialog" class="stockex-dialogo-acciones">
                 <button type="button" class="btn btn-outline-secondary" data-consulta-abrir>Abrir página completa</button>
@@ -88,9 +96,12 @@
     <script src="{% static 'js/busqueda-global.js' %}?v=stk10e4d"></script>
     <script src="{% static 'js/plazo-web.js' %}"></script>
     {% if user.is_authenticated %}
-    <script src="{% static 'js/consulta-operativa.js' %}?v=stk10e4d-recarga"></script>
+    <script src="{% static 'js/consulta-operativa.js' %}?v=stk10h"></script>
     {% endif %}
-    {% if user.is_authenticated %}<script src="{% static 'js/navegacion-superior.js' %}?v=stk10e4d" defer></script>{% endif %}
+    {% if user.is_authenticated %}
+    <script src="{% static 'js/notificaciones.js' %}?v=stk10h" defer></script>
+    <script src="{% static 'js/navegacion-superior.js' %}?v=stk10h" defer></script>
+    {% endif %}
     {% include "navegacion/retirar_trabajador_sesion.html" %}
     {% block extra_js %}{% endblock %}
 </body>
