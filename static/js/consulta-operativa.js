@@ -2,16 +2,18 @@ const stockexConsultarOperacion = (() => {
     const dialogo = document.getElementById("stockex-consulta-operativa");
     const contenido = dialogo.querySelector("[data-consulta-contenido]");
     const estado = dialogo.querySelector("[data-consulta-estado]");
+    const reintentarLectura = dialogo.querySelector("[data-consulta-reintentar-lectura]");
     const abrir = dialogo.querySelector("[data-consulta-abrir]");
     const etiquetas = new Set("article b blockquote br caption code dd div dl dt em h1 h2 h3 h4 h5 h6 hr li ol p pre section small span strong table tbody td th thead time tr ul".split(" "));
     const omitir = "audio, base, button, dialog, embed, form, iframe, input, link, math, meta, noscript, object, script, select, style, svg, template, textarea, video, [hidden]";
     // Estas son vistas GET de lectura. El resto de los enlaces sólo se muestra como texto.
     const rutas = [
         /^\/(?:dashboard\/|dashboard-usuario\/|notificaciones\/|caja\/|cotizaciones\/|fiados\/|cuentas-cobrar\/|compras\/|productos\/)?$/,
+        /^\/notificaciones\/\d+\/ver\/$/,
         /^\/ayuda\/(?:(?:mesa|mis-reportes)\/(?:[0-9a-f-]{36}\/)?)?$/i,
         /^\/(?:ventas\/(?:\d+\/)?|productos?\/\d+\/|cuentas-cobrar\/\d+\/|compras\/\d+\/|fiados\/gestion\/cuentas\/\d+\/)$/,
     ];
-    let origen, destino, peticion;
+    let origen, destino, peticion, lecturaPendiente;
 
     function destinoLectura(href, base) {
         if (!href) return null;
@@ -46,12 +48,24 @@ const stockexConsultarOperacion = (() => {
         return copia;
     }
 
+    async function confirmarLectura(actual) {
+        if (!lecturaPendiente) return;
+        const confirmada = await stockexNotificaciones.marcar(lecturaPendiente);
+        if (actual !== peticion || actual.signal.aborted || !dialogo.open) return;
+        reintentarLectura.hidden = confirmada;
+        estado.textContent = confirmada ? "" : "No se pudo confirmar la lectura de la notificación.";
+    }
+
+    reintentarLectura.addEventListener("click", () => confirmarLectura(peticion));
+
     async function consultar(url) {
         peticion?.abort();
         const actual = new AbortController();
         peticion = actual;
         destino = url;
         contenido.replaceChildren();
+        lecturaPendiente = null;
+        reintentarLectura.hidden = true;
         estado.textContent = "Cargando consulta…";
         try {
             const respuesta = await fetch(url, {
@@ -65,13 +79,15 @@ const stockexConsultarOperacion = (() => {
             const pagina = document.createElement("template");
             pagina.innerHTML = await respuesta.text();
             const seccion = pagina.content.querySelector("#main-content");
-            if (actual.signal.aborted) return;
+            if (actual.signal.aborted || !dialogo.open) return;
             if (!seccion) throw new Error("Página sin contenido de consulta");
             const ancla = url.hash && pagina.content.getElementById(url.hash.slice(1));
             const vista = ancla && seccion.contains(ancla) ? ancla : seccion;
             estado.textContent = "";
             contenido.replaceChildren(copiar(vista, url));
             contenido.scrollTop = 0;
+            lecturaPendiente = pagina.content.querySelector('meta[name="stockex-notificacion-abierta"]')?.content;
+            confirmarLectura(actual);
         } catch {
             if (!actual.signal.aborted) estado.textContent = "No pudimos cargar la consulta. Cierra y vuelve a intentar.";
         }
@@ -106,7 +122,7 @@ const stockexConsultarOperacion = (() => {
                 panel.hide();
             });
         }
-        dialogo.showModal();
+        if (!dialogo.open) dialogo.showModal();
         consultar(lectura);
     };
 })();

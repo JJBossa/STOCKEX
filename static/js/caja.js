@@ -1,7 +1,8 @@
 import {recuperacion} from "./recuperacion-web.js";
 import {recortar, uuidV4} from "./solicitud-financiera.js";
 import {mostrarErrorCampo} from "./validacion-formularios.js";
-import {avisarCambioVentasCaja} from "./cambios-ventas-caja.js";
+import {FORMATO_CLP, restringirEntradaNumerica} from "./entrada-numerica.js";
+import {avisarCambioVentasCaja, escucharCambiosVentasCaja} from "./cambios-ventas-caja.js";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const idValido = valor => /^[1-9][0-9]{0,18}$/.test(String(valor));
@@ -9,6 +10,15 @@ const fechaValida = valor => typeof valor === "string" && Number.isFinite(Date.p
 const moneda = new Intl.NumberFormat("es-CL", {style: "currency", currency: "CLP"});
 const numero = new Intl.NumberFormat("es-CL");
 const clasificaciones = {cuadrada: "Caja cuadrada", faltante: "Faltante", sobrante: "Sobrante"};
+const conciliaciones = {cuadrada: "Tu caja está cuadrada", faltante: "Falta dinero en caja", sobrante: "Sobra dinero en caja"};
+const accionesMovimiento = {
+    ingreso: {titulo: "Ingresar dinero", consecuencia: "Este importe se sumará al efectivo de caja."},
+    retiro: {titulo: "Retirar dinero", consecuencia: "Este importe se descontará del efectivo de caja."},
+};
+const mensajesConfirmacion = {
+    apertura: "¡Caja abierta exitosamente!", ingreso: "Ingreso registrado correctamente",
+    retiro: "Retiro registrado correctamente", cierre: "¡Caja cerrada exitosamente!",
+};
 const clasificar = diferencia => diferencia === 0n ? "cuadrada" : diferencia < 0n ? "faltante" : "sobrante";
 const operaciones = {apertura: "Apertura", ingreso: "Ingreso", retiro: "Retiro", cierre: "Cierre"};
 const mensajesProcesamiento = {
@@ -27,7 +37,7 @@ const rechazos = new Map([
 
 function leerImporte(campo, minimo) {
     const texto = campo.value.trim();
-    if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(texto)) return null;
+    if (!FORMATO_CLP.test(texto)) return null;
     const monto = Number(texto.replaceAll(".", ""));
     return Number.isSafeInteger(monto) && monto >= minimo && monto <= Number(campo.dataset.maximo)
         ? monto : null;
@@ -111,11 +121,20 @@ async function montarCaja(raiz) {
     let comparar = null;
     let propuesta = null;
     let almacenamientoDisponible = true;
+    let movimientoTipo;
+    let controlConsulta;
+    let consultaPendiente = false;
+    let demora;
+    let focoTrasConsulta;
+    const sesionPendiente = () => document.body.hasAttribute("data-stockex-sesion-pendiente");
+    const accion = nombre => resumen.querySelector(`[data-caja-accion="${nombre}"]`);
+    const tituloEstado = () => resumen.querySelector("#caja-titulo-estado");
 
     function leerEstado(contenedor) {
         const datos = JSON.parse(contenedor.querySelector("#caja-datos-estado").textContent);
         if (datos.cuenta !== cuenta || typeof datos.abierta !== "boolean"
-            || (datos.id && (!idValido(datos.id) || !uuid.test(datos.huella) || !Array.isArray(datos.metricas)))) {
+            || (datos.id && (!datos.abierta || !idValido(datos.id) || !uuid.test(datos.huella)
+                || !/^-?\d+$/.test(datos.esperado) || !Array.isArray(datos.metricas)))) {
             throw new Error("Estado de caja inválido");
         }
         return datos;
@@ -135,24 +154,63 @@ async function montarCaja(raiz) {
     function mostrarDiferencia() {
         if (!contado) return;
         const diferencia = diferenciaActual();
+        elemento("esperado").textContent = estado.id ? moneda.format(BigInt(estado.esperado)) : "—";
         elemento("diferencia").textContent = diferencia === null ? "—"
-            : `${clasificaciones[clasificar(diferencia)]} · ${moneda.format(diferencia)}`;
+            : `${conciliaciones[clasificar(diferencia)]} · ${moneda.format(diferencia)}`;
         elemento("observaciones-cierre").required = diferencia !== null && diferencia !== 0n;
     }
 
     function mostrarEstado() {
+        const bloqueada = ocupado || requiereActualizar || sesionPendiente()
+            || !almacenamientoDisponible || pendientes.size > 0;
+        for (const boton of resumen.querySelectorAll("[data-caja-accion]")) {
+            boton.disabled = bloqueada || (boton.dataset.cajaAccion === "cierre" && comparar !== null);
+        }
+        const pos = resumen.querySelector("[data-caja-pos]");
+        if (pos) pos.hidden = requiereActualizar;
         for (const formulario of formularios) {
             const operacion = formulario.dataset.operacion;
-            const apertura = operacion === "apertura";
-            const panel = elemento(operacion);
-            panel.hidden = apertura ? estado.abierta : !estado.id;
-            if (!apertura) panel.querySelector("[data-sesion]").textContent = estado.id ?? "";
-            formulario.querySelector("fieldset").disabled = panel.hidden || ocupado
-                || requiereActualizar || !almacenamientoDisponible || pendientes.size > 0
+            const deshabilitada = bloqueada || (operacion === "apertura" ? estado.abierta : !estado.id)
                 || (operacion === "cierre" && comparar !== null);
+            formulario.querySelector("fieldset").disabled = deshabilitada;
+            formulario.querySelector("[type=submit]").disabled = deshabilitada;
         }
+        if (dialogo?.open) elemento("confirmar").disabled = bloqueada;
         elemento("actualizar").setAttribute("aria-disabled", String(ocupado));
+        elemento("reintentar-estado").disabled = ocupado;
         mostrarDiferencia();
+    }
+
+    function volverAlEstado(nombre) {
+        const destino = accion(nombre);
+        if (destino && !destino.disabled) destino.focus({preventScroll: true});
+        else {
+            const titulo = tituloEstado();
+            titulo.tabIndex = -1;
+            titulo.focus({preventScroll: true});
+        }
+    }
+
+    function abrirFormulario(tipo) {
+        const movimiento = accionesMovimiento[tipo];
+        const panel = elemento(movimiento ? "movimiento" : tipo);
+        if (movimiento) {
+            if (movimientoTipo && movimientoTipo !== tipo) panel.querySelector("form").reset();
+            movimientoTipo = tipo;
+            elemento("titulo-movimiento").textContent = movimiento.titulo;
+            elemento("consecuencia-movimiento").textContent = movimiento.consecuencia;
+            panel.querySelector("[type=submit]").textContent = `Confirmar ${tipo}`;
+        }
+        if (!panel.open) panel.showModal();
+    }
+
+    resumen.addEventListener("click", evento => {
+        const boton = evento.target.closest("[data-caja-accion]");
+        if (boton && !boton.disabled) abrirFormulario(boton.dataset.cajaAccion);
+    });
+    for (const boton of raiz.querySelectorAll("[data-caja-cancelar]")) {
+        const panel = boton.closest("dialog");
+        boton.addEventListener("click", () => panel.close());
     }
 
     function boton(etiqueta, accion, estilo) {
@@ -180,12 +238,13 @@ async function montarCaja(raiz) {
                 const pedido = JSON.parse(intento.cuerpo);
                 const importe = pedido.efectivo_inicial ?? pedido.importe ?? pedido.efectivo_contado;
                 const sesion = intento.sesion ? ` · Sesión #${intento.sesion}` : "";
-                detalle.textContent = `${operaciones[operacion]}${sesion} · ${moneda.format(importe)} · `
-                    + (intento.conflicto ? "Clave en conflicto. Revisa los registros." : "Resultado sin confirmar.");
+                const resultado = intento.confirmada ? "Operación confirmada. Queda una copia guardada."
+                    : intento.conflicto ? "Clave en conflicto. Revisa los registros." : "Resultado sin confirmar.";
+                detalle.textContent = `${operaciones[operacion]}${sesion} · ${moneda.format(importe)} · ${resultado}`;
             }
             const acciones = document.createElement("div");
             acciones.className = "d-flex flex-wrap gap-2";
-            if (intento && !intento.conflicto) {
+            if (intento && !intento.conflicto && !intento.confirmada) {
                 acciones.append(boton("Reintentar", () => enviar(intento, true), "btn-primary"));
             }
             acciones.append(boton("Resolver tras revisar", () => reconciliar(operacion), "btn-outline-secondary"));
@@ -282,42 +341,97 @@ async function montarCaja(raiz) {
         elemento("cambios").focus();
     }
 
-    async function obtenerResumen() {
+    async function obtenerResumen(control) {
         const respuesta = await fetch(raiz.dataset.resumen, {
-            credentials: "same-origin", redirect: "error", signal: stockexSignal(12_000),
+            credentials: "same-origin", cache: "no-store", redirect: "error",
+            signal: stockexSignal(12_000, control.signal),
         });
         if (!respuesta.ok) throw new Error("Consulta rechazada");
         const documento = new DOMParser().parseFromString(await respuesta.text(), "text/html");
+        if (control.signal.aborted) return;
         const fragmento = documento.querySelector("[data-estado-caja]");
         const nuevo = leerEstado(fragmento);
         const otraSesion = nuevo.id !== estado.id;
+        const revisionCambiada = propuesta && (otraSesion || propuesta.datos.huella !== nuevo.huella);
+        const detalleAbierto = [...resumen.querySelectorAll(".caja-detalles details")].map(detalle => detalle.open);
+        focoTrasConsulta = document.activeElement?.dataset.cajaAccion ?? focoTrasConsulta;
         estado = nuevo;
         resumen.replaceChildren(fragmento);
+        if (revisionCambiada) {
+            if (!otraSesion) {
+                comparar = {sesion: propuesta.sesion, cuerpo: JSON.stringify(propuesta.datos), metricas: propuesta.metricas};
+            }
+            propuesta = null;
+            dialogo.close();
+        }
         if (otraSesion) {
             for (const formulario of formularios) {
-                if (formulario.dataset.operacion !== "apertura") formulario.reset();
+                if (formulario.dataset.operacion === "apertura") continue;
+                formulario.closest("dialog").close();
+                limpiarFormulario(formulario);
             }
-            if (elemento("cambios")) elemento("cambios").hidden = true;
+            if (contado) elemento("cambios").hidden = true;
+        } else {
+            resumen.querySelectorAll(".caja-detalles details").forEach((detalle, indice) => {
+                detalle.open = detalleAbierto[indice] ?? false;
+            });
         }
         if (comparar) {
             if (estado.id === comparar.sesion) {
                 const datos = JSON.parse(comparar.cuerpo);
-                contado.value = String(datos.efectivo_contado);
+                contado.value = numero.format(datos.efectivo_contado);
                 elemento("observaciones-cierre").value = datos.observaciones;
+                abrirFormulario("cierre");
                 mostrarCambios(comparar.metricas);
             } else {
-                avisar(`La sesión #${comparar.sesion} ya no está activa. Consulta el historial de cierres.`);
+                avisar("Esta caja ya no está activa. Puedes consultar el resultado en el historial si tienes acceso.");
             }
             comparar = null;
         }
         requiereActualizar = false;
+        elemento("recuperar-estado").hidden = true;
+        if (contado) elemento("exito-estado").hidden = true;
     }
 
-    async function refrescar(mensajeError) {
+    function programarConsulta() {
+        clearTimeout(demora);
+        if (!consultaPendiente || ocupado || document.hidden || sesionPendiente()) return;
+        demora = setTimeout(actualizar, 100);
+    }
+
+    function solicitarConsulta(tipo) {
+        consultaPendiente = true;
+        if (tipo === "caja") requiereActualizar = true;
+        controlConsulta?.abort();
+        mostrarEstado();
+        programarConsulta();
+    }
+
+    async function refrescar() {
+        consultaPendiente = false;
+        const control = new AbortController();
+        controlConsulta = control;
         try {
-            await obtenerResumen();
+            await obtenerResumen(control);
         } catch {
-            avisar(mensajeError);
+            if (control.signal.aborted) return;
+            const texto = "No se pudo verificar el estado de la caja. Reintenta la consulta.";
+            elemento("estado-mensaje").textContent = texto;
+            elemento("recuperar-estado").hidden = false;
+            if (requiereActualizar) {
+                const modal = raiz.querySelector("dialog[open]:not(#caja-exito)");
+                if (modal) {
+                    propuesta = null;
+                    modal.close();
+                    focoTrasConsulta = "reintentar-estado";
+                }
+            }
+            if (elemento("exito")?.open) {
+                elemento("exito-estado").textContent = "El cierre está confirmado. Queda por verificar el estado actual de la caja.";
+                elemento("exito-estado").hidden = false;
+            }
+        } finally {
+            controlConsulta = null;
         }
     }
 
@@ -325,28 +439,54 @@ async function montarCaja(raiz) {
         ocupado = valor;
         mostrarEstado();
         mostrarPendientes();
+        if (!ocupado) {
+            if (focoTrasConsulta === "reintentar-estado") elemento("reintentar-estado").focus();
+            else if (focoTrasConsulta && document.activeElement === document.body) volverAlEstado(focoTrasConsulta);
+            focoTrasConsulta = null;
+            programarConsulta();
+        }
     }
 
     async function actualizar(evento) {
         evento?.preventDefault();
-        if (ocupado) return;
-        avisar("");
+        if (ocupado || sesionPendiente()) return;
         establecerOcupado(true);
-        await refrescar("No se pudo actualizar el resumen. Vuelve a pulsar Actualizar.");
+        await refrescar();
         establecerOcupado(false);
     }
 
-    function mostrarCierre(resultado, instantanea) {
-        if (raiz.dataset.detalle) {
-            location.assign(destino(raiz.dataset.detalle, resultado.id));
-            return;
+    function presentarEstadoConfirmado(abierta) {
+        estado = {abierta, cuenta};
+        resumen.replaceChildren(elemento(abierta ? "estado-abierto" : "estado-cerrado").content.cloneNode(true));
+        mostrarEstado();
+    }
+
+    function mostrarCierre(resultado, instantanea, diferenciaExacta, intento) {
+        const {resumen: cierre} = resultado;
+        if (instantanea) {
+            elemento("confirmado-datos").replaceChildren(instantanea);
+            elemento("confirmado").open = false;
+            elemento("confirmado").hidden = false;
         }
-        const contenedor = elemento("confirmado");
-        const titulo = document.createElement("h2");
-        titulo.className = "h4 card-body";
-        titulo.textContent = `Cierre de caja #${resultado.id}`;
-        contenedor.replaceChildren(titulo, instantanea);
-        contenedor.hidden = false;
+        const comprobante = elemento("exito-comprobante");
+        if (comprobante) comprobante.href = destino(raiz.dataset.detalle, resultado.id);
+        elemento("exito-contado").textContent = moneda.format(resultado.efectivo_contado);
+        const esperado = intento.metricas?.find(([etiqueta]) => etiqueta === "Efectivo esperado")?.[1];
+        const diferencia = diferenciaExacta ?? (Number.isSafeInteger(cierre.diferencia) ? cierre.diferencia
+            : esperado === undefined ? null : BigInt(resultado.efectivo_contado) - BigInt(esperado));
+        elemento("exito-diferencia").textContent = diferencia === null
+            ? "Consulta el comprobante o el detalle del cierre." : moneda.format(diferencia);
+        elemento("exito-clasificacion").textContent = clasificaciones[cierre.clasificacion];
+        elemento("exito-estado").hidden = true;
+        elemento("exito").showModal();
+    }
+
+    function limpiarFormulario(formulario) {
+        formulario.reset();
+        for (const campo of formulario.querySelectorAll("input, textarea")) {
+            campo.setCustomValidity("");
+            mostrarErrorCampo(campo, "");
+        }
     }
 
     async function enviar(intento, recuperando = false) {
@@ -378,28 +518,42 @@ async function montarCaja(raiz) {
                 return;
             }
             if (!respuesta.headers.get("Content-Type")?.includes("application/json")) throw new Error("Respuesta inesperada");
-            const datos = await respuesta.json();
+            let diferenciaExacta;
+            const datos = JSON.parse(await respuesta.text(), (campo, valor, contexto) => {
+                if (campo === "diferencia" && /^-?\d+$/.test(contexto?.source ?? "")) {
+                    diferenciaExacta = BigInt(contexto.source);
+                }
+                return valor;
+            });
             if ([200, 201].includes(status) && confirmacionValida(datos, status, cuenta, intento)) {
-                if (operacion === "apertura" || operacion === "cierre") avisarCambioVentasCaja("caja");
                 let instantanea;
                 if (operacion === "cierre" && !raiz.dataset.detalle) {
                     const documento = new DOMParser().parseFromString(datos.instantanea_html, "text/html");
                     instantanea = documento.querySelector("[data-instantanea-caja]");
                     if (!instantanea) throw new Error("Falta la instantánea confirmada");
                 }
-                await retirar(operacion);
-                mensaje.classList.add("text-success");
-                mensaje.textContent = `${operaciones[operacion]} confirmad${operacion === "apertura" ? "a" : "o"}`
-                    + (datos.repetida ? " · recuperado del servidor." : ".");
-                const tipoFormulario = ["ingreso", "retiro"].includes(operacion) ? "movimiento" : operacion;
-                formularios.find(f => f.dataset.operacion === tipoFormulario)?.reset();
-                if (operacion === "cierre") {
-                    mostrarCierre(datos, instantanea);
-                    if (raiz.dataset.detalle) return;
-                }
                 requiereActualizar = true;
-                await refrescar("Operación confirmada. Pulsa Actualizar para volver a consultar el estado de caja.");
-                if (!aviso.textContent) mensaje.focus();
+                try {
+                    await retirar(operacion);
+                } catch {
+                    intento.confirmada = true;
+                    avisar("La operación se confirmó. Quedó una copia guardada en esta pestaña.", false);
+                }
+                mostrarPendientes();
+                mensaje.classList.add("text-success");
+                mensaje.textContent = mensajesConfirmacion[operacion];
+                const tipoFormulario = accionesMovimiento[operacion] ? "movimiento" : operacion;
+                const formulario = formularios.find(f => f.dataset.operacion === tipoFormulario);
+                if (formulario) limpiarFormulario(formulario);
+                if (operacion === "cierre") {
+                    if (estado.id === sesion || !estado.abierta) presentarEstadoConfirmado(false);
+                    mostrarCierre(datos, instantanea, diferenciaExacta, intento);
+                } else {
+                    if (operacion === "apertura" && !datos.repetida && !estado.abierta) presentarEstadoConfirmado(true);
+                    mensaje.focus();
+                }
+                avisarCambioVentasCaja(operacion === "apertura" || operacion === "cierre" ? "caja" : "ventas");
+                await refrescar();
             } else if (status === 409 && datos.error === "clave_en_conflicto") {
                 intento.conflicto = true;
                 recuperacion.setItem(claveLocal(operacion), JSON.stringify(intento));
@@ -409,12 +563,13 @@ async function montarCaja(raiz) {
                 await retirar(operacion);
                 if (operacion === "cierre" && datos.error === "resumen_cambiado") {
                     comparar = intento;
-                    await refrescar("El cierre fue rechazado porque cambió el resumen. Pulsa Actualizar para revisar y confirmar nuevamente.");
+                    requiereActualizar = true;
+                    await refrescar();
                 } else {
                     avisar(datos.mensaje || "El servidor rechazó la operación.");
                     if (["caja_abierta", "caja_cerrada", "operacion_retirada"].includes(datos.error)) {
                         requiereActualizar = true;
-                        await refrescar("El estado de caja cambió. Pulsa Actualizar para consultarlo.");
+                        await refrescar();
                     }
                 }
             } else {
@@ -432,12 +587,22 @@ async function montarCaja(raiz) {
         const operacion = formulario.dataset.operacion;
         const campo = formulario.querySelector("[data-maximo]");
         const texto = formulario.querySelector("textarea");
+        protegerBorradorStockex(formulario, () =>
+            (formulario.closest("dialog").open || (operacion === "cierre" && dialogo.open))
+            && [campo, texto].some(control => control.value !== control.defaultValue));
         const minimo = operacion === "movimiento" ? 1 : 0;
         const errorImporte = `Ingresa un entero entre ${numero.format(minimo)} y ${numero.format(Number(campo.dataset.maximo))} pesos.`;
         const errorNota = operacion === "cierre" ? "Explica la diferencia en las observaciones." : "Indica el motivo del movimiento.";
         campo.addEventListener("invalid", () => mostrarErrorCampo(campo, errorImporte));
         texto.addEventListener("invalid", () => mostrarErrorCampo(texto, errorNota));
-        campo.addEventListener("input", () => {
+        restringirEntradaNumerica(campo, {
+            conMiles: true,
+            maximo: Number(campo.dataset.maximo),
+            avisar: invalido => {
+                if (invalido) mostrarErrorCampo(campo, "Ingresa pesos enteros. Usa puntos solo para separar miles.");
+            },
+            actualizar() {
+
             campo.setCustomValidity("");
             mostrarErrorCampo(campo, campo.value && leerImporte(campo, minimo) === null ? errorImporte : "");
             if (campo === contado) {
@@ -445,6 +610,7 @@ async function montarCaja(raiz) {
                 mostrarDiferencia();
                 if (!texto.required) mostrarErrorCampo(texto, "");
             }
+            },
         });
         texto.addEventListener("input", () => {
             texto.setCustomValidity("");
@@ -454,7 +620,7 @@ async function montarCaja(raiz) {
             const importe = leerImporte(campo, minimo);
             if (importe !== null) campo.value = numero.format(importe);
         });
-        formulario.addEventListener("submit", async evento => {
+        formulario.addEventListener("submit", evento => {
             evento.preventDefault();
             if (formulario.querySelector("fieldset").disabled) return;
             const importe = leerImporte(campo, minimo);
@@ -471,25 +637,13 @@ async function montarCaja(raiz) {
             }
             avisar("");
             mensaje.textContent = "";
+            const panel = formulario.closest("dialog");
             if (operacion === "apertura") {
-                const aceptada = await stockexConfirmar({
-                    titulo: "Abrir caja", detalle: "Se iniciará una sesión de caja con el efectivo indicado.",
-                    resumen: `Efectivo inicial · ${moneda.format(importe)}`, accion: "Confirmar apertura",
-                    origen: evento.submitter,
-                });
-                if (!aceptada) return;
+                panel.close();
                 guardar(operacion, {efectivo_inicial: importe, observaciones: nota}, null);
             } else if (operacion === "movimiento") {
-                const tipo = formulario.elements.tipo.value;
-                const sesion = estado.id;
-                const ingreso = tipo === "ingreso";
-                const aceptada = await stockexConfirmar({
-                    titulo: ingreso ? "Registrar ingreso" : "Registrar retiro",
-                    detalle: ingreso ? "El importe se sumará al efectivo de caja." : "El importe se descontará del efectivo de caja.",
-                    resumen: `${moneda.format(importe)} · Caja #${sesion}`, accion: ingreso ? "Confirmar ingreso" : "Confirmar retiro",
-                    origen: evento.submitter,
-                });
-                if (aceptada && sesion === estado.id) guardar(tipo, {tipo, importe, motivo: nota}, sesion);
+                panel.close();
+                guardar(movimientoTipo, {tipo: movimientoTipo, importe, motivo: nota}, estado.id);
             } else {
                 propuesta = {
                     datos: {efectivo_contado: importe, observaciones: nota, huella: estado.huella},
@@ -497,24 +651,46 @@ async function montarCaja(raiz) {
                     metricas: estado.metricas,
                 };
                 const diferencia = diferenciaActual();
-                elemento("revision-sesion").textContent = `#${estado.id}`;
                 elemento("revision-contado").textContent = moneda.format(importe);
                 elemento("revision-esperado").textContent = moneda.format(BigInt(estado.esperado));
                 elemento("revision-diferencia").textContent = moneda.format(diferencia);
                 elemento("revision-conciliacion").textContent = clasificaciones[clasificar(diferencia)];
+                panel.close();
                 dialogo.showModal();
+                mostrarEstado();
             }
         });
     }
 
-    elemento("volver")?.addEventListener("click", () => dialogo.close());
+    function volverAlConteo() {
+        propuesta = null;
+        dialogo.close();
+        abrirFormulario("cierre");
+    }
+
+    elemento("volver")?.addEventListener("click", volverAlConteo);
+    dialogo?.addEventListener("cancel", evento => {
+        evento.preventDefault();
+        volverAlConteo();
+    });
     elemento("confirmar")?.addEventListener("click", () => {
-        if (!dialogo.open || !propuesta) return;
+        if (!dialogo.open || !propuesta || requiereActualizar || sesionPendiente()) return;
         const cierre = propuesta;
+        propuesta = null;
         dialogo.close();
         guardar("cierre", cierre.datos, cierre.sesion, cierre.metricas);
     });
+    elemento("exito")?.addEventListener("close", () => volverAlEstado(estado.abierta ? "cierre" : "apertura"));
     elemento("actualizar").addEventListener("click", actualizar);
+    elemento("reintentar-estado").addEventListener("click", actualizar);
+    escucharCambiosVentasCaja(solicitarConsulta);
+    window.addEventListener("stockex:sesion-validada", solicitarConsulta);
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden && controlConsulta) {
+            consultaPendiente = true;
+            controlConsulta.abort();
+        }
+    });
     window.addEventListener("pagehide", evento => {
         if (evento.persisted) raiz.hidden = true;
     });

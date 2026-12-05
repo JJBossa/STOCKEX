@@ -1,23 +1,37 @@
 {% load tz %}
 <section data-estado-caja aria-labelledby="caja-titulo-estado">
-    {{ estado|json_script:"caja-datos-estado" }}
-    {% if abierta %}
-        <h2 id="caja-titulo-estado" class="h4"><i class="bi bi-check-circle text-success" aria-hidden="true"></i> Caja abierta{% if sesion %} · Sesión #{{ sesion.pk }}{% endif %}</h2>
-        {% if sesion %}
-            {% timezone "America/Santiago" %}
-            <p>Abierta por <strong>{{ sesion.abierta_por.get_username }}</strong> el
-                <time datetime="{{ sesion.abierta_en|date:'c' }}">{{ sesion.abierta_en|date:"d/m/Y H:i" }}</time>.
-            </p>
-            {% endtimezone %}
-            {% if sesion.observaciones_apertura %}<p class="text-break">{{ sesion.observaciones_apertura }}</p>{% endif %}
-            {% include "inventario/caja/resumen.html" %}
-            <a class="btn btn-sm btn-outline-secondary" href="{% url 'caja_listado_movimientos' sesion.pk %}">Ver movimientos</a>
+    {% if not provisional %}{{ estado|json_script:"caja-datos-estado" }}{% endif %}
+    <div class="caja-cabecera mb-3">
+        {% if abierta %}
+        <div>
+            <h2 id="caja-titulo-estado" class="h4 mb-1"><i class="bi bi-check-circle text-success" aria-hidden="true"></i> Caja abierta</h2>
+            {% if sesion %}
+                {% timezone "America/Santiago" %}
+                <p class="mb-0 text-body-secondary">Apertura <time datetime="{{ sesion.abierta_en|date:'c' }}">{{ sesion.abierta_en|date:"d/m/Y H:i" }}</time></p>
+                {% endtimezone %}
+            {% endif %}
+        </div>
+        <div class="caja-acciones" aria-label="Acciones de caja">
+            {% if perms.inventario.registrar_venta %}
+            <a class="btn btn-primary" data-caja-pos href="{% url 'punto_venta' %}"{% if provisional %} hidden{% endif %}>Ir al punto de venta</a>
+            {% endif %}
+            {% if sesion and perms.inventario.registrar_movimiento_caja %}
+            <button class="btn btn-outline-primary" type="button" data-caja-accion="ingreso" disabled><i class="bi bi-plus-lg" aria-hidden="true"></i> Ingresar dinero</button>
+            <button class="btn btn-outline-primary" type="button" data-caja-accion="retiro" disabled><i class="bi bi-dash-lg" aria-hidden="true"></i> Retirar dinero</button>
+            {% endif %}
+            {% if sesion and perms.inventario.cerrar_caja %}
+            <button class="btn btn-outline-danger" type="button" data-caja-accion="cierre" disabled>Cerrar caja</button>
+            {% endif %}
+        </div>
+        {% else %}
+        <div>
+            <h2 id="caja-titulo-estado" class="h4 mb-1"><i class="bi bi-lock text-secondary" aria-hidden="true"></i> Caja cerrada</h2>
+            <p class="mb-0 text-body-secondary">Abre la caja para empezar a vender.</p>
+        </div>
+        {% if perms.inventario.abrir_caja %}
+        <button class="btn btn-primary" type="button" data-caja-accion="apertura" disabled><i class="bi bi-unlock" aria-hidden="true"></i> Abrir caja</button>
         {% endif %}
-        {% if perms.inventario.registrar_venta %}
-        <a class="btn btn-sm btn-outline-primary" href="{% url 'punto_venta' %}">Ir al punto de venta</a>
         {% endif %}
-    {% else %}
-        <h2 id="caja-titulo-estado" class="h4"><i class="bi bi-lock text-secondary" aria-hidden="true"></i> Caja cerrada</h2>
-        <p>Se requiere una apertura para registrar nuevas ventas.</p>
-    {% endif %}
+    </div>
+    {% if sesion %}{% include "inventario/caja/resumen_operativo.html" %}{% endif %}
 </section>

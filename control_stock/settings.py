@@ -78,6 +78,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "inventario.views_notificaciones.confirmar_destino_notificacion",
 ]
 MIDDLEWARE.append("inventario.sesion_web.CachePrivadaWeb")
 

@@ -4,6 +4,7 @@ from django.urls import reverse
 import pytest
 
 from inventario.models import NotificacionUsuario, Producto
+from tests.cliente_web import ClienteWeb
 
 pytestmark = pytest.mark.django_db
 API = reverse("obtener_notificaciones_api")
@@ -142,11 +143,11 @@ def test_destino_de_avisos_historicos_es_consistente_en_las_tres_vistas(
         )
     centro = client.get(reverse("centro_notificaciones"))
     assert centro.status_code == 200
-    assert centro.content.count(b"Sin destino disponible") == len(urls_invalidas)
+    assert centro.content.count(b'/ver/" class="btn btn-sm btn-primary"') == len(
+        urls_invalidas
+    )
     for ruta in rutas.values():
-        assert (
-            f'href="{ruta}" class="btn btn-sm btn-primary"'.encode() in centro.content
-        )
+        assert f'href="{ruta}?aviso_abierto='.encode() in centro.content
     for parametros in ({}, {"vista": "panel"}):
         avisos = client.get(API, parametros).json()
         assert avisos["total"] == len(rutas) + len(urls_invalidas)
@@ -168,3 +169,88 @@ def test_api_exige_sesion_y_solo_lectura(client, admin_user):
         HTTP_SEC_FETCH_MODE="cors",
     )
     assert respuesta.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "perfil,destino",
+    [("Administrador", "soporte_admin"), ("Vendedor", "soporte_propios")],
+)
+def test_apertura_autorizada_identifica_lectura_sin_escribir(
+    client, normal_user, admin_user, perfil, destino
+):
+    usuario = admin_user if perfil == "Administrador" else normal_user
+    usuario.groups.add(Group.objects.get(name=perfil))
+    privado = NotificacionUsuario.objects.create(
+        usuario=usuario,
+        tipo="info",
+        titulo="Mensaje privado",
+        mensaje="Solo el titular",
+    )
+    aviso = NotificacionUsuario.objects.create(
+        usuario=usuario,
+        tipo="info",
+        titulo="Abrir soporte",
+        url_relacionada=reverse(destino) + "?estado=abierto",
+    )
+    client = ClienteWeb(enforce_csrf_checks=True)
+    client.force_login(usuario)
+    api = client.get(API, {"vista": "panel"})
+    assert api.json()["total"] == 2
+    enlaces = {n["id"]: n["enlace"] for n in api.json()["notificaciones"]}
+    centro = client.get(reverse("centro_notificaciones"))
+    marcador = b'<meta name="stockex-notificacion-abierta" content='
+    assert marcador not in centro.content
+    lectura = reverse("marcar_notificacion_leida", args=[aviso.pk])
+    apertura = client.get(enlaces[aviso.pk])
+    assert apertura.status_code == 200
+    assert marcador + f'"{lectura}"'.encode() in apertura.content
+    assert (
+        marcador
+        not in client.get(reverse("inicio"), {"aviso_abierto": aviso.pk}).content
+    )
+    assert (
+        marcador
+        not in client.get(reverse(destino), {"aviso_abierto": aviso.pk}).content
+    )
+    assert client.get(API, {"vista": "contador"}).json() == {"total": 2}
+    assert client.get(lectura).status_code == 405
+    assert client.post(lectura).status_code == 403
+    csrf = client.cookies["csrftoken"].value
+    for _ in range(2):
+        assert client.post(lectura, HTTP_X_CSRFTOKEN=csrf).json() == {
+            "success": True,
+            "total": 1,
+        }
+    assert marcador not in client.get(enlaces[aviso.pk]).content
+    detalle = client.get(enlaces[privado.pk])
+    assert b"Solo el titular" in detalle.content
+    assert marcador in detalle.content
+    assert not NotificacionUsuario.objects.get(pk=privado.pk).leida
+
+    ajeno = normal_user if usuario == admin_user else admin_user
+    client.force_login(ajeno)
+    assert client.get(enlaces[privado.pk]).status_code == 404
+    client.get(reverse("inicio"))
+    assert (
+        client.post(
+            lectura, HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value
+        ).status_code
+        == 404
+    )
+
+
+def test_destino_rechazado_no_identifica_apertura(client, normal_user):
+    normal_user.groups.add(Group.objects.get(name="Vendedor"))
+    aviso = NotificacionUsuario.objects.create(
+        usuario=normal_user,
+        tipo="info",
+        titulo="Aviso",
+        url_relacionada=reverse("soporte_admin"),
+    )
+    client.force_login(normal_user)
+    respuesta = client.get(reverse("soporte_admin"), {"aviso_abierto": aviso.pk})
+    assert respuesta.status_code == 403
+    assert (
+        b'<meta name="stockex-notificacion-abierta" content=' not in respuesta.content
+    )
+    assert not NotificacionUsuario.objects.get(pk=aviso.pk).leida

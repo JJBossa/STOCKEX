@@ -110,14 +110,26 @@ async function entrar(page, cuenta, ruta, javaScriptEnabled = true, borrar = tru
 const el = (page, id) => page.locator("#caja-" + id);
 const btn = (page, name) => page.getByRole("button", {name, exact: true});
 const confirmarApertura = page => btn(page, "Confirmar apertura").click();
-async function abrirCaja(page) {
+async function abrirCaja(page, importe) {
     await btn(page, "Abrir caja").click();
+    await el(page, "inicial").fill(String(importe));
     await confirmarApertura(page);
 }
+const dialogoCierre = page => el(page, "confirmacion");
+const confirmarCierre = page => el(page, "confirmar").click();
+const exito = page => el(page, "exito");
+async function comprobante(page) {
+    await exito(page).getByRole("link", {name: "Ver comprobante"}).click();
+    await page.waitForURL(/\/caja\/historial\/\d+\/$/);
+}
+const aceptarCierre = page => exito(page).getByRole("button", {name: "Aceptar"}).click();
 async function registrarMovimiento(page) {
-    const tipo = await el(page, "tipo").inputValue();
-    await btn(page, "Registrar movimiento").click();
-    await btn(page, "Confirmar " + tipo).click();
+    await el(page, "movimiento").locator("button[type=submit]").click();
+}
+async function detalleCaja(page, titulo) {
+    const seccion = el(page, "resumen").locator("details").filter({has: page.getByText(titulo, {exact: true})});
+    if ((await seccion.getAttribute("open")) === null) await seccion.locator("summary").click();
+    return seccion;
 }
 const texto = (loc, valor) => loc.getByText(valor, {exact: typeof valor === "string"}).waitFor();
 const postUI = (page, patron, disparar) => Promise.all([
@@ -161,6 +173,7 @@ async function escribir(page, ruta, data) {
 }
 
 async function revisar(page, importe, observaciones = "") {
+    if (!(await el(page, "cierre").isVisible())) await btn(page, "Cerrar caja").click();
     await el(page, "contado").fill(String(importe));
     await el(page, "observaciones-cierre").fill(observaciones);
     await btn(page, "Revisar cierre").click();
@@ -176,13 +189,9 @@ async function verificarAnchos(page, guardar) {
                 .find(card => card.getClientRects().length)
                 && getComputedStyle([...document.querySelectorAll("[data-gestion-caja] .card")]
                     .find(card => card.getClientRects().length)).backgroundColor !== color, {color: antes});
-            await page.waitForFunction(() => {
-                const fondo = getComputedStyle(document.querySelector("#caja-resumen tbody td")).backgroundColor;
-                return Math.max(...fondo.match(/\d+/g).slice(0, 3).map(Number)) < 100;
-            });
         }
-        for (const width of [390, 768, 1366, 1920]) {
-            await page.setViewportSize({width, height: 940});
+        for (const width of [320, 390, 768, 950, 1366, 1920]) {
+            await page.setViewportSize({width, height: width === 950 ? 510 : 940});
             const fuera = await page.locator("[data-gestion-caja]").evaluate(raiz => {
                 if (document.documentElement.scrollWidth > innerWidth) return true;
                 return [...raiz.querySelectorAll("input, textarea, button, a")].some(el => {
@@ -224,22 +233,20 @@ try {
         assert.equal(await pos.getByRole("link", {name: "Abrir caja", exact: true}).isVisible(), true);
         assert.equal(await peticionWeb(pos, "get", origen + "/pos/estado-caja/").then(r => r.json()).then(r => r.abierta), false);
         assert.equal((await peticionWeb(pos, "get", origen + "/caja/")).status(), 200);
-        for (const importe of ["-1", "1,5", "1000000000000"]) {
-            await el(gestion, "inicial").fill(importe);
-            await btn(gestion, "Abrir caja").click();
-            assert.equal(await el(gestion, "inicial").evaluate(input => input.validity.valid), false);
-        }
-        assert.equal(apertura.length, 0);
-        await perderTrasGuardar(gestion, rutaAbrir);
-        await el(gestion, "inicial").fill("0");
         const abrir = btn(gestion, "Abrir caja");
         await abrir.click();
         const dialogo = gestion.getByRole("dialog", {name: "Abrir caja"});
-        assert.equal(await dialogo.getByRole("button", {name: "Cancelar"}).evaluate(n => n === document.activeElement), true);
+        assert.equal(await gestion.locator(":focus").getAttribute("id"), "caja-inicial");
+        for (const importe of ["-1", "1,5", "1000000000000"]) {
+            await el(gestion, "inicial").fill(importe);
+            assert.equal(await el(gestion, "inicial").inputValue(), "");
+        }
+        await el(gestion, "inicial").fill("0");
         await dialogo.getByRole("button", {name: "Cancelar"}).click();
         assert.equal(await abrir.evaluate(n => n === document.activeElement), true);
         assert.equal(await el(gestion, "inicial").inputValue(), "0");
         assert.equal(apertura.length, 0);
+        await perderTrasGuardar(gestion, rutaAbrir);
         await abrir.evaluate(boton => { boton.click(); boton.click(); });
         await confirmarApertura(gestion);
         await texto(el(gestion, "error"), /Resultado sin confirmar/);
@@ -262,8 +269,8 @@ try {
 
         await otraCaja.reload();
         await revisar(otraCaja, 0);
-        await btn(otraCaja, "Cerrar caja").click();
-        await otraCaja.waitForURL(/\/caja\/historial\/\d+\/$/);
+        await confirmarCierre(otraCaja);
+        await comprobante(otraCaja);
         await texto(otraCaja.locator("main"), "Caja cuadrada");
         primerCierre = new URL(otraCaja.url()).pathname;
 
@@ -274,25 +281,25 @@ try {
         await esperarEstado(gestion, false);
         assert.equal(await pendiente("apertura"), null);
         assert.equal(await btn(gestion, "Abrir caja").isEnabled(), true);
-        await el(gestion, "inicial").fill("1.000");
-        await abrirCaja(gestion);
+        await abrirCaja(gestion, "1.000");
         await esperarEstado(gestion, true);
-        await texto(el(gestion, "mensaje"), /Apertura confirmada/);
+        await texto(el(gestion, "mensaje"), /¡Caja abierta exitosamente!/);
         await gestion.getByRole("link", {name: "Ir al punto de venta"}).waitFor();
     });
 
     await prueba("ingreso con 503, retiro confirmado con respuesta perdida y texto escapado", async () => {
+        await btn(gestion, "Ingresar dinero").click();
         await el(gestion, "importe").fill("200");
         await el(gestion, "motivo").fill("Fondo extra");
         await gestion.context().route(rutaMov, route => route.fulfill({status: 503, json: {error: "base_ocupada"}}), {times: 1});
         await registrarMovimiento(gestion);
         await btn(gestion, "Reintentar").waitFor();
-        assert.equal(await btn(gestion, "Registrar movimiento").isDisabled(), true);
+        assert.equal(await btn(gestion, "Ingresar dinero").isDisabled(), true);
         await btn(gestion, "Reintentar").click();
-        await texto(el(gestion, "mensaje"), "Ingreso confirmado.");
+        await texto(el(gestion, "mensaje"), "Ingreso registrado correctamente");
         assert.deepEqual(movimientos[1], movimientos[0]);
-        await texto(el(gestion, "resumen"), /Ingresos adicionales \(1\)/);
-        await el(gestion, "tipo").selectOption("retiro");
+        await texto(await detalleCaja(gestion, "Ingresos y retiros"), "Ingresos (1)");
+        await btn(gestion, "Retirar dinero").click();
         await el(gestion, "importe").fill("50");
         await el(gestion, "motivo").fill("<b data-prueba-caja>Retiro</b>");
         await perderTrasGuardar(gestion, rutaMov);
@@ -300,8 +307,9 @@ try {
         await texto(el(gestion, "error"), /Resultado sin confirmar/);
         await gestion.reload();
         await btn(gestion, "Reintentar").click();
-        await texto(el(gestion, "mensaje"), /Retiro confirmado.*recuperado/);
+        await texto(el(gestion, "mensaje"), /Retiro registrado correctamente/);
         assert.deepEqual(movimientos[3], movimientos[2]);
+        await detalleCaja(gestion, "Movimientos de caja");
         const movimientosUrl = await gestion.getByRole("link", {name: "Ver movimientos"}).getAttribute("href");
         await gestion.goto(new URL(movimientosUrl, origen).href);
         await texto(gestion.locator("main"), "<b data-prueba-caja>Retiro</b>");
@@ -347,38 +355,38 @@ try {
         await verificarAnchos(gestion, process.env.CAJA_CAPTURAS);
         await revisar(gestion, 2151);
         assert.equal(await el(gestion, "observaciones-cierre").evaluate(c => c.validity.valueMissing), true);
-        assert.equal(await gestion.getByRole("dialog").isVisible(), false);
-        await texto(el(gestion, "diferencia").locator(".."), /Sobrante/);
+        assert.equal(await dialogoCierre(gestion).isVisible(), false);
+        await texto(el(gestion, "diferencia").locator(".."), /Sobra dinero/);
         await revisar(gestion, 2150, "Conteo de turno");
-        await gestion.getByRole("dialog", {name: "Cerrar caja"}).waitFor();
+        await dialogoCierre(gestion).waitFor();
         assert.equal(await gestion.locator(":focus").getAttribute("id"), "caja-volver");
         assert.equal(cierres.length, 0);
         await gestion.keyboard.press("Escape");
-        await gestion.getByRole("dialog").waitFor({state: "hidden"});
+        await dialogoCierre(gestion).waitFor({state: "hidden"});
         await btn(gestion, "Revisar cierre").click();
         await otraCaja.goto(origen + "/caja/");
         const {sesion} = await peticionWeb(otraCaja, "get", origen + "/caja/activa/").then(r => r.json());
         assert.equal((await escribir(otraCaja, `/caja/${sesion.id}/movimientos/`, {
             tipo: "ingreso", importe: 100, motivo: "Cambio durante la conciliación",
         })).status(), 201);
-        const rechazo = await postUI(gestion, /\/caja\/\d+\/cerrar\/$/, () => btn(gestion, "Cerrar caja").click());
+        const rechazo = await postUI(gestion, /\/caja\/\d+\/cerrar\/$/, () => confirmarCierre(gestion));
         assert.equal(rechazo.status(), 409);
         assert.equal((await rechazo.json()).error, "resumen_cambiado");
         await texto(el(gestion, "cambios"), /Efectivo esperado pasó de .* a /);
-        await texto(el(gestion, "diferencia").locator(".."), /Faltante/);
-        assert.equal(await el(gestion, "contado").inputValue(), "2150");
+        await texto(el(gestion, "diferencia").locator(".."), /Falta dinero/);
+        assert.equal(await el(gestion, "contado").inputValue(), "2.150");
         assert.equal(await el(gestion, "observaciones-cierre").inputValue(), "Conteo de turno");
         assert.equal(cierres.length, 1);
-        assert.equal(await gestion.getByRole("dialog").isVisible(), false);
+        assert.equal(await dialogoCierre(gestion).isVisible(), false);
         await btn(gestion, "Revisar cierre").click();
         await perderTrasGuardar(gestion, rutaCerrar);
-        await btn(gestion, "Cerrar caja").click();
+        await confirmarCierre(gestion);
         await texto(el(gestion, "error"), /Resultado sin confirmar/);
         assert.notEqual(JSON.parse(cierres[0].cuerpo).huella, JSON.parse(cierres[1].cuerpo).huella);
         await gestion.reload();
         await esperarEstado(gestion, false);
         await btn(gestion, "Reintentar").click();
-        await gestion.waitForURL(/\/caja\/historial\/\d+\/$/);
+        await comprobante(gestion);
         await texto(gestion.locator("main"), "Faltante");
         assert.deepEqual(cierres[2], cierres[1]);
         assert.equal(await pendiente("cierre"), null);
@@ -405,9 +413,9 @@ try {
 
     await prueba("respuesta incompleta, CSRF y sesión vencida mantienen el intento exacto", async () => {
         await gestion.goto(origen + "/caja/");
-        await el(gestion, "inicial").fill("300");
-        await abrirCaja(gestion);
+        await abrirCaja(gestion, 300);
         await esperarEstado(gestion, true);
+        await btn(gestion, "Ingresar dinero").click();
         await el(gestion, "importe").fill("30");
         await el(gestion, "motivo").fill("Validación de sesión");
         await gestion.context().route(rutaMov, route => route.fulfill({status: 200, json: {id: 2}}), {times: 1});
@@ -426,14 +434,14 @@ try {
         assert.deepEqual(await pendiente("ingreso"), original);
         await entrar(gestion, admin, "/caja/");
         await btn(gestion, "Reintentar").click();
-        await texto(el(gestion, "mensaje"), "Ingreso confirmado.");
+        await texto(el(gestion, "mensaje"), "Ingreso registrado correctamente");
         assert.deepEqual(movimientos.slice(-4), Array(4).fill({clave: original.clave, cuerpo: original.cuerpo}));
     });
 
     await prueba("cierre sobrante y consultas nativas sin JavaScript", async () => {
         await revisar(gestion, 340, "Sobrante contado");
-        await btn(gestion, "Cerrar caja").click();
-        await gestion.waitForURL(/\/caja\/historial\/\d+\/$/);
+        await confirmarCierre(gestion);
+        await comprobante(gestion);
         await texto(gestion.locator("main"), "Sobrante");
         const sinJs = await (await contexto({javaScriptEnabled: false})).newPage();
         await entrar(sinJs, admin, "/caja/", false);
@@ -459,10 +467,9 @@ try {
 
     await prueba("conflicto de clave exige conciliación y la diferencia conserva el entero exacto", async () => {
         await gestion.goto(origen + "/caja/");
-        await el(gestion, "inicial").fill("0");
-        await abrirCaja(gestion);
+        await abrirCaja(gestion, 0);
         await esperarEstado(gestion, true);
-        await el(gestion, "tipo").selectOption("retiro");
+        await btn(gestion, "Retirar dinero").click();
         await el(gestion, "importe").fill("2");
         await el(gestion, "motivo").fill("Revisión de efectivo");
         await gestion.context().route(rutaMov, async route => {
@@ -480,8 +487,10 @@ try {
         await btn(gestion, "Confirmar revisión").click();
         await el(gestion, "pendientes").waitFor({state: "hidden"});
         assert.equal(await pendiente("retiro"), null);
+        await btn(gestion, "Cerrar caja").click();
         await el(gestion, "contado").fill("9007199254740991");
         await texto(el(gestion, "diferencia").locator(".."), /9\.007\.199\.254\.740\.992/);
+        await gestion.keyboard.press("Escape");
     });
 
     await prueba("un abono aparece en Caja y obliga a reconfirmar sin duplicar la venta fiada", async () => {
@@ -493,19 +502,19 @@ try {
         assert.equal(venta.status(), 201);
         const {cuenta_id: deuda} = await venta.json();
         await el(gestion, "actualizar").click();
-        await texto(el(gestion, "resumen"), /Fiados \$500/);
+        await texto(await detalleCaja(gestion, "Detalle de ventas y cobros"), /Fiados \$500/);
         await revisar(gestion, 119, "Conteo verificado");
         const abono = await escribir(gestion, `/fiados/cuentas/${deuda}/abonar/`, {
             importe: 120, metodo_pago: "efectivo",
         });
         assert.equal(abono.status(), 201);
-        const rechazo = await postUI(gestion, /\/caja\/\d+\/cerrar\/$/, () => btn(gestion, "Cerrar caja").click());
+        const rechazo = await postUI(gestion, /\/caja\/\d+\/cerrar\/$/, () => confirmarCierre(gestion));
         assert.equal((await rechazo.json()).error, "resumen_cambiado");
         await texto(el(gestion, "cambios"), /Abonos recibidos pasó de \$0 a \$120/);
-        await texto(el(gestion, "diferencia").locator(".."), /Caja cuadrada/);
+        await texto(el(gestion, "diferencia").locator(".."), /caja está cuadrada/);
         await btn(gestion, "Revisar cierre").click();
-        await btn(gestion, "Cerrar caja").click();
-        await gestion.waitForURL(/\/caja\/historial\/\d+\/$/);
+        await confirmarCierre(gestion);
+        await comprobante(gestion);
         await texto(gestion.locator("main"), /Abonos \$120/);
         await texto(gestion.locator("main"), "1 venta vigente");
     });
@@ -528,8 +537,7 @@ try {
 
     async function abrirParaFiados() {
         await gestion.goto(origen + "/caja/");
-        await el(gestion, "inicial").fill("0");
-        await abrirCaja(gestion);
+        await abrirCaja(gestion, 0);
         await esperarEstado(gestion, true);
         await gestion.goto(origen + "/pos/");
         await elegirFiado();
@@ -640,11 +648,11 @@ try {
 
         const controlCaja = await (await contexto()).newPage();
         await entrar(controlCaja, admin, "/caja/");
-        await texto(el(controlCaja, "resumen"), /Abonos \$1\.000/);
-        await texto(el(controlCaja, "resumen"), "1 venta vigente");
+        await texto(await detalleCaja(controlCaja, "Abonos recibidos"), "$1.000");
+        await texto(el(controlCaja, "resumen"), /^1 venta vigente/);
         await revisar(controlCaja, 350);
-        await btn(controlCaja, "Cerrar caja").click();
-        await controlCaja.waitForURL(/\/caja\/historial\/\d+\/$/);
+        await confirmarCierre(controlCaja);
+        await comprobante(controlCaja);
         await texto(controlCaja.locator("main"), "Caja cuadrada");
         await otraCaja.reload();
         await texto(otraCaja.locator("#fiados-datos"), /Caja cerrada/);
@@ -725,7 +733,7 @@ try {
             for (const oscuro of [false, true]) {
                 const estaOscuro = await gestion.locator("body").evaluate(body => body.classList.contains("dark-mode"));
                 if (estaOscuro !== oscuro) await gestion.locator("#dark-mode-toggle").click();
-                for (const width of [390, 768, 1366, 1920]) {
+                for (const width of [320, 390, 768, 950, 1366, 1920]) {
                     await gestion.setViewportSize({width, height: 900});
                     await gestion.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth + 1);
                 }
@@ -840,8 +848,7 @@ try {
         if (await avisoInicio.isVisible()) await avisoInicio.click();
         await verificarPantalla("inicio-vendedor");
         await pos.getByRole("link", {name: "Abrir caja", exact: true}).click();
-        await el(pos, "inicial").fill("1000");
-        await abrirCaja(pos);
+        await abrirCaja(pos, "1000");
         await esperarEstado(pos, true);
         await pos.goto(origen + "/pos/");
         await campo("monto").fill("900");
@@ -938,9 +945,12 @@ try {
         await texto(pos.locator("#abono-estado"), "Abono confirmado.");
         await pos.goto(origen + "/caja/");
         await revisar(pos, 2395, "Diferencia sintética");
-        await btn(pos, "Cerrar caja").click();
-        await texto(el(pos, "confirmado"), /Cierre de caja #/);
-        await verificarPantalla("cierre-vendedor", "#caja-confirmado");
+        await confirmarCierre(pos);
+        await exito(pos).waitFor();
+        await verificarPantalla("cierre-vendedor", "#caja-exito");
+        await aceptarCierre(pos);
+        await el(pos, "confirmado").locator("summary").click();
+        await el(pos, "confirmado").locator("[data-instantanea-caja]").waitFor();
         assert.equal((await peticionWeb(pos, "get", origen + "/caja/historial/")).status(), 403);
         await pos.goto(origen + "/pos/");
         await texto(campo("estado-caja"), "Caja cerrada");
@@ -956,8 +966,7 @@ try {
         await entrar(cajaB, "pos-vendedor-b", "/caja/");
         async function abrir(page, importe) {
             await esperarEstado(page, false);
-            await el(page, "inicial").fill(String(importe));
-            await abrirCaja(page);
+            await abrirCaja(page, importe);
             await esperarEstado(page, true);
             return (await peticionWeb(page, "get", origen + "/pos/estado-caja/").then(r => r.json())).sesion_caja_id;
         }
@@ -1014,8 +1023,9 @@ try {
 
         await cajaA.bringToFront();
         await revisar(cajaA, 1100);
-        await btn(cajaA, "Cerrar caja").click();
-        await texto(el(cajaA, "confirmado"), /Cierre de caja #/);
+        await confirmarCierre(cajaA);
+        await exito(cajaA).waitFor();
+        await aceptarCierre(cajaA);
         const siguiente = await abrir(cajaA, 3300);
         assert.notEqual(siguiente, sa);
         const envio = await postUI(posA, /\/pos\/registrar-venta\/$/, () => confirmarVenta(posA));

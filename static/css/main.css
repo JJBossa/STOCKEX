@@ -1053,3 +1053,7 @@ body:has(.stockex-topbar-panel.show) > .primer-uso-mensaje {
     z-index: 1025 !important;
 }
 .spin { display: inline-block; animation: stockex-giro 1s linear infinite; }
+
+#stockex-notificaciones [hidden],
+#stockex-aviso-lectura[hidden],
+[data-consulta-reintentar-lectura][hidden] { display: none !important; }

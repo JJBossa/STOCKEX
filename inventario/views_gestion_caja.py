@@ -112,7 +112,7 @@ def gestion(request):
         "abierta": abierta,
         "sesion": sesion,
         "resumen": resumen,
-        "pagos": pagos_resumen(resumen) if resumen is not None else [],
+        "pagos": pagos_resumen(resumen, operativo=True) if resumen is not None else [],
         "recibido": recibido_resumen(resumen) if resumen is not None else [],
         "estado": estado,
         "max_importe": caja.MAX_IMPORTE,
