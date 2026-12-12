@@ -499,6 +499,7 @@ def test_concurrencia_de_registro_real_en_postgresql(
     [
         ({"precio": 12000}, "precio_cambiado"),
         ({"activo": False}, "productos_no_disponibles"),
+        ({"codigo_barras": "7802175455912"}, "codigo_barras_cambiado"),
     ],
 )
 def test_registro_observa_cambio_concurrente_de_catalogo_en_postgresql(
@@ -507,6 +508,11 @@ def test_registro_observa_cambio_concurrente_de_catalogo_en_postgresql(
     if connection.vendor != "postgresql":
         pytest.skip("Requiere bloqueos de fila de PostgreSQL.")
     lee_producto = Event()
+    campos = {}
+    if "codigo_barras" in cambio:
+        producto.codigo_barras = "7801610001523"
+        producto.save(update_fields=["codigo_barras"])
+        campos["codigo_barras"] = producto.codigo_barras
 
     def vigilar_bloqueo(execute, sql, params, many, context):
         if 'FROM "inventario_producto"' in sql and "FOR UPDATE" in sql:
@@ -518,7 +524,7 @@ def test_registro_observa_cambio_concurrente_de_catalogo_en_postgresql(
             client = Client()
             client.force_login(vendedor)
             with connection.execute_wrapper(vigilar_bloqueo):
-                return enviar(client, detallada(linea(producto)))
+                return enviar(client, detallada(linea(producto, **campos)))
         finally:
             connections.close_all()
 
@@ -532,6 +538,24 @@ def test_registro_observa_cambio_concurrente_de_catalogo_en_postgresql(
     assert respuesta.status_code == 409 and respuesta.json()["error"] == error
     assert not Venta.objects.exists()
     assert not RegistroVenta.objects.exists()
+
+
+def test_recupera_venta_escaneada_tras_reasignar_codigo(pos, producto):
+    producto.codigo_barras = "7801610001523"
+    producto.save(update_fields=["codigo_barras"])
+    datos = detallada(linea(producto, codigo_barras=producto.codigo_barras))
+    clave = str(uuid4())
+    primera = enviar(pos, datos, clave=clave)
+    assert primera.status_code == 201
+    producto.codigo_barras = "7804330005925"
+    producto.save(update_fields=["codigo_barras"])
+    repetida = enviar(pos, datos, clave=clave)
+    assert repetida.status_code == 200
+    assert repetida.json()["id"] == primera.json()["id"]
+    fallida = enviar(pos, datos)
+    assert fallida.status_code == 409
+    assert fallida.json()["error"] == "codigo_barras_cambiado"
+    assert Venta.objects.count() == RegistroVenta.objects.count() == 1
 
 
 @pytest.mark.django_db(transaction=True)

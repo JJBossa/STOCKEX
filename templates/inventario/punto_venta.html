@@ -5,11 +5,14 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/punto-venta.css' %}?v=stk10g-confirmacion">
+<link rel="stylesheet" href="{% static 'css/lector-codigos.css' %}">
 {% endblock %}
 
 {% block content %}
 <section class="pos" data-punto-venta data-usuario="{{ request.user.pk }}"
          data-registro="{% url 'registrar_venta_pos' %}"
+         data-resolver-codigo="{% url 'resolver_codigo_producto' %}"
+         data-verificar-codigos="{% url 'verificar_codigos_pos' %}"
          data-estado-caja="{% url 'pos_estado_caja' %}" data-sesion-caja="{{ sesion_caja_id|default_if_none:'' }}"
          data-modulo-buscador="{% static 'js/buscador-productos.js' %}">
     <header class="pos-cabecera">
@@ -93,6 +96,7 @@
                 <div id="pos-detallada" hidden>
                     <div data-buscador-manual>
                         {% include 'inventario/buscador_productos.html' %}
+                        {% include 'inventario/fragmentos/lector_codigos.html' %}
                     </div>
                     <div class="pos-carrito">
                         <h2>Productos de la venta</h2>

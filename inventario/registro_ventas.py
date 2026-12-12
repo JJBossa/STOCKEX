@@ -2,12 +2,13 @@ import hashlib
 import json
 from dataclasses import dataclass
 
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import OuterRef, Subquery
 
 from .bloqueo_caja import bloquear_caja, invalidar_resumen
 from .caja import comprobar_clave_vigente, exigir_sesion_esperada, texto
+from .codigos_barras import normalizar_codigo
 from .fiados import REGISTRAR_FIADO, crear_deuda, fecha_opcional, validar_cliente_fiado
 from .models import Categoria, ItemVenta, Producto, RegistroVenta, Venta
 from .peticion_financiera import uuid_v4
@@ -62,11 +63,10 @@ def normalizar_items(datos):
         )
     items = {}
     for item in datos:
-        if not isinstance(item, dict) or item.keys() != {
-            "producto_id",
-            "cantidad",
-            "precio_visto",
-        }:
+        campos = {"producto_id", "cantidad", "precio_visto"}
+        if not isinstance(item, dict) or not campos <= item.keys() <= (
+            campos | {"codigo_barras"}
+        ):
             raise ErrorRegistroVenta(
                 "item_invalido",
                 "Cada ítem requiere producto_id, cantidad y precio_visto.",
@@ -82,7 +82,64 @@ def normalizar_items(datos):
             entero_positivo(item["cantidad"], "cantidad", MAX_CANTIDAD),
             entero_positivo(item["precio_visto"], "precio_visto", MAX_SUBTOTAL_ITEM),
         )
+        if "codigo_barras" in item:
+            items[pk] += (normalizar_codigo_observado(item["codigo_barras"]),)
     return dict(sorted(items.items()))
+
+
+def normalizar_codigo_observado(valor):
+    try:
+        codigo = normalizar_codigo(valor)
+        if codigo:
+            return codigo
+    except ValidationError:
+        pass
+    raise ErrorRegistroVenta(
+        "item_invalido", "El código de barras observado es inválido."
+    )
+
+
+def verificar_codigos_observados(observados, productos):
+    cambiados = [
+        pk
+        for pk, codigo in observados.items()
+        if pk not in productos or productos[pk] != codigo
+    ]
+    if cambiados:
+        raise ErrorRegistroVenta(
+            "codigo_barras_cambiado",
+            "Cambió la asociación de un código. Revisa las líneas antes de continuar.",
+            estado=409,
+            producto_ids=cambiados,
+        )
+
+
+def verificar_codigos_carrito(datos):
+    if not isinstance(datos, list) or not 1 <= len(datos) <= MAX_ITEMS:
+        raise ErrorRegistroVenta(
+            "items_invalidos", "Envía los códigos de las líneas escaneadas."
+        )
+    observados = {}
+    for item in datos:
+        if not isinstance(item, dict) or item.keys() != {
+            "producto_id",
+            "codigo_barras",
+        }:
+            raise ErrorRegistroVenta(
+                "item_invalido", "Envía el producto y su código observado."
+            )
+        pk = entero_positivo(item["producto_id"], "producto_id", MAX_ID_PRODUCTO)
+        if pk in observados:
+            raise ErrorRegistroVenta(
+                "producto_duplicado", "Envía cada producto una sola vez."
+            )
+        observados[pk] = normalizar_codigo_observado(item["codigo_barras"])
+    vigentes = dict(
+        Producto.objects.filter(pk__in=observados, activo=True).values_list(
+            "pk", "codigo_barras"
+        )
+    )
+    verificar_codigos_observados(observados, vigentes)
 
 
 def normalizar_venta(datos):
@@ -148,7 +205,9 @@ def preparar_items(solicitados):
         for producto in Producto.objects.filter(pk__in=solicitados)
         .order_by("pk")
         .select_for_update()
-        .only("nombre", "precio", "activo", "precio_compra", "categoria")
+        .only(
+            "nombre", "precio", "activo", "precio_compra", "categoria", "codigo_barras"
+        )
         .annotate(
             categoria_vigente=Subquery(
                 Categoria.objects.filter(pk=OuterRef("categoria_id")).values("nombre")
@@ -166,9 +225,13 @@ def preparar_items(solicitados):
             producto_ids=no_disponibles,
         )
 
+    observados = {pk: item[2] for pk, item in solicitados.items() if len(item) == 3}
+    verificar_codigos_observados(
+        observados, {pk: productos[pk].codigo_barras for pk in observados}
+    )
     items = []
     precios_cambiados = []
-    for pk, (cantidad, precio_visto) in solicitados.items():
+    for pk, (cantidad, precio_visto, *_) in solicitados.items():
         producto = productos[pk]
         precio = producto.precio
         if (

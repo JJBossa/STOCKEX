@@ -10,6 +10,7 @@ export function indexarProductos(productos) {
     return productos.map(producto => ({
         producto,
         sku: normalizar(producto.sku ?? ""),
+        codigo: normalizar(producto.codigo_barras ?? ""),
         nombre: normalizar(producto.nombre),
         categoria: normalizar(producto.categoria ?? ""),
     })).sort((a, b) => {
@@ -25,10 +26,10 @@ export function buscarProductos(indice, consulta, limite = LIMITE) {
     if (!texto) return [];
     const palabras = texto.split(" ");
     const grupos = [[], [], [], []];
-    for (const {producto, sku, nombre, categoria} of indice) {
-        const campos = [sku, nombre, categoria];
+    for (const {producto, sku, codigo, nombre, categoria} of indice) {
+        const campos = [sku, codigo, nombre, categoria];
         let rango;
-        if (sku === texto) rango = 0;
+        if (sku === texto || codigo === texto) rango = 0;
         else if (nombre === texto) rango = 1;
         else if (campos.some(campo => campo.startsWith(texto))) rango = 2;
         else if (palabras.every(palabra => campos.some(campo => campo.includes(palabra)))) rango = 3;
@@ -59,7 +60,7 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
     const reintentar = raiz.querySelector("[data-reintentar]");
     const seleccion = enlaceDetalle ? raiz.querySelector("[data-seleccion]") : null;
     const rutaDetalle = raiz.closest("[data-detalle-consulta]")?.dataset.detalleConsulta || raiz.dataset.detalle;
-    let indice = null, etag = null, pendiente = null, ultimoIntento = 0;
+    let indice = null, etag = null, pendiente = null, solicitud, ultimoIntento = 0;
     let resultados = [], activo = -1;
     let abierto = entrada === document.activeElement && Boolean(entrada.value.trim());
 
@@ -106,7 +107,8 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
             detalles.className = "d-block";
             detalles.textContent = [
                 producto.sku || "Sin SKU", producto.categoria || "Sin categoría", PRECIO.format(producto.precio),
-            ].join(" · ");
+                producto.codigo_barras,
+            ].filter(Boolean).join(" · ");
             opcion.append(nombre, detalles);
             return opcion;
         }));
@@ -118,7 +120,7 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
                 : resultados.length ? `${resultados.length} resultados visibles` : "Sin resultados";
     }
 
-    function elegir(producto) {
+    function elegir(producto, codigoObservado) {
         cerrar();
         if (limpiarTrasElegir) {
             entrada.value = "";
@@ -131,7 +133,8 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
             seleccion.hidden = false;
         }
         estado.textContent = `Seleccionado: ${producto.nombre}`;
-        raiz.dispatchEvent(new CustomEvent("producto-seleccionado", {bubbles: true, detail: producto}));
+        const detalle = codigoObservado ? {...producto, codigoObservado} : producto;
+        return raiz.dispatchEvent(new CustomEvent("producto-seleccionado", {bubbles: true, cancelable: true, detail: detalle}));
     }
 
     function limpiarCatalogo() {
@@ -146,14 +149,19 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
         }
     }
 
-    async function actualizar() {
-        if (pendiente) return;
+    function actualizar() {
+        if (pendiente) return solicitud;
         ultimoIntento = Date.now();
         const control = new AbortController();
         pendiente = control;
         reintentar.hidden = true;
         raiz.setAttribute("aria-busy", "true");
         if (!indice) estado.textContent = "Cargando catálogo…";
+        solicitud = cargar(control);
+        return solicitud;
+    }
+
+    async function cargar(control) {
         try {
             const catalogo = await obtenerCatalogo(raiz.dataset.catalogo, {etag, signal: control.signal});
             if (control.signal.aborted || !catalogo) return;
@@ -225,7 +233,11 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
     });
     if (!raiz.closest("[data-revalidar-al-volver]")) window.setInterval(revalidar, INTERVALO);
     actualizar();
-    return {actualizar, productoPorId: id => indice?.find(({producto}) => producto.id === id)?.producto};
+    return {
+        actualizar,
+        seleccionar: elegir,
+        productoPorId: id => indice?.find(({producto}) => producto.id === id)?.producto,
+    };
 }
 
 document.querySelectorAll("[data-buscador-productos]").forEach(raiz => {

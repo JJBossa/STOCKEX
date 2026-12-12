@@ -18,7 +18,8 @@
             <p class="mb-1 text-body-secondary">Precio de venta</p>
             <p class="operaciones-importe stockex-numero">{{ producto.precio|clp }}</p>
             <dl class="mb-0">
-                <dt>SKU</dt><dd>{{ producto.sku|default:"No asignado" }}</dd>
+                <dt>SKU interno</dt><dd>{{ producto.sku|default:"No asignado" }}</dd>
+                <dt>Código de barras</dt><dd>{{ producto.codigo_barras|default:"No asignado" }}</dd>
                 <dt>Categoría</dt><dd>{{ producto.categoria.nombre|default:"Sin categoría" }}</dd>
                 {% if producto.descripcion %}<dt>Descripción</dt><dd>{{ producto.descripcion|linebreaksbr }}</dd>{% endif %}
             </dl>

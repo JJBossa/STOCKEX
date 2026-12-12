@@ -55,15 +55,17 @@
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     gap: var(--stockex-espacio-3);
 }
-.productos-tabla { min-width: 32rem; overflow-wrap: anywhere; }
+.productos-tabla { min-width: 34rem; overflow-wrap: anywhere; }
 .productos-tabla :is(th, td) { padding: var(--stockex-espacio-2) var(--stockex-espacio-3); }
-.productos-tabla th:first-child { width: 42%; }
-.productos-tabla th:nth-child(2) { width: 21%; }
+.productos-tabla thead th:first-child { width: 34%; }
+.productos-tabla thead th:nth-child(2),
+.productos-tabla thead th:nth-child(3) { width: 18%; }
+.productos-tabla thead th:nth-child(4) { width: 16%; }
 .productos-precio { font-weight: 700; text-align: end; white-space: nowrap; }
 
 @media (max-width: 575.98px) {
     .productos-filtros { grid-template-columns: minmax(0, 1fr); }
-    .productos-tabla { min-width: 0; table-layout: fixed; font-size: var(--stockex-texto-sm); }
+    .productos-tabla { table-layout: fixed; font-size: var(--stockex-texto-sm); }
     .productos-tabla :is(th, td) { padding-inline: var(--stockex-espacio-2); }
     .productos-precio { white-space: normal; }
 }

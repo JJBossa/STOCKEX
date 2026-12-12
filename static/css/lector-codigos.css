@@ -1,0 +1,40 @@
+.stockex-lector-dialogo {
+    width: min(35rem, calc(100% - 1.5rem));
+    max-height: calc(100dvh - 1.5rem);
+    padding: 0;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .85rem;
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+}
+
+.stockex-lector-dialogo::backdrop { background: rgb(0 0 0 / 62%); }
+.stockex-lector-cuerpo { padding: clamp(.8rem, 3vw, 1.5rem); }
+.stockex-lector [hidden] { display: none !important; }
+.stockex-lector-resultado { overflow-wrap: anywhere; }
+.stockex-lector-dialogo [data-lector-estado] { overflow-wrap: anywhere; }
+
+.stockex-lector-video {
+    position: relative;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: .5rem;
+    background: #111;
+}
+
+.stockex-lector-video video {
+    display: block;
+    width: 100%;
+    height: min(48dvh, 20rem);
+    object-fit: contain;
+}
+
+.stockex-lector-video span {
+    position: absolute;
+    inset: 22% 12%;
+    border: 2px solid white;
+    border-radius: .5rem;
+    box-shadow: 0 0 0 1px #131a25;
+    pointer-events: none;
+}

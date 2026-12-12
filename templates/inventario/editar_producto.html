@@ -1,7 +1,9 @@
 {% extends 'base.html' %}
-{% load l10n %}
+{% load l10n static %}
 
 {% block title %}Editar Producto - STOCKEX{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/lector-codigos.css' %}">{% endblock %}
+{% block extra_js %}<script type="module" src="{% static 'js/asignar-codigo.js' %}"></script>{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -29,12 +31,15 @@
                 {% endif %}
 
                 <form method="post" enctype="multipart/form-data" data-procesando="Guardando producto…" data-proteger-cambios data-validar-numeros
-                      data-confirmar="Actualizar precios o existencias" data-accion-confirmacion="Guardar cambios"
-                      data-consecuencia="El catálogo aplicará los precios y las existencias guardados para «{{ producto.nombre }}»."
-                      data-confirmar-cambios="precio precio_compra precio_promo stock" data-confirmar-campos="precio precio_compra precio_promo stock"
+                      data-confirmar="Actualizar producto" data-accion-confirmacion="Guardar cambios"
+                      data-consecuencia="Código de barras actual «{{ producto_original.codigo_barras|default:'sin código' }}». El SKU interno identifica el producto en Excel."
+                      data-confirmar-cambios="precio precio_compra precio_promo stock sku codigo_barras" data-confirmar-campos="precio precio_compra precio_promo stock sku codigo_barras"
+                      data-valor-sku="{{ producto_original.sku|default_if_none:'' }}"
+                      data-valor-codigo_barras="{{ producto_original.codigo_barras|default_if_none:'' }}"
                       data-valor-precio="{{ producto_original.precio|unlocalize }}" data-valor-precio_compra="{{ producto_original.precio_compra|default_if_none:''|unlocalize }}"
                       data-valor-precio_promo="{{ producto_original.precio_promo|default_if_none:''|unlocalize }}" data-valor-stock="{{ producto_original.stock|unlocalize }}">
                     {% csrf_token %}
+                    <input type="hidden" name="codigo_barras_original" value="{{ producto_original.codigo_barras|default_if_none:'' }}">
                     {% include "retroalimentacion/errores_formulario.html" %}
                     
                     <div class="mb-3">
@@ -53,7 +58,6 @@
                                 <i class="bi bi-upc"></i> {{ form.sku.label }}
                             </label>
                             {{ form.sku }}
-                            <small class="form-text text-muted">SKU generado automáticamente</small>
                             {% if form.sku.errors %}
                                 <div class="text-danger">{{ form.sku.errors }}</div>
                             {% endif %}
@@ -73,6 +77,9 @@
                             {% endif %}
                         </div>
                     </div>
+
+                    {% url 'comprobar_codigo_edicion' producto.pk as comprobar_codigo %}
+                    {% include 'inventario/fragmentos/campo_codigo_barras.html' %}
 
                     <div class="mb-3">
                         <label for="{{ form.descripcion.id_for_label }}" class="form-label">

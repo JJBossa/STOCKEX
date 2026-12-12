@@ -12,7 +12,23 @@ from .registro_ventas import (
     PERMISO_REGISTRAR_VENTA,
     ErrorRegistroVenta,
     registrar_venta,
+    verificar_codigos_carrito,
 )
+
+
+@never_cache
+@permiso_requerido(PERMISO_REGISTRAR_VENTA)
+@require_POST
+@csrf_protect
+def verificar_codigos_pos(request):
+    comprobar_cuenta(request)
+    try:
+        verificar_codigos_carrito(leer_json(request))
+    except ErrorJSON as error:
+        return JsonResponse({"error": error.codigo}, status=error.estado)
+    except ErrorRegistroVenta as error:
+        return JsonResponse(error.datos, status=error.estado)
+    return JsonResponse({"vigentes": True})
 
 
 @never_cache
