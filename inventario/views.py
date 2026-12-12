@@ -23,6 +23,7 @@ from .forms import ProductoForm, CategoriaForm
 from .forms import FormularioInicioSesion
 from .utils import es_administrador, registrar_cambio
 from .access import permiso_requerido
+from .bloqueo_caja import bloquear_caja
 from .preferencias_operativas import destino_al_entrar, destino_siguiente
 from .sesion_web import iniciar_sesion
 from .views_administracion import inicio_administrativo
@@ -66,9 +67,11 @@ def logout_view(request):
 # registrar_cambio ahora está en utils.py
 
 @permiso_requerido('inventario.add_producto', administrativo=True)
+@transaction.atomic
 def agregar_producto(request):
     """Vista para agregar un nuevo producto (requiere permiso de Django)"""
     if request.method == 'POST':
+        bloquear_caja()
         form = ProductoForm(request.POST, request.FILES)
         if form.is_valid():
             producto = form.save(commit=False)
@@ -86,8 +89,12 @@ def agregar_producto(request):
     })
 
 @permiso_requerido('inventario.change_producto', administrativo=True)
+@transaction.atomic
 def editar_producto(request, producto_id):
     """Vista para editar un producto existente (requiere permiso de Django)"""
+    if request.method == "POST":
+        # Serializa las asignaciones equivalentes antes de consultar sus propietarios.
+        bloquear_caja()
     producto = get_object_or_404(Producto, id=producto_id)
     producto_original = Producto.objects.get(id=producto_id)
     

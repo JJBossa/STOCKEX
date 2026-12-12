@@ -41,6 +41,7 @@ def test_catalogo_minimo_y_privado(client, admin_user):
             {
                 "id": producto.pk,
                 "sku": "000019",
+                "codigo_barras": None,
                 "nombre": "Bebida limón",
                 "categoria": "Bebidas frías",
                 "precio": 1900,

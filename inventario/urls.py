@@ -6,9 +6,10 @@ from .views_catalogo import (
     comprobar_codigo_nuevo,
     consultar_producto,
     productos,
+    resolver_codigo_producto,
 )
 from .views_importacion_productos import importar_productos_excel
-from .views_registro_ventas import registrar_venta_pos
+from .views_registro_ventas import registrar_venta_pos, verificar_codigos_pos
 from . import views
 from . import views_administracion
 from . import views_caja
@@ -73,6 +74,12 @@ urlpatterns = [
         name="estadisticas_exportar",
     ),
     path("api/catalogo-productos/", catalogo_productos, name="catalogo_productos"),
+    path(
+        "api/catalogo-productos/codigo/",
+        resolver_codigo_producto,
+        name="resolver_codigo_producto",
+    ),
+    path("pos/verificar-codigos/", verificar_codigos_pos, name="verificar_codigos_pos"),
     path(
         "agregar-producto/comprobar-codigo/",
         comprobar_codigo_nuevo,

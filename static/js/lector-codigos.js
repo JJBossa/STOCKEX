@@ -258,5 +258,7 @@ export function montarLector(raiz, {resolver, manual, disponible = () => true}) 
 
 export function resultadoCatalogo({estado}, {codigo}) {
     if (estado === "ambiguo") return {mensaje: `Código ambiguo. Más de un producto coincide con «${codigo}».`};
+    if (estado === "sin_verificar") return {mensaje: "No se pudo verificar el código. Comprueba la conexión o la sesión."};
+    if (estado === "invalido") return {mensaje: "Código inválido. Comprueba el formato y el dígito verificador."};
     return {mensaje: `Producto no encontrado. El código «${codigo}» no está registrado en STOCKEX.`};
 }

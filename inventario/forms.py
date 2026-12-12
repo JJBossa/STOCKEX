@@ -3,6 +3,7 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.core.exceptions import ValidationError
 from typing import Optional
 from .models import Producto, Categoria
+from .codigos_barras import normalizar_codigo, validar_disponible
 from .validators import (
     validate_precio_positivo, validate_stock_positivo,
     validate_nombre_producto, validate_precio_promo_menor_precio,
@@ -13,7 +14,20 @@ from .constants import PRECIO_MINIMO, PRECIO_MAXIMO
 class ProductoForm(forms.ModelForm):
     class Meta:
         model = Producto
-        fields = ['nombre', 'sku', 'descripcion', 'categoria', 'precio_compra', 'precio', 'precio_promo', 'stock', 'stock_minimo', 'imagen', 'activo']
+        fields = [
+            "nombre",
+            "sku",
+            "codigo_barras",
+            "descripcion",
+            "categoria",
+            "precio_compra",
+            "precio",
+            "precio_promo",
+            "stock",
+            "stock_minimo",
+            "imagen",
+            "activo",
+        ]
         widgets = {
             'nombre': forms.TextInput(attrs={
                 'class': 'form-control form-control-lg',
@@ -100,6 +114,14 @@ class ProductoForm(forms.ModelForm):
     
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        sku = self.fields["sku"]
+        sku.label = "SKU interno"
+        sku.widget.attrs["placeholder"] = "Se genera automáticamente si se deja vacío"
+        codigo = self.fields["codigo_barras"]
+        codigo.label = "Código de barras (opcional)"
+        codigo.widget.attrs.update(
+            {"class": "form-control form-control-lg", "autocomplete": "off"}
+        )
         self.fields['imagen'].required = False
         self.fields['sku'].required = False
         self.fields['descripcion'].required = False
@@ -155,8 +177,10 @@ class ProductoForm(forms.ModelForm):
     def clean_sku(self) -> Optional[str]:
         """Valida el SKU"""
         sku = self.cleaned_data.get('sku')
-        if self.instance.pk and sku == self.instance.sku:
-            return sku
+        if self.instance.pk and (
+            not sku or self.data.get(self.add_prefix("sku")) == self.instance.sku
+        ):
+            return self.instance.sku
         if sku:
             sku = sku.strip().upper()
             validate_sku_unico(sku, self.instance)
@@ -177,6 +201,22 @@ class ProductoForm(forms.ModelForm):
                 self.add_error(campo, error)
 
         return cleaned_data
+
+    def clean_codigo_barras(self):
+        if self.add_prefix("codigo_barras") not in self.data:
+            return self.instance.codigo_barras
+        codigo = normalizar_codigo(self.cleaned_data["codigo_barras"])
+        marca_original = self.data.get("codigo_barras_original")
+        if self.instance.pk and marca_original is not None:
+            original = normalizar_codigo(marca_original)
+            if original != self.instance.codigo_barras:
+                if codigo in (original, self.instance.codigo_barras):
+                    return self.instance.codigo_barras
+                raise ValidationError(
+                    "El código cambió mientras editabas. Vuelve a abrir el producto."
+                )
+        validar_disponible(codigo, self.instance)
+        return codigo
 
 class CategoriaForm(forms.ModelForm):
     class Meta:

@@ -1,5 +1,3 @@
-import {indexarCodigos, resolverEnCatalogo} from "./codigos-productos.js";
-
 const LIMITE = 12;
 const INTERVALO = 60_000;
 export const PRECIO = new Intl.NumberFormat("es-CL", {style: "currency", currency: "CLP"});
@@ -12,6 +10,7 @@ export function indexarProductos(productos) {
     return productos.map(producto => ({
         producto,
         sku: normalizar(producto.sku ?? ""),
+        codigo: normalizar(producto.codigo_barras ?? ""),
         nombre: normalizar(producto.nombre),
         categoria: normalizar(producto.categoria ?? ""),
     })).sort((a, b) => {
@@ -27,10 +26,10 @@ export function buscarProductos(indice, consulta, limite = LIMITE) {
     if (!texto) return [];
     const palabras = texto.split(" ");
     const grupos = [[], [], [], []];
-    for (const {producto, sku, nombre, categoria} of indice) {
-        const campos = [sku, nombre, categoria];
+    for (const {producto, sku, codigo, nombre, categoria} of indice) {
+        const campos = [sku, codigo, nombre, categoria];
         let rango;
-        if (sku === texto) rango = 0;
+        if (sku === texto || codigo === texto) rango = 0;
         else if (nombre === texto) rango = 1;
         else if (campos.some(campo => campo.startsWith(texto))) rango = 2;
         else if (palabras.every(palabra => campos.some(campo => campo.includes(palabra)))) rango = 3;
@@ -51,8 +50,7 @@ export async function obtenerCatalogo(url, {etag, signal} = {}) {
     if (respuesta.status === 304 && etag) return null;
     if (!respuesta.ok) throw new Error("Catálogo no disponible");
     const datos = await respuesta.json();
-    return {indice: indexarProductos(datos.productos), codigos: indexarCodigos(datos.productos),
-        etag: respuesta.headers.get("ETag")};
+    return {indice: indexarProductos(datos.productos), etag: respuesta.headers.get("ETag")};
 }
 
 export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = false} = {}) {
@@ -62,7 +60,7 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
     const reintentar = raiz.querySelector("[data-reintentar]");
     const seleccion = enlaceDetalle ? raiz.querySelector("[data-seleccion]") : null;
     const rutaDetalle = raiz.closest("[data-detalle-consulta]")?.dataset.detalleConsulta || raiz.dataset.detalle;
-    let indice = null, codigos = null, etag = null, pendiente = null, solicitud, ultimoIntento = 0;
+    let indice = null, etag = null, pendiente = null, solicitud, ultimoIntento = 0;
     let resultados = [], activo = -1;
     let abierto = entrada === document.activeElement && Boolean(entrada.value.trim());
 
@@ -109,7 +107,8 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
             detalles.className = "d-block";
             detalles.textContent = [
                 producto.sku || "Sin SKU", producto.categoria || "Sin categoría", PRECIO.format(producto.precio),
-            ].join(" · ");
+                producto.codigo_barras,
+            ].filter(Boolean).join(" · ");
             opcion.append(nombre, detalles);
             return opcion;
         }));
@@ -121,7 +120,7 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
                 : resultados.length ? `${resultados.length} resultados visibles` : "Sin resultados";
     }
 
-    function elegir(producto) {
+    function elegir(producto, codigoObservado) {
         cerrar();
         if (limpiarTrasElegir) {
             entrada.value = "";
@@ -134,11 +133,12 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
             seleccion.hidden = false;
         }
         estado.textContent = `Seleccionado: ${producto.nombre}`;
-        return raiz.dispatchEvent(new CustomEvent("producto-seleccionado", {bubbles: true, cancelable: true, detail: producto}));
+        const detalle = codigoObservado ? {...producto, codigoObservado} : producto;
+        return raiz.dispatchEvent(new CustomEvent("producto-seleccionado", {bubbles: true, cancelable: true, detail: detalle}));
     }
 
     function limpiarCatalogo() {
-        indice = codigos = etag = null;
+        indice = etag = null;
         resultados = [];
         cerrar();
         lista.replaceChildren();
@@ -165,7 +165,7 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
         try {
             const catalogo = await obtenerCatalogo(raiz.dataset.catalogo, {etag, signal: control.signal});
             if (control.signal.aborted || !catalogo) return;
-            ({indice, codigos, etag} = catalogo);
+            ({indice, etag} = catalogo);
             if (seleccion) seleccion.hidden = true;
             renderizar();
             raiz.dispatchEvent(new Event("catalogo-actualizado"));
@@ -236,7 +236,6 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
     return {
         actualizar,
         seleccionar: elegir,
-        resolverCodigo: resolverEnCatalogo(lectura => codigos?.(lectura) ?? {estado: "ausente"}, actualizar),
         productoPorId: id => indice?.find(({producto}) => producto.id === id)?.producto,
     };
 }

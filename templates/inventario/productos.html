@@ -8,7 +8,11 @@
 {% endblock %}
 
 {% block content %}
-<section class="operaciones" {% if not catalogo_nativo %}data-catalogo-tabla data-catalogo="{% url 'catalogo_productos' %}" data-detalle="{% url 'consultar_producto' 0 %}"{% endif %}>
+<section class="operaciones" {% if not catalogo_nativo %}
+         data-catalogo-tabla data-catalogo="{% url 'catalogo_productos' %}{% if es_administrador_nav %}?gestion=codigos{% endif %}"
+         data-resolver-codigo="{% url 'resolver_codigo_producto' %}" data-detalle="{% url 'consultar_producto' 0 %}"
+         {% if es_administrador_nav and perms.inventario.change_producto %}data-edicion="{% url 'editar_producto' 0 %}"{% endif %}
+         {% endif %}>
     <header class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <h1 class="mb-0">Productos</h1>
         {% if es_administrador_nav %}
@@ -34,6 +38,19 @@
             <a class="btn btn-sm btn-outline-secondary" href="{% url 'imprimir_lista_precios' %}">Lista de precios</a>
         </div>
     </details>
+    {% if not catalogo_nativo %}
+    <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+        <p class="small text-body-secondary mb-0" id="productos-conteo-codigos" role="status"></p>
+        <div>
+            <label class="form-label mb-1" for="productos-filtro-codigo">Registro de códigos</label>
+            <select id="productos-filtro-codigo" class="form-select form-select-sm" disabled>
+                <option value="">Todos</option>
+                <option value="con">Con código de barras</option>
+                <option value="sin">Sin código de barras</option>
+            </select>
+        </div>
+    </div>
+    {% endif %}
     {% endif %}
     {% if not catalogo_nativo %}
     <div class="card mb-3" data-buscador-manual>
@@ -59,7 +76,7 @@
     <div class="card table-responsive" role="region" aria-label="Precios de productos" tabindex="0" {% if not catalogo_nativo %}hidden{% endif %} id="productos-tabla">
         <table class="table table-sm productos-tabla mb-0">
             <thead><tr>
-                <th scope="col">Nombre</th><th scope="col">SKU</th>
+                <th scope="col">Nombre</th><th scope="col">SKU interno</th><th scope="col">Código de barras</th>
                 <th scope="col">Categoría</th><th scope="col" class="text-end">Precio de venta</th>
             </tr></thead>
             <tbody id="productos-filas">
@@ -67,10 +84,11 @@
                 <tr>
                     <th scope="row"><a href="{% url 'consultar_producto' producto.pk %}">{{ producto.nombre }}</a></th>
                     <td>{{ producto.sku|default:'—' }}</td>
+                    <td>{{ producto.codigo_barras|default:'—' }}</td>
                     <td>{{ producto.categoria.nombre|default:'—' }}</td>
                     <td class="productos-precio">{{ producto.precio|clp }}</td>
                 </tr>
-                {% empty %}{% if catalogo_nativo %}<tr><td colspan="4">No hay productos activos.</td></tr>{% endif %}{% endfor %}
+                {% empty %}{% if catalogo_nativo %}<tr><td colspan="5">No hay productos activos.</td></tr>{% endif %}{% endfor %}
             </tbody>
         </table>
     </div>

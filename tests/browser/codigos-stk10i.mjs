@@ -7,7 +7,6 @@ import {tmpdir} from "node:os";
 import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {setTimeout as esperar} from "node:timers/promises";
-import {indexarCodigos, prepararLectura} from "../../static/js/codigos-productos.js";
 
 const raiz = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -213,34 +212,6 @@ async function probarImagenes(navegador) {
     }
 }
 
-function probarIndice() {
-    const casos = [
-        {id: 1, sku: "000019"}, {id: 2, sku: "Stk-128"}, {id: 3, sku: "036000291452"},
-        {id: 4, sku: "04252614"},
-    ];
-    const buscar = indexarCodigos(casos);
-    assert.equal(buscar(prepararLectura("000019")).producto.id, 1);
-    assert.equal(buscar(prepararLectura("stk-128")).producto.id, 2);
-    assert.equal(buscar(prepararLectura("0036000291452", "EAN13")).producto.id, 3);
-    assert.equal(buscar(prepararLectura("0042100005264", "EAN13")).producto.id, 4);
-    assert.equal(buscar(prepararLectura("00001")).estado, "ausente");
-    assert.equal(prepararLectura("7801610001524"), null);
-    const ambiguo = indexarCodigos([...casos, {id: 5, sku: "0036000291452"}]);
-    assert.equal(ambiguo(prepararLectura("036000291452")).estado, "ambiguo");
-    for (const cantidad of [531, 5000]) {
-        const datos = Array.from({length: cantidad}, (_, id) => ({id, sku: `STK-${id}`}));
-        const inicio = performance.now();
-        const indice = indexarCodigos(datos);
-        const armado = performance.now() - inicio;
-        const tiempos = datos.map(({id, sku}) => {
-            const inicio = performance.now();
-            assert.equal(indice(prepararLectura(sku)).producto.id, id);
-            return performance.now() - inicio;
-        }).sort((a, b) => a - b);
-        console.log(`Índice de ${cantidad} SKU · armado ${armado.toFixed(2)} ms · p95 ${tiempos[Math.floor(cantidad * .95)].toFixed(3)} ms`);
-    }
-}
-
 const temporal = await mkdtemp(join(tmpdir(), "stockex-stk10i-"));
 const entorno = {...process.env, DEBUG: "True", ALLOWED_HOSTS: "127.0.0.1",
     DATABASE_URL: "sqlite:///" + join(temporal, "stk10i.sqlite3")};
@@ -309,6 +280,7 @@ async function probarProductos(origen) {
         await iniciarSesion(vendedor, origen, "pos-vendedor-a");
         assert.equal((await vendedor.request.get(origen + "/agregar-producto/comprobar-codigo/?codigo=STK-NUEVO")).status(), 403);
         await vendedor.goto(origen + "/productos/");
+        await expect(vendedor.getByLabel("Registro de códigos")).toHaveCount(0);
         await abrirLector(vendedor);
         await leer(vendedor, productos[0][0]);
         const filas = vendedor.locator("#productos-filas tr");
@@ -318,14 +290,26 @@ async function probarProductos(origen) {
         await expect(filas.first().getByRole("link")).toHaveAttribute("href", /^\/productos\/\d+\/$/);
 
         await iniciarSesion(admin, origen, "pos-administrador");
+        await admin.goto(origen + "/productos/");
+        const filtro = admin.getByLabel("Registro de códigos");
+        await expect(admin.locator("#productos-conteo-codigos")).toContainText("Con código: 9");
+        await filtro.selectOption("con");
+        await expect(admin.locator("#productos-filas tr")).toHaveCount(9);
+        await expect(admin.locator("#productos-filas")).toContainText("Inactivo");
+        await filtro.selectOption("sin");
+        await expect(admin.locator("#productos-filas tr").first()).toContainText("Pendiente");
+        await filtro.selectOption("");
+        await capturar(admin, "07-registro-progresivo");
         await admin.goto(origen + "/agregar-producto/");
         const codigoGuardado = "000STK10I";
         await abrirLector(admin);
         await leer(admin, productos[0][0]);
         await expect(admin.locator("[data-lector-estado]")).toContainText("ya pertenece");
         await leer(admin, codigoGuardado);
-        const campo = admin.locator("#id_sku");
+        const campo = admin.locator("#id_codigo_barras");
+        const sku = admin.locator("#id_sku");
         await expect(campo).toHaveValue(codigoGuardado);
+        await expect(sku).toHaveValue("");
         assert.equal((await (await admin.request.get(origen + "/agregar-producto/comprobar-codigo/?codigo=" + codigoGuardado)).json()).disponible, true);
         await capturar(admin, "06-asignacion-administrativa");
         const idAgua = gestionar("shell", "-c", "from inventario.models import Producto; print(Producto.objects.get(sku='000019').pk)")
@@ -333,18 +317,19 @@ async function probarProductos(origen) {
         await admin.goto(origen + `/editar-producto/${idAgua}/`);
         await abrirLector(admin);
         await leer(admin, codigoGuardado);
-        await expect(admin.locator("[data-lector-estado]")).toContainText("Reemplazar «000019»");
-        await expect(campo).toHaveValue("000019");
+        await expect(admin.locator("[data-lector-estado]")).toContainText("Reemplazar el código de barras «000STK-ANTERIOR»");
+        await expect(campo).toHaveValue("000STK-ANTERIOR");
         await admin.getByRole("button", {name: "Reemplazar código"}).click();
         await expect(campo).toHaveValue(codigoGuardado);
+        await expect(sku).toHaveValue("000019");
         await expect(admin.locator("#id_nombre")).toHaveValue("Agua con gas");
         await expect(admin.locator("#id_precio")).toHaveValue("1");
         await admin.locator("form[data-validar-numeros] button[type=submit]").click();
         await admin.locator("#stockex-confirmacion-accion [data-aceptar]").click();
         await admin.waitForURL(origen + "/");
         assert.match(gestionar("shell", "-c",
-            "from inventario.models import Producto; p = Producto.objects.get(sku='000STK10I'); print(p.nombre, p.precio, p.stock)"),
-        /Agua con gas 1 0\s*$/);
+            "from inventario.models import Producto; p = Producto.objects.get(sku='000019'); print(p.nombre, p.precio, p.stock, p.codigo_barras)"),
+        /Agua con gas 1 0 000STK10I\s*$/);
         console.log("OK · consulta de vendedor, restricción de edición, unicidad y reemplazo confirmado por administrador");
     } finally {
         await vendedor.close();
@@ -373,19 +358,28 @@ async function probarCarrito(lecturas) {
 
     const pagina = await navegador.newPage({ignoreHTTPSErrors: true, locale: "es-CL", viewport: {width: 1366, height: 900}});
     try {
-        let posts = 0, catalogos = 0;
+        let posts = 0, catalogos = 0, resoluciones = 0, permitirRegistro = false;
         pagina.on("request", peticion => {
-            if (new URL(peticion.url()).pathname === "/api/catalogo-productos/") catalogos++;
+            const ruta = new URL(peticion.url()).pathname;
+            if (ruta === "/api/catalogo-productos/") catalogos++;
+            if (ruta === "/api/catalogo-productos/codigo/") resoluciones++;
         });
         await pagina.route("**/pos/registrar-venta/", ruta => {
             if (ruta.request().method() === "POST") posts++;
-            return ruta.abort();
+            return permitirRegistro ? ruta.continue() : ruta.abort();
         });
         await iniciarSesion(pagina, origen, "pos-vendedor-a");
         await pagina.goto(origen + "/pos/");
         await expect(pagina.getByRole("button", {name: "Usar lector"})).toBeHidden();
         await pagina.locator('label[for="pos-modo-detallada"]').click();
         await pagina.getByText(/^Catálogo listo ·/).waitFor({timeout: 10_000});
+        const consultaManual = pagina.locator("[data-consulta]");
+        await consultaManual.fill("000020");
+        await pagina.getByRole("option").filter({hasText: "Jugo de manzana"}).click();
+        await pagina.getByRole("button", {name: "Quitar Jugo de manzana"}).click();
+        await consultaManual.fill(productos[0][0]);
+        await expect(pagina.getByRole("option").filter({hasText: productos[0][1]})).toBeVisible();
+        await consultaManual.fill("");
         await capturar(pagina, "01-pos-escritorio");
         const lineas = pagina.locator("#pos-lineas > li");
         const lector = pagina.locator("[data-lector-dialogo]");
@@ -411,7 +405,8 @@ async function probarCarrito(lecturas) {
                 await expect(entrada).toBeFocused();
             }
         }
-        assert.equal(catalogos, solicitudesIniciales, "Los aciertos HID deben resolverse en el catálogo local");
+        assert.equal(catalogos, solicitudesIniciales, "Resolver un código no descarga el catálogo");
+        assert.equal(resoluciones, 6, "Se realiza una solicitud por lectura HID completa");
         for (const [codigo, mensaje] of [
             [productos[0][0].slice(0, -1), "Producto no encontrado"],
             ["7801610001530", "Producto no encontrado"],
@@ -424,6 +419,17 @@ async function probarCarrito(lecturas) {
             await expect(estado).toContainText(mensaje);
             if (codigo === "7801610001547") await capturar(pagina, "03-codigo-inexistente");
         }
+        const actualizarCoca = valor => gestionar("shell", "-c",
+            "from inventario.models import Producto; Producto.objects.filter(sku='INT-STK10I-0').update(codigo_barras="
+            + (valor ? JSON.stringify(valor) : "None") + ")");
+        await pagina.route(url => url.pathname === "/api/catalogo-productos/codigo/", ruta => ruta.abort(), {times: 1});
+        await leer(productos[0][0]);
+        await expect(estado).toContainText("No se pudo verificar el código");
+        actualizarCoca(null);
+        await leer(productos[0][0]);
+        await expect(estado).toContainText("Producto no encontrado");
+        await expect(cantidad(productos[0][1])).toHaveValue("2");
+        actualizarCoca(productos[0][0]);
         await lector.getByRole("button", {name: "Cancelar"}).click();
         const fotoDe = async i => fotos[i] ? urlDatos(await readFile(fotos[i]), "image/jpeg") : generar("ean13", productos[i][0]);
         const primeraFoto = await fotoDe(0);
@@ -496,7 +502,32 @@ async function probarCarrito(lecturas) {
             await pagina.setViewportSize({width: 844, height: 390});
             await expect(lector.getByRole("button", {name: "Cancelar"})).toBeVisible();
             await lector.getByRole("button", {name: "Cancelar"}).click();
+            await pagina.setViewportSize({width: 1366, height: 900});
+            await pagina.evaluate(() => {
+                document.getElementById("dark-mode-toggle").click();
+                document.documentElement.style.fontSize = "";
+            });
         }
+        actualizarCoca(null);
+        await pagina.locator("#pos-registrar").click();
+        await confirmar.click();
+        await expect(pagina.locator("#pos-error")).toContainText("Cambió la asociación de un código");
+        await expect(lineas).toHaveCount(3);
+        assert.equal(posts, 0, "El POS detiene el primer envío si cambió una asociación");
+        if (capturas) await pagina.evaluate(() => window.scrollTo(0, 0));
+        await capturar(pagina, "08-revision-asociacion");
+        actualizarCoca(productos[0][0]);
+        await pagina.getByRole("button", {name: `Quitar Prueba STK-10I · ${productos[0][1]}`}).click();
+        await abrirLector();
+        await leer(productos[0][0]);
+        await expect(cantidad(productos[0][1])).toHaveValue("1");
+        await lector.getByRole("button", {name: "Cancelar"}).click();
+        permitirRegistro = true;
+        await pagina.locator("#pos-registrar").click();
+        await confirmar.click();
+        await expect(pagina.getByText("Venta registrada.", {exact: true})).toBeVisible();
+        assert.equal(posts, 1);
+        console.log("OK · asociación vigente por lectura, revisión antes del POST y confirmación posterior");
     } finally {
         await pagina.close();
     }
@@ -508,7 +539,6 @@ try {
         executablePath: motorNavegador === "chromium" ? process.env.CHROMIUM_PATH : undefined,
     });
     console.log(`${motorNavegador} ${navegador.version()}`);
-    probarIndice();
     const {lecturas, erroresFotos} = await probarImagenes(navegador);
     assert.deepEqual(erroresFotos, [], "Fallaron lecturas de fotos originales o hubo coincidencias incorrectas.");
     await probarCarrito(lecturas);

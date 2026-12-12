@@ -12,39 +12,50 @@ from inventario.models import Categoria, Cliente, Producto
 def preparar_codigos_stk10i(productos):
     preparar_datos()
     # Reutiliza el importe de control de las pruebas POS en la base temporal.
-    importe_prueba = Producto.objects.get(sku="000019").precio
+    agua = Producto.objects.get(sku="000019")
+    importe_prueba = agua.precio
+    agua.codigo_barras = "000STK-ANTERIOR"
+    agua.save(update_fields=["codigo_barras"])
     Producto.objects.bulk_create(
         [
             Producto(
-                nombre=f"Prueba STK-10I · {nombre}", sku=codigo, precio=importe_prueba
+                nombre=f"Prueba STK-10I · {nombre}",
+                sku=f"INT-STK10I-{i}",
+                codigo_barras=codigo,
+                precio=importe_prueba,
             )
-            for codigo, nombre in productos
+            for i, (codigo, nombre) in enumerate(productos)
         ]
         + [
             Producto(
                 nombre="Prueba STK-10I · Coincidencia parcial",
-                sku=f"{productos[0][0]}-PREFIJO",
+                sku="INT-STK10I-PARCIAL",
+                codigo_barras=f"{productos[0][0]}-PREFIJO",
                 precio=importe_prueba,
             ),
             Producto(
                 nombre="Prueba STK-10I · Producto inactivo",
-                sku="7801610001530",
+                sku="INT-STK10I-INACTIVO",
+                codigo_barras="7801610001530",
                 precio=importe_prueba,
                 activo=False,
             ),
             Producto(
                 nombre="Prueba STK-10I · Sin precio válido",
-                sku="STK-SIN-PRECIO",
+                sku="INT-STK10I-SIN-PRECIO",
+                codigo_barras="STK-SIN-PRECIO",
                 precio=0,
             ),
             Producto(
                 nombre="Prueba STK-10I · UPC-A",
-                sku="036000291452",
+                sku="INT-STK10I-UPC",
+                codigo_barras="036000291452",
                 precio=importe_prueba,
             ),
             Producto(
                 nombre="Prueba STK-10I · EAN con cero",
-                sku="0036000291452",
+                sku="INT-STK10I-EAN",
+                codigo_barras="0036000291452",
                 precio=importe_prueba,
             ),
         ]

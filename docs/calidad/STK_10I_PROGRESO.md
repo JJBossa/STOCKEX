@@ -1,23 +1,30 @@
-# STK-10I · Implementación y verificación
+# STK-10I · Separación del SKU y del código comercial
 
-Base de trabajo `907b86596a522a33be73502451db2ee0e52cfc26`. La skill específica de inicio de STOCKEX no estaba disponible en el entorno. Se usaron las convenciones y la línea base de lint del repositorio.
+La separación parte de `e66e54181d1488412d30038dbe926b8bd179f450`, en la rama `feat/stk-10i-lectura-codigos-barras`. La migración `0038_producto_codigo_barras` agrega el campo comercial opcional e indexado. Los datos existentes conservan los SKU y empiezan con código `NULL`. Excel identifica las filas por SKU y las reimportaciones conservan los códigos registrados desde Productos. [Guía funcional y validación física](../funcionalidades/STK_10I_LECTURA_CODIGOS_BARRAS.md)
 
-STK-10I incorpora selección exacta mediante cámara, lector HID e ingreso manual en Venta detallada, consulta por código en Productos y captura de SKU en los formularios administrativos autorizados. El escáner reutiliza `Producto.sku`, el catálogo autorizado y el evento de selección del carrito. EAN-13 tiene prioridad. La base de datos y el contrato financiero conservan su esquema. El uso de SKU como clave de importación se revisó en el código y se documentó en la guía. [Guía funcional](../funcionalidades/STK_10I_LECTURA_CODIGOS_BARRAS.md)
+## Asociación vigente
+
+El lector HID, la cámara y la consulta exacta usan una petición autenticada y privada por código completo. El servidor resuelve contra el campo comercial de productos activos. La consulta por nombre, SKU y código sigue disponible mediante el índice local de búsqueda manual. La gestión administrativa muestra el total, los registrados y los pendientes, e incluye un filtro para cada estado. Los formularios conservan el SKU al capturar o reemplazar un código, y rechazan duplicados literales y equivalencias UPC/EAN de otro producto.
+
+Cada línea escaneada conserva el código comercial que devolvió el servidor. Antes del primer envío financiero, el POS verifica todas las líneas escaneadas en una sola petición. Un cambio marca las líneas afectadas y conserva el carrito para revisión. El registro verifica los códigos otra vez con las filas de producto bloqueadas dentro de la transacción. La recuperación de una venta registrada se resuelve por la clave y el cuerpo originales antes de volver a consultar el catálogo.
+
+## Pruebas y medición
 
 | Verificación | Resultado |
 | --- | --- |
-| JPEG originales | Tres códigos decodificados exactamente. El informe registra tiempos, rotaciones, recortes, tamaños, contraste y reflejos |
-| Chromium 156 con Playwright | Pasaron consulta de vendedor, selección exacta, repetición intencional, cámara simulada con JPEG, conteo de solicitudes, permiso denegado, cámara ausente, cancelación tardía, cambio de pestaña, invalidación de sesión simulada, restricción de edición para vendedor, asignación de SKU, reemplazo confirmado y bloqueo de duplicados |
-| POS en navegador | Pasaron 14 recorridos. El caso de sesión vencida falla por tiempo de espera al intentar pulsar Registrar venta, tanto en el cambio como en la base `907b865` |
-| Resumen de caja en navegador | La comprobación visual de que caben los medios de pago falla tanto en el cambio como en la base `907b865` |
-| Buscador existente | Pasó en Chromium con 531 y 5.000 productos |
-| SQLite | 613 aprobadas, 21 omitidas |
-| PostgreSQL 15.20 | 633 aprobadas, 1 omitida. Pytest advirtió de dos conexiones abiertas durante la eliminación de la base desechable |
-| Apps Script simulado | 13 aprobadas |
-| Django, migraciones, Flake8, Black y JavaScript | Comprobaciones aprobadas según la configuración del repositorio |
-| Firefox y WebKit mediante Playwright | Pendientes. El proxy respondió 403 para las descargas de navegador y se denegó la descarga de capas de la imagen alternativa de Playwright. Edge y los dispositivos físicos quedan pendientes |
+| Migración | Se migraron registros de la revisión 0037 con SKU nulos, mixtos y numéricos. Todas las columnas anteriores conservaron su valor y los códigos quedaron nulos |
+| Excel y asignación | Se verificaron reimportación sin duplicar, SKU con ceros iniciales, asignación y retiro de código, duplicados, equivalencias UPC/EAN y edición desactualizada entre administradores |
+| Navegador | Chromium 156 y Edge 159 pasaron el recorrido STK-10I con tres JPEG de 1152 × 1536, cámara simulada, HID, consulta y permisos, filtros, desconexión y confirmación de venta tras corregir una asociación |
+| Concurrencia e idempotencia | PostgreSQL bloqueó la lectura de la venta hasta confirmar un cambio concurrente de código y rechazó el primer registro desactualizado. Una venta ya guardada se recuperó con la misma clave después de cambiar el código |
+| Regresiones del buscador | Pasaron las matrices de Chromium con 531 y 5.000 registros |
+| Regresiones anteriores del POS | Pasaron 14 recorridos automatizados. El caso de sesión vencida volvió a reproducir el fallo al intentar pulsar Registrar venta, documentado también en la base de STK-10I. La aserción visual del resumen de caja se reprodujo anteriormente en ambas revisiones |
+| SQLite | 623 aprobadas y 22 omitidas |
+| PostgreSQL 15.20 | 644 aprobadas y 1 omitida. Pytest informó dos conexiones de prueba abiertas durante la eliminación de la base desechable |
+| Apps Script simulado | 13 pruebas aprobadas |
+| Comprobaciones del proyecto | Django check, migraciones, Flake8, Black, sintaxis JavaScript y validación del diff |
+| Firefox y WebKit | Las descargas de Playwright devolvieron 403 del proxy. La verificación con cámara o lector físico sigue pendiente |
 
-El índice construyó 531 entradas en 0,35 ms y 5.000 en 5,84 ms. El p95 de resolución exacta fue de 0,001 ms en la medición local de ambas muestras. Los aciertos HID se resolvieron sin solicitudes adicionales al catálogo. Los dos módulos de ZXing suman 63.282 bytes y el binario WebAssembly pesa 958.792 bytes, sin compresión. La carga se inicia desde el botón de cámara. La liberación de pistas se verificó en Chromium con video simulado. [Informe de fotografías y tiempos](STK_10I_PRUEBAS_EAN13.md)
+La prueba HTTP midió una consulta a productos por resolución UPC/EAN. Las medianas de SQLite fueron 1,21 ms para 532 registros y 1,30 ms para 5.001. Las de PostgreSQL fueron 6,10 ms y 2,25 ms, respectivamente. Son cinco solicitudes por muestra e incluyen el tiempo de autorización local. Se observó una petición por lectura HID completa y la misma carga de catálogo que antes de escanear. Los recursos de ZXing-WASM 3.1.9 se cargan al solicitar la cámara. [Informe de los JPEG y las variantes ópticas](STK_10I_PRUEBAS_EAN13.md)
 
 ## Capturas de Chromium
 
@@ -25,5 +32,7 @@ El índice construyó 531 entradas en 0,35 ms y 5.000 en 5,84 ms. El p95 de reso
 2. [Lector HID preparado](stk_10i_capturas/02-lector-preparado.png)
 3. [Código inexistente](stk_10i_capturas/03-codigo-inexistente.png)
 4. [Producto encontrado y carrito](stk_10i_capturas/04-producto-encontrado.png)
-5. [Cámara simulada, móvil, tema oscuro y texto al 125 %](stk_10i_capturas/05-camara-movil-tema-oscuro.png)
-6. [Captura de SKU en el formulario administrativo](stk_10i_capturas/06-asignacion-administrativa.png)
+5. [Cámara simulada, móvil y tema oscuro](stk_10i_capturas/05-camara-movil-tema-oscuro.png)
+6. [Campos independientes y captura administrativa](stk_10i_capturas/06-asignacion-administrativa.png)
+7. [Registro progresivo y filtros](stk_10i_capturas/07-registro-progresivo.png)
+8. [Revisión de una asociación desactualizada](stk_10i_capturas/08-revision-asociacion.png)

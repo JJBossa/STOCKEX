@@ -32,12 +32,14 @@
 
                 <form method="post" enctype="multipart/form-data" data-procesando="Guardando producto…" data-proteger-cambios data-validar-numeros
                       data-confirmar="Actualizar producto" data-accion-confirmacion="Guardar cambios"
-                      data-consecuencia="Se aplicarán los cambios al catálogo. Si reemplazas el SKU actual «{{ producto_original.sku|default:'sin SKU' }}», usa el código nuevo en futuras importaciones."
-                      data-confirmar-cambios="precio precio_compra precio_promo stock sku" data-confirmar-campos="precio precio_compra precio_promo stock sku"
+                      data-consecuencia="Código de barras actual «{{ producto_original.codigo_barras|default:'sin código' }}». El SKU interno identifica el producto en Excel."
+                      data-confirmar-cambios="precio precio_compra precio_promo stock sku codigo_barras" data-confirmar-campos="precio precio_compra precio_promo stock sku codigo_barras"
                       data-valor-sku="{{ producto_original.sku|default_if_none:'' }}"
+                      data-valor-codigo_barras="{{ producto_original.codigo_barras|default_if_none:'' }}"
                       data-valor-precio="{{ producto_original.precio|unlocalize }}" data-valor-precio_compra="{{ producto_original.precio_compra|default_if_none:''|unlocalize }}"
                       data-valor-precio_promo="{{ producto_original.precio_promo|default_if_none:''|unlocalize }}" data-valor-stock="{{ producto_original.stock|unlocalize }}">
                     {% csrf_token %}
+                    <input type="hidden" name="codigo_barras_original" value="{{ producto_original.codigo_barras|default_if_none:'' }}">
                     {% include "retroalimentacion/errores_formulario.html" %}
                     
                     <div class="mb-3">
@@ -56,8 +58,6 @@
                                 <i class="bi bi-upc"></i> {{ form.sku.label }}
                             </label>
                             {{ form.sku }}
-                            {% url 'comprobar_codigo_edicion' producto.pk as comprobar_sku %}
-                            {% include 'inventario/fragmentos/lector_codigos.html' %}
                             {% if form.sku.errors %}
                                 <div class="text-danger">{{ form.sku.errors }}</div>
                             {% endif %}
@@ -77,6 +77,9 @@
                             {% endif %}
                         </div>
                     </div>
+
+                    {% url 'comprobar_codigo_edicion' producto.pk as comprobar_codigo %}
+                    {% include 'inventario/fragmentos/campo_codigo_barras.html' %}
 
                     <div class="mb-3">
                         <label for="{{ form.descripcion.id_for_label }}" class="form-label">

@@ -1,5 +1,4 @@
 const NUMERICO = /^[0-9]+$/;
-const RETAIL = new Set(["EAN13", "EAN8", "UPCA", "UPCE"]);
 const normalizar = valor => valor.trim().toUpperCase();
 
 export function digitoValido(codigo) {
@@ -22,13 +21,6 @@ function expandirUPCE(codigo) {
     return digitoValido(upca) ? upca : null;
 }
 
-function equivalente(codigo) {
-    if (/^0\d{12}$/.test(codigo) && digitoValido(codigo)) return codigo;
-    if (/^\d{12}$/.test(codigo) && digitoValido(codigo)) return "0" + codigo;
-    const upca = expandirUPCE(codigo);
-    return upca && "0" + upca;
-}
-
 export function prepararLectura(texto, formato = "") {
     const codigo = normalizar(texto);
     if (!codigo || codigo.length > 50 || /[\u0000-\u001f\u007f]/.test(codigo)) return null;
@@ -40,36 +32,19 @@ export function prepararLectura(texto, formato = "") {
     return {codigo, formato};
 }
 
-export function indexarCodigos(productos) {
-    const literal = new Map(), comercial = new Map();
-    function agregar(indice, clave, producto) {
-        if (!clave) return;
-        if (!indice.has(clave)) indice.set(clave, new Set());
-        indice.get(clave).add(producto);
+export async function resolverCodigo(ruta, {codigo, formato}, signal) {
+    const url = new URL(ruta, location.href);
+    url.searchParams.set("codigo", codigo);
+    if (formato) url.searchParams.set("formato", formato);
+    try {
+        const respuesta = await fetch(url, {
+            cache: "no-store", credentials: "same-origin", redirect: "error",
+            signal: stockexSignal(8000, signal),
+        });
+        if (respuesta.status === 400) return {estado: "invalido"};
+        if (respuesta.ok) return await respuesta.json();
+    } catch {
+        // El catálogo manual no confirma la asociación de un escaneo.
     }
-    for (const producto of productos) {
-        const clave = normalizar(producto.sku ?? "");
-        agregar(literal, clave, producto);
-        agregar(comercial, equivalente(clave), producto);
-    }
-    return ({codigo, formato}) => {
-        const coincidencias = new Set(literal.get(codigo));
-        if ((!formato || RETAIL.has(formato)) && formato !== "EAN8") {
-            for (const producto of comercial.get(equivalente(codigo)) ?? []) coincidencias.add(producto);
-        }
-        if (!coincidencias.size) return {estado: "ausente"};
-        if (coincidencias.size > 1) return {estado: "ambiguo"};
-        return {estado: "encontrado", producto: coincidencias.values().next().value};
-    };
-}
-
-export function resolverEnCatalogo(buscar, actualizar) {
-    let ultimaConsulta = -Infinity;
-    return async lectura => {
-        const local = buscar(lectura);
-        if (local.estado !== "ausente" || performance.now() - ultimaConsulta < 3000) return local;
-        ultimaConsulta = performance.now();
-        await actualizar();
-        return buscar(lectura);
-    };
+    return {estado: "sin_verificar"};
 }

@@ -11,6 +11,8 @@
 {% block content %}
 <section class="pos" data-punto-venta data-usuario="{{ request.user.pk }}"
          data-registro="{% url 'registrar_venta_pos' %}"
+         data-resolver-codigo="{% url 'resolver_codigo_producto' %}"
+         data-verificar-codigos="{% url 'verificar_codigos_pos' %}"
          data-estado-caja="{% url 'pos_estado_caja' %}" data-sesion-caja="{{ sesion_caja_id|default_if_none:'' }}"
          data-modulo-buscador="{% static 'js/buscador-productos.js' %}">
     <header class="pos-cabecera">

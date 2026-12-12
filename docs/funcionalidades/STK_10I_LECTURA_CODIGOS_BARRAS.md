@@ -8,22 +8,29 @@ Usa **Escanear con cámara** desde HTTPS o localhost. Permite el acceso a la cá
 
 Ante **Producto no encontrado**, revisa el código mostrado y elige buscar manualmente, escanear de nuevo o cancelar. Puedes abrir la confirmación de venta con **Registrar venta** después de incorporar los productos.
 
-En **Productos**, los mismos controles muestran la coincidencia exacta con nombre, precio y enlace a la ficha autorizada.
+En **Productos**, los mismos controles muestran la coincidencia exacta con nombre, precio y enlace a la ficha autorizada. El buscador manual también encuentra productos por nombre, SKU interno o código de barras comercial, aunque estén pendientes de registrar.
 
 ## Asignar códigos
 
-En **Agregar producto** o **Editar producto**, usa el lector, la cámara o el campo SKU. Si el código ya pertenece a otro producto, el formulario lo informa. Cuando existe un SKU anterior, el diálogo muestra ambos valores y pide confirmar el reemplazo. Revisa el producto y guarda explícitamente.
+En **Agregar producto** o **Editar producto**, usa el lector, la cámara o escribe en **Código de barras (opcional)**. La captura solo rellena ese campo. Si el código o una representación equivalente ya pertenece a otro producto, el formulario bloquea la asignación. Para reemplazar un código existente, confirma el valor anterior y el nuevo y luego guarda el producto. Si otra persona cambió el código mientras el formulario estaba abierto, vuelve a cargar el producto antes de intentar otro reemplazo.
 
-La importación Excel usa SKU como clave. Conserva el SKU vigente mientras las hojas de importación lo utilicen. Para una sustitución individual acordada, actualiza la fila correspondiente de la hoja antes de la próxima importación. Los cambios masivos y la asociación de varios códigos a un producto requieren definir otra estrategia de almacenamiento.
+La gestión de **Productos** muestra el total de registros, los que tienen código y los pendientes. Usa **Todos**, **Con código de barras** o **Sin código de barras** para registrar las etiquetas progresivamente. La gestión incluye productos inactivos, identificados en la tabla. La consulta de vendedores muestra solo productos activos.
+
+## Migración y Excel
+
+La migración `0038_producto_codigo_barras` agrega `Producto.codigo_barras`, un texto opcional de hasta 50 caracteres. La ausencia se representa mediante `NULL`. Cada valor informado tiene unicidad e índice. Los productos existentes conservan sus SKU, identificadores y datos previos y comienzan con el campo nuevo en `NULL`.
+
+Excel conserva el SKU como clave y mantiene sus columnas. Al reimportar, la operación actualiza los productos reconocidos por SKU y conserva sus códigos comerciales asignados. Los productos nuevos importados quedan pendientes de código. Un cambio de código comercial se guarda en **Productos** y la hoja sigue usando el mismo SKU.
 
 ## Funcionamiento
 
-- El buscador indexa los SKU activos del catálogo autorizado y conserva los códigos como texto. En caso de ausencia puede revalidar con ETag, con un intervalo mínimo de tres segundos entre intentos motivados por lecturas. Las coincidencias parciales pertenecen al buscador manual.
-- Las comparaciones exactas de SKU ignoran mayúsculas y espacios en los extremos, y conservan ceros, caracteres internos y acentos. Un índice adicional reconoce equivalencias válidas entre UPC-A, UPC-E y EAN-13 con cero inicial. Si una representación corresponde a más de un producto, el diálogo pide resolver la ambigüedad. Una EAN-8 identificada por cámara usa su coincidencia literal. Un código de barras alfanumérico leído como Code 128 o Code 39 también se compara literalmente. Para un SKU interno numérico de 13 dígitos ajeno a EAN-13, el buscador manual admite el SKU histórico.
+- El índice local mantiene rápida la búsqueda manual por nombre, SKU o código comercial. Para el lector y la cámara, una petición privada por código completo verifica la asociación vigente entre productos activos. Si falla, muestra el error y conserva el carrito. La resolución usa el índice único de la base de datos y evita descargar el catálogo completo.
+- Los códigos se guardan en mayúsculas con los espacios exteriores quitados. Se conservan los ceros iniciales y los caracteres internos. El servidor comprueba equivalencias válidas entre UPC-A, UPC-E y EAN-13 con cero inicial. EAN-8, Code 128 y Code 39 identificados por cámara se consultan de forma literal. Si hay varias coincidencias, el diálogo informa de la ambigüedad. El SKU histórico se consulta desde el buscador manual.
 - El decodificador prioriza EAN-13 y admite EAN-8, UPC-A, UPC-E, Code 128 y Code 39. El modo de lectura comercial omite QR. Los formatos EAN/UPC leídos por cámara se verifican localmente. Una entrada HID o manual de 13 dígitos en el diálogo se valida como EAN-13.
 - El diálogo nativo aísla el teclado del resto del POS mientras la lectura está activa. Durante la confirmación financiera, una secuencia de texto seguida de Enter se descarta dentro del diálogo. El dispositivo HID actúa como teclado cuando el diálogo de lectura está cerrado.
 - El video se solicita sin micrófono y se procesa localmente. Se alterna la imagen completa con un recorte centrado para conservar detalle en el encuadre. Al detectar un código, se detienen las pistas antes de consultar el catálogo. Al cerrar, cambiar de página, ocultar la pestaña o entrar en un bloqueo de sesión, las pistas se liberan. Si un permiso termina después de cerrar el diálogo, las pistas recibidas se liberan inmediatamente.
-- El POS usa el evento de selección que maneja su carrito y reutiliza el precio base. El mismo flujo aplica límites de cantidad, precio y líneas, y la confirmación financiera existente mantiene el registro, las validaciones del servidor y la recuperación de operaciones.
+- El POS usa el evento de selección que maneja su carrito y reutiliza el precio base. Guarda en cada línea escaneada el código comercial exacto que devolvió el servidor. Tras confirmar la venta, verifica esas líneas antes del primer envío financiero. Si una asociación cambió, conserva el carrito y marca las líneas que hay que quitar y volver a agregar.
+- El registro compara de nuevo el código observado dentro de la transacción que bloquea las filas de producto. La validación se ejecuta al crear una venta. La recuperación de una operación enviada usa su cuerpo y clave originales y, si ya se registró, devuelve el resultado histórico. La operación sigue aplicando las reglas existentes de caja, cantidad y precio.
 
 ## Dependencia de cámara
 

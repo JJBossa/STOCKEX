@@ -17,6 +17,7 @@ from .constants import (
     IMAGEN_QUALITY, NOMBRE_PRODUCTO_MAX_LENGTH
 )
 from .identidad_clientes import CAMPOS_IDENTIDAD, claves_identidad
+from .codigos_barras import normalizar_codigo
 from .rut_clientes import normalizar_rut
 
 logger = logging.getLogger('inventario')
@@ -58,6 +59,13 @@ class Producto(models.Model):
         null=True,
         verbose_name="SKU/Código de Barras",
         help_text="Código único del producto (opcional)"
+    )
+    codigo_barras = models.CharField(
+        max_length=50,
+        unique=True,
+        blank=True,
+        null=True,
+        verbose_name="Código de barras",
     )
     descripcion = models.TextField(blank=True, null=True, verbose_name="Descripción")
     categoria = models.ForeignKey(
@@ -117,6 +125,12 @@ class Producto(models.Model):
         verbose_name = "Producto"
         verbose_name_plural = "Productos"
         ordering = ['nombre']
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(codigo_barras=""),
+                name="producto_codigo_barras_no_vacio",
+            )
+        ]
         indexes = [
             models.Index(fields=['nombre']),  # Índice para búsquedas por nombre
             models.Index(fields=['sku']),  # Índice para búsquedas por SKU
@@ -132,6 +146,10 @@ class Producto(models.Model):
         update_fields = kwargs.get("update_fields")
         if update_fields is not None:
             update_fields = kwargs["update_fields"] = frozenset(update_fields)
+        if (
+            update_fields is None and "codigo_barras" not in self.get_deferred_fields()
+        ) or (update_fields is not None and "codigo_barras" in update_fields):
+            self.codigo_barras = normalizar_codigo(self.codigo_barras)
         # Guardar stock anterior para detectar cambios
         stock_anterior = None
         if self.pk and (update_fields is None or "stock" in update_fields):
@@ -141,7 +159,7 @@ class Producto(models.Model):
                 pass
         
         # Generar SKU automático si no se proporciona
-        if not self.sku:
+        if self._state.adding and not self.sku:
             # Generar SKU basado en nombre y UUID corto
             nombre_base = self.nombre[:10].upper().replace(' ', '').replace('/', '')
             self.sku = f"{nombre_base}-{str(uuid.uuid4())[:8].upper()}"

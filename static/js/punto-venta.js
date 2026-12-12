@@ -3,6 +3,7 @@ import {recuperacion} from "./recuperacion-web.js";
 import {uuidV4} from "./solicitud-financiera.js";
 import {avisarCambioVentasCaja} from "./cambios-ventas-caja.js";
 import {montarResumenCaja} from "./resumen-caja-pos.js";
+import {resolverCodigo} from "./codigos-productos.js";
 
 const moneda = new Intl.NumberFormat("es-CL", {style: "currency", currency: "CLP"});
 const enteroCL = new Intl.NumberFormat("es-CL");
@@ -45,6 +46,7 @@ function subtotalLinea(linea, precio = linea.precio) {
 }
 
 const sesionValida = id => enteroPositivo(id, Number.MAX_SAFE_INTEGER);
+const codigoValido = codigo => typeof codigo === "string" && codigo.length > 0 && codigo.length <= 50;
 
 function datosRecuperables(datos) {
     if (!datos || !metodos.has(datos.metodo_pago)
@@ -59,6 +61,7 @@ function datosRecuperables(datos) {
         && datos.items.length > 0 && datos.items.length <= MAX_LINEAS
         && datos.items.every(item => item && enteroPositivo(item.producto_id, Number.MAX_SAFE_INTEGER)
             && enteroPositivo(item.precio_visto, MAX_SUBTOTAL)
+            && (item.codigo_barras === undefined || codigoValido(item.codigo_barras))
             && enteroPositivo(item.cantidad, MAX_CANTIDAD));
 }
 
@@ -284,10 +287,10 @@ async function montarPuntoVenta(raiz) {
                     manual: consulta,
                     disponible: puedeEscanear,
                     async resolver(lectura, signal) {
-                        const resultado = await buscador.resolverCodigo(lectura);
+                        const resultado = await resolverCodigo(raiz.dataset.resolverCodigo, lectura, signal);
                         if (signal.aborted || !puedeEscanear()) return {mensaje: "La venta está temporalmente bloqueada."};
                         if (resultado.estado !== "encontrado") return resultadoCatalogo(resultado, lectura);
-                        return buscador.seleccionar(resultado.producto)
+                        return buscador.seleccionar(resultado.producto, resultado.producto.codigo_barras)
                             ? {ok: true, mensaje: `Producto agregado. ${resultado.producto.nombre}.`}
                             : {mensaje: error.textContent || "No se pudo agregar el producto."};
                     },
@@ -346,10 +349,10 @@ async function montarPuntoVenta(raiz) {
         mostrarTotales();
     }
 
-    function agregarLinea({id, nombre = null, precio, cantidad}) {
+    function agregarLinea({id, nombre = null, precio, cantidad, codigoObservado = null}) {
         const fila = elemento("plantilla-linea").content.firstElementChild.cloneNode(true);
         const entrada = fila.querySelector("[data-cantidad]");
-        const linea = {id, nombre, precio, cantidad, fila, entrada, indisponible: false};
+        const linea = {id, nombre, precio, cantidad, codigoObservado, fila, entrada, indisponible: false};
         entrada.value = cantidad;
         restringirEntradaNumerica(entrada, {maximo: MAX_CANTIDAD,
             avisar: avisoNumerico("Ingresa una cantidad entera sin separadores, hasta 1.000.000."),
@@ -393,6 +396,10 @@ async function montarPuntoVenta(raiz) {
         } else if (linea?.indisponible) {
             evento.preventDefault();
             avisar("Quita el producto no disponible antes de volver a agregarlo.");
+        } else if (linea?.codigoObservado && producto.codigoObservado
+            && linea.codigoObservado !== producto.codigoObservado) {
+            evento.preventDefault();
+            revisarCodigosCambiados([linea.id]);
         } else if (linea) {
             const siguiente = (linea.cantidad ?? 0) + 1;
             if (siguiente > MAX_CANTIDAD) {
@@ -400,6 +407,7 @@ async function montarPuntoVenta(raiz) {
                 avisar("La cantidad máxima por producto es 1.000.000.");
             } else {
                 linea.cantidad = siguiente;
+                linea.codigoObservado ??= producto.codigoObservado ?? null;
                 linea.entrada.value = siguiente;
                 actualizarLinea(linea);
             }
@@ -439,7 +447,9 @@ async function montarPuntoVenta(raiz) {
                 if (cantidadPositiva(linea.entrada.value) !== linea.cantidad || subtotalLinea(linea) === null) {
                     return invalidar("Revisa la cantidad y el subtotal de la línea.", linea.entrada);
                 }
-                datos.items.push({producto_id: linea.id, cantidad: linea.cantidad, precio_visto: linea.precio});
+                const item = {producto_id: linea.id, cantidad: linea.cantidad, precio_visto: linea.precio};
+                if (linea.codigoObservado) item.codigo_barras = linea.codigoObservado;
+                datos.items.push(item);
             }
         }
         if (!enteroPositivo(total, MAX_MONTO)) return invalidar("El total supera el importe permitido.");
@@ -495,6 +505,7 @@ async function montarPuntoVenta(raiz) {
         aceptar.disabled = false;
         if (esFiado) fiado.revisar(datos, total);
         dialogo.showModal();
+        lector?.sincronizar();
         ajustarDialogo();
     }
 
@@ -502,13 +513,14 @@ async function montarPuntoVenta(raiz) {
         const origen = revisionVenta?.origen;
         revisionVenta = null;
         dialogo.close();
+        lector?.sincronizar();
         if (restaurarFoco) origen?.focus({preventScroll: true});
     }
 
-    function mostrarEnvioEnDialogo(ocupado) {
+    function mostrarEnvioEnDialogo(ocupado, mensaje = "Registrando venta…") {
         dialogo.setAttribute("aria-busy", String(ocupado));
         estadoDialogo.hidden = !ocupado;
-        estadoDialogo.textContent = ocupado ? "Registrando venta…" : "";
+        estadoDialogo.textContent = ocupado ? mensaje : "";
         aceptar.disabled = cancelar.disabled = cerrar.disabled = ocupado;
         if (ocupado) estadoDialogo.focus({preventScroll: true});
     }
@@ -540,8 +552,50 @@ async function montarPuntoVenta(raiz) {
             avisar("Los datos de la venta cambiaron. Revisa el borrador y vuelve a confirmar.", error);
             return;
         }
-        enviarVenta(datos);
+        const observados = datos.items?.filter(item => item.codigo_barras)
+            .map(({producto_id, codigo_barras}) => ({producto_id, codigo_barras}));
+        if (observados?.length) verificarAntesDeEnviar(datos, observados);
+        else enviarVenta(datos);
     });
+
+    async function verificarAntesDeEnviar(datos, observados) {
+        enviando = true;
+        mostrarEnvioEnDialogo(true, "Verificando códigos de barras…");
+        mostrarEstado();
+        let mensaje = "No se pudieron verificar los códigos de barras. Comprueba la conexión y vuelve a confirmar.";
+        let cambiados = null;
+        let vigentes = false;
+        try {
+            const respuesta = await fetch(raiz.dataset.verificarCodigos, {
+                method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content,
+                    "X-Stockex-Account": usuario,
+                },
+                body: JSON.stringify(observados), signal: stockexSignal(8000),
+            });
+            const verificacion = await respuesta.json();
+            if (respuesta.status === 409 && verificacion.error === "codigo_barras_cambiado"
+                && idsDelCarrito(verificacion.producto_ids)) cambiados = verificacion.producto_ids;
+            vigentes = respuesta.ok && verificacion.vigentes === true;
+        } catch {
+            // Una verificación fallida conserva el borrador y permite volver a confirmar.
+        } finally {
+            enviando = false;
+            mostrarEnvioEnDialogo(false);
+            mostrarEstado();
+        }
+        if (vigentes && dialogo.open && !document.hidden && !document.body.hasAttribute("data-stockex-sesion-pendiente")
+            && cajaPermiteVender() && !cambioDeCaja() && JSON.stringify(armarDatos()) === JSON.stringify(datos)) {
+            enviarVenta(datos);
+            return;
+        }
+        if (vigentes) mensaje = "Los datos de la venta cambiaron. Revisa el borrador y vuelve a confirmar.";
+        cerrarRevision(false);
+        if (cambiados) revisarCodigosCambiados(cambiados).focus();
+        else avisar(mensaje, error);
+    }
 
     function guardarIntento(datos) {
         try {
@@ -580,7 +634,8 @@ async function montarPuntoVenta(raiz) {
             monto.value = datos.monto === undefined ? "" : enteroCL.format(datos.monto);
             recibido.value = datos.monto_recibido === undefined ? "" : enteroCL.format(datos.monto_recibido);
             for (const item of datos.items ?? []) {
-                agregarLinea({id: item.producto_id, precio: item.precio_visto, cantidad: item.cantidad});
+                agregarLinea({id: item.producto_id, precio: item.precio_visto, cantidad: item.cantidad,
+                    codigoObservado: item.codigo_barras});
             }
             avisar("Hay una venta pendiente. Reintenta para comprobar su resultado.");
         } catch {
@@ -591,7 +646,9 @@ async function montarPuntoVenta(raiz) {
     async function guardarAlta(operacion, cliente) {
         const borrador = {
             sesion_caja_id: sesionBorrador, modalidad: modalidad(), metodo: metodo(), monto: monto.value, recibido: recibido.value,
-            lineas: [...lineas.values()].map(({id, cantidad, precio}) => ({id, cantidad, precio})),
+            lineas: [...lineas.values()].map(({id, cantidad, precio, codigoObservado}) => ({
+                id, cantidad, precio, codigoObservado,
+            })),
             ...fiado.borrador(),
         };
         const seleccion = cliente ? {id: cliente.id, nombre: cliente.nombre, rut: null} : null;
@@ -623,6 +680,7 @@ async function montarPuntoVenta(raiz) {
                 || !metodos.has(borrador.metodo) || !Array.isArray(borrador.lineas)
                 || borrador.lineas.length > MAX_LINEAS || !borrador.lineas.every(linea => linea
                     && enteroPositivo(linea.id, Number.MAX_SAFE_INTEGER) && enteroPositivo(linea.precio, MAX_SUBTOTAL)
+                    && (linea.codigoObservado == null || codigoValido(linea.codigoObservado))
                     && (linea.cantidad === null || enteroPositivo(linea.cantidad, MAX_CANTIDAD)))
                 || !["monto", "recibido", "fecha_vencimiento", "notas"].every(campo => typeof borrador[campo] === "string")
                 || (cliente && (!enteroPositivo(cliente.id, Number.MAX_SAFE_INTEGER) || typeof cliente.nombre !== "string"
@@ -718,6 +776,21 @@ async function montarPuntoVenta(raiz) {
         avisar(mensaje);
     }
 
+    function idsDelCarrito(ids) {
+        return Array.isArray(ids) && ids.length > 0 && ids.every(id => lineas.has(id));
+    }
+
+    function revisarCodigosCambiados(ids) {
+        for (const id of ids) {
+            const linea = lineas.get(id);
+            linea.indisponible = true;
+            actualizarLinea(linea);
+        }
+        mostrarTotales();
+        avisar("Cambió la asociación de un código de barras. Quita las líneas marcadas y vuelve a agregar los productos correctos.");
+        return lineas.get(ids[0]).fila.querySelector("[data-quitar]");
+    }
+
     async function resolverRechazo(status, datos) {
         if (status === 410 && datos.error === "operacion_retirada") {
             mostrarConflicto(datos.mensaje);
@@ -729,6 +802,11 @@ async function montarPuntoVenta(raiz) {
         }
 
         const conservarClave = pendiente.clave;
+        if (status === 409 && datos.error === "codigo_barras_cambiado" && idsDelCarrito(datos.producto_ids)) {
+            await retirarPendiente();
+            claveEdicion = conservarClave;
+            return revisarCodigosCambiados(datos.producto_ids);
+        }
         if (status === 409 && ["caja_no_abierta", "sesion_requerida", "sesion_cambiada"].includes(datos.error)) {
             const otraCaja = aplicarCaja(leerSesion(datos));
             resumenCaja?.actualizar(otraCaja);

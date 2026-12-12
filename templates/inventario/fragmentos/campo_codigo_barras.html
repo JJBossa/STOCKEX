@@ -1,0 +1,6 @@
+<div class="mb-3">
+    <label for="{{ form.codigo_barras.id_for_label }}" class="form-label">{{ form.codigo_barras.label }}</label>
+    {{ form.codigo_barras }}
+    {{ form.codigo_barras.errors }}
+    {% include 'inventario/fragmentos/lector_codigos.html' %}
+</div>
