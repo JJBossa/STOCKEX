@@ -1,4 +1,6 @@
 import {buscarProductos, obtenerCatalogo, PRECIO} from "./buscador-productos.js";
+import {resolverEnCatalogo} from "./codigos-productos.js";
+import {montarLector, resultadoCatalogo} from "./lector-codigos.js";
 
 const raiz = document.querySelector("[data-catalogo-tabla]");
 const consulta = document.getElementById("productos-consulta");
@@ -12,7 +14,7 @@ const anterior = document.getElementById("productos-anterior");
 const siguiente = document.getElementById("productos-siguiente");
 const paginaVisible = document.getElementById("productos-pagina");
 const porPagina = 30;
-let indice = [], resultados = [], pagina = 1;
+let indice = [], resultados = [], pagina = 1, codigos, etag, solicitud;
 
 function filaProducto(producto) {
     const fila = document.createElement("tr");
@@ -55,16 +57,29 @@ function filtrar() {
     pintarTabla();
 }
 
-async function cargar() {
+function cargar() {
+    solicitud ??= cargarCatalogo().finally(() => { solicitud = null; });
+    return solicitud;
+}
+
+async function cargarCatalogo() {
     raiz.setAttribute("aria-busy", "true");
     reintentar.hidden = true;
     estado.textContent = "Cargando catálogo…";
     try {
-        ({indice} = await obtenerCatalogo(raiz.dataset.catalogo));
+        const catalogo = await obtenerCatalogo(raiz.dataset.catalogo, {etag});
+        if (!catalogo) {
+            pintarTabla();
+            return;
+        }
+        ({indice, codigos, etag} = catalogo);
         const categorias = new Set(indice.map(({producto}) => producto.categoria).filter(Boolean));
+        const filtro = categoria.value;
+        categoria.options.length = 1;
         [...categorias].sort((a, b) => a.localeCompare(b, "es")).forEach(nombre => {
             categoria.add(new Option(nombre, nombre));
         });
+        categoria.value = categorias.has(filtro) ? filtro : "";
         consulta.disabled = categoria.disabled = false;
         filtrar();
     } catch {
@@ -98,4 +113,18 @@ for (const [boton, desplazamiento] of [[anterior, -1], [siguiente, 1]]) {
     });
 }
 reintentar.addEventListener("click", cargar);
+const resolverCodigo = resolverEnCatalogo(lectura => codigos?.(lectura) ?? {estado: "ausente"}, cargar);
+montarLector(raiz.querySelector("[data-lector]"), {
+    manual: consulta,
+    async resolver(lectura, signal) {
+        const resultado = await resolverCodigo(lectura);
+        if (signal.aborted || resultado.estado !== "encontrado") return resultadoCatalogo(resultado, lectura);
+        consulta.value = lectura.codigo;
+        categoria.value = "";
+        resultados = [resultado.producto];
+        pagina = 1;
+        pintarTabla();
+        return {ok: true, mensaje: `Producto encontrado. ${resultado.producto.nombre}.`};
+    },
+});
 cargar();

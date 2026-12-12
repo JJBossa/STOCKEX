@@ -9,6 +9,7 @@ const plantilla = (await readFile(new URL("../../templates/inventario/buscador_p
     .replace("{% url 'catalogo_productos' %}", "/catalogo")
     .replace("{% url 'detalle_producto' 0 %}", "/producto/0/");
 const modulo = await readFile(new URL("../../static/js/buscador-productos.js", import.meta.url));
+const codigos = await readFile(new URL("../../static/js/codigos-productos.js", import.meta.url));
 let productos, version, peticiones, error;
 
 const servidor = createServer((req, res) => {
@@ -20,6 +21,7 @@ const servidor = createServer((req, res) => {
         return res.writeHead(200, headers).end(JSON.stringify({productos}));
     }
     if (req.url === "/buscador.js") return res.writeHead(200, {"Content-Type": "text/javascript"}).end(modulo);
+    if (req.url === "/codigos-productos.js") return res.writeHead(200, {"Content-Type": "text/javascript"}).end(codigos);
     if (req.url !== "/") return res.writeHead(404).end();
     res.writeHead(200, {"Content-Type": "text/html; charset=utf-8"})
         .end(`<!doctype html><html lang="es"><meta charset="utf-8">${plantilla}

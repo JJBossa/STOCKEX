@@ -1,0 +1,36 @@
+<div class="stockex-lector mt-2" data-lector
+     {% if comprobar_sku %}data-comprobar-sku="{{ comprobar_sku }}" data-campo-sku="{{ form.sku.id_for_label }}"{% endif %}>
+    <div class="d-flex flex-wrap gap-2" data-lector-acciones hidden>
+        <button class="btn btn-sm btn-outline-primary" type="button" data-lector-hid>Usar lector</button>
+        <button class="btn btn-sm btn-outline-primary" type="button" data-lector-camara>Escanear con cámara</button>
+    </div>
+    <p class="stockex-lector-resultado small text-body-secondary mb-0" role="status" data-lector-resultado></p>
+    <dialog class="stockex-lector-dialogo" aria-labelledby="stockex-lector-titulo" data-lector-dialogo>
+        <div class="stockex-lector-cuerpo">
+            <h2 class="h5" id="stockex-lector-titulo">Escanear producto</h2>
+            <div data-lector-video-panel hidden>
+                <p class="mb-2">Ubica el código dentro del recuadro.</p>
+                <div class="stockex-lector-video">
+                    <video playsinline muted aria-label="Vista previa de la cámara"></video>
+                    <span aria-hidden="true"></span>
+                </div>
+            </div>
+            <div data-lector-entrada-panel hidden>
+                <label class="form-label fw-semibold" for="stockex-lector-codigo">Código del producto</label>
+                <input class="form-control" id="stockex-lector-codigo" type="text" maxlength="256" autocomplete="off"
+                       spellcheck="false" autocapitalize="off" aria-describedby="stockex-lector-enter">
+                <p id="stockex-lector-enter" class="form-text">Escanea con el lector o escribe el código y pulsa Enter.</p>
+                <button type="button" class="btn btn-outline-primary btn-sm" data-lector-leer>Buscar código</button>
+            </div>
+            <p class="my-2" role="status" aria-live="polite" data-lector-estado tabindex="-1"></p>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-secondary" data-lector-linterna aria-pressed="false" hidden>Linterna</button>
+                <button type="button" class="btn btn-outline-secondary" data-lector-cambiar hidden>Cambiar cámara</button>
+                <button type="button" class="btn btn-outline-primary" data-lector-otra hidden>Escanear nuevamente</button>
+                <button type="button" class="btn btn-outline-secondary" data-lector-manual hidden>Buscar manualmente</button>
+                <button type="button" class="btn btn-primary" data-lector-aceptar hidden>Reemplazar código</button>
+                <button type="button" class="btn btn-secondary" data-lector-cancelar>Cancelar</button>
+            </div>
+        </div>
+    </dialog>
+</div>

@@ -1,6 +1,12 @@
 from . import views_soporte
 from django.urls import path
-from .views_catalogo import catalogo_productos, consultar_producto, productos
+from .views_catalogo import (
+    catalogo_productos,
+    comprobar_codigo_edicion,
+    comprobar_codigo_nuevo,
+    consultar_producto,
+    productos,
+)
 from .views_importacion_productos import importar_productos_excel
 from .views_registro_ventas import registrar_venta_pos
 from . import views
@@ -67,6 +73,16 @@ urlpatterns = [
         name="estadisticas_exportar",
     ),
     path("api/catalogo-productos/", catalogo_productos, name="catalogo_productos"),
+    path(
+        "agregar-producto/comprobar-codigo/",
+        comprobar_codigo_nuevo,
+        name="comprobar_codigo_nuevo",
+    ),
+    path(
+        "editar-producto/<int:producto_id>/comprobar-codigo/",
+        comprobar_codigo_edicion,
+        name="comprobar_codigo_edicion",
+    ),
     path("productos/", productos, name="productos"),
     path("productos/<int:producto_id>/", consultar_producto, name="consultar_producto"),
     path("pos/registrar-venta/", registrar_venta_pos, name="registrar_venta_pos"),

@@ -1,3 +1,5 @@
+import {indexarCodigos, resolverEnCatalogo} from "./codigos-productos.js";
+
 const LIMITE = 12;
 const INTERVALO = 60_000;
 export const PRECIO = new Intl.NumberFormat("es-CL", {style: "currency", currency: "CLP"});
@@ -49,7 +51,8 @@ export async function obtenerCatalogo(url, {etag, signal} = {}) {
     if (respuesta.status === 304 && etag) return null;
     if (!respuesta.ok) throw new Error("Catálogo no disponible");
     const datos = await respuesta.json();
-    return {indice: indexarProductos(datos.productos), etag: respuesta.headers.get("ETag")};
+    return {indice: indexarProductos(datos.productos), codigos: indexarCodigos(datos.productos),
+        etag: respuesta.headers.get("ETag")};
 }
 
 export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = false} = {}) {
@@ -59,7 +62,7 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
     const reintentar = raiz.querySelector("[data-reintentar]");
     const seleccion = enlaceDetalle ? raiz.querySelector("[data-seleccion]") : null;
     const rutaDetalle = raiz.closest("[data-detalle-consulta]")?.dataset.detalleConsulta || raiz.dataset.detalle;
-    let indice = null, etag = null, pendiente = null, ultimoIntento = 0;
+    let indice = null, codigos = null, etag = null, pendiente = null, solicitud, ultimoIntento = 0;
     let resultados = [], activo = -1;
     let abierto = entrada === document.activeElement && Boolean(entrada.value.trim());
 
@@ -131,11 +134,11 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
             seleccion.hidden = false;
         }
         estado.textContent = `Seleccionado: ${producto.nombre}`;
-        raiz.dispatchEvent(new CustomEvent("producto-seleccionado", {bubbles: true, detail: producto}));
+        return raiz.dispatchEvent(new CustomEvent("producto-seleccionado", {bubbles: true, cancelable: true, detail: producto}));
     }
 
     function limpiarCatalogo() {
-        indice = etag = null;
+        indice = codigos = etag = null;
         resultados = [];
         cerrar();
         lista.replaceChildren();
@@ -146,18 +149,23 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
         }
     }
 
-    async function actualizar() {
-        if (pendiente) return;
+    function actualizar() {
+        if (pendiente) return solicitud;
         ultimoIntento = Date.now();
         const control = new AbortController();
         pendiente = control;
         reintentar.hidden = true;
         raiz.setAttribute("aria-busy", "true");
         if (!indice) estado.textContent = "Cargando catálogo…";
+        solicitud = cargar(control);
+        return solicitud;
+    }
+
+    async function cargar(control) {
         try {
             const catalogo = await obtenerCatalogo(raiz.dataset.catalogo, {etag, signal: control.signal});
             if (control.signal.aborted || !catalogo) return;
-            ({indice, etag} = catalogo);
+            ({indice, codigos, etag} = catalogo);
             if (seleccion) seleccion.hidden = true;
             renderizar();
             raiz.dispatchEvent(new Event("catalogo-actualizado"));
@@ -225,7 +233,12 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
     });
     if (!raiz.closest("[data-revalidar-al-volver]")) window.setInterval(revalidar, INTERVALO);
     actualizar();
-    return {actualizar, productoPorId: id => indice?.find(({producto}) => producto.id === id)?.producto};
+    return {
+        actualizar,
+        seleccionar: elegir,
+        resolverCodigo: resolverEnCatalogo(lectura => codigos?.(lectura) ?? {estado: "ausente"}, actualizar),
+        productoPorId: id => indice?.find(({producto}) => producto.id === id)?.producto,
+    };
 }
 
 document.querySelectorAll("[data-buscador-productos]").forEach(raiz => {

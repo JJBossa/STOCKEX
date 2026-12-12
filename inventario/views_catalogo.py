@@ -1,5 +1,6 @@
 from hashlib import sha256
 
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.http import HttpResponseNotModified, JsonResponse
 from django.shortcuts import get_object_or_404, render
@@ -11,6 +12,37 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from .access import permiso_requerido
 from .models import Producto
+from .validators import validate_sku_unico
+
+
+def _comprobar_codigo(request, producto=None):
+    codigo = request.GET.get("codigo", "").strip().upper()
+    if (
+        not codigo
+        or "\x00" in codigo
+        or len(codigo) > Producto._meta.get_field("sku").max_length
+    ):
+        return JsonResponse({"error": "codigo_invalido"}, status=400)
+    try:
+        validate_sku_unico(codigo, producto)
+    except ValidationError:
+        return JsonResponse({"disponible": False})
+    return JsonResponse({"disponible": True})
+
+
+@never_cache
+@permiso_requerido("inventario.add_producto", administrativo=True)
+@require_safe
+def comprobar_codigo_nuevo(request):
+    return _comprobar_codigo(request)
+
+
+@never_cache
+@permiso_requerido("inventario.change_producto", administrativo=True)
+@require_safe
+def comprobar_codigo_edicion(request, producto_id):
+    producto = get_object_or_404(Producto.objects.only("pk"), pk=producto_id)
+    return _comprobar_codigo(request, producto)
 
 
 def acepta_gzip(cabecera):

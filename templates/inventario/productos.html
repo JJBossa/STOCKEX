@@ -2,7 +2,10 @@
 {% load static ventas_tags %}
 
 {% block title %}Productos · STOCKEX{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/operaciones.css' %}">{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/operaciones.css' %}">
+{% if not catalogo_nativo %}<link rel="stylesheet" href="{% static 'css/lector-codigos.css' %}">{% endif %}
+{% endblock %}
 
 {% block content %}
 <section class="operaciones" {% if not catalogo_nativo %}data-catalogo-tabla data-catalogo="{% url 'catalogo_productos' %}" data-detalle="{% url 'consultar_producto' 0 %}"{% endif %}>
@@ -45,6 +48,7 @@
                 <select id="productos-categoria" class="form-select" disabled><option value="">Todas</option></select>
             </div>
         </div>
+        <div class="px-3 pb-3">{% include 'inventario/fragmentos/lector_codigos.html' %}</div>
     </div>
     <p id="productos-estado" class="text-body-secondary" role="status">Cargando catálogo…</p>
     <button type="button" id="productos-reintentar" class="btn btn-outline-secondary mb-3" hidden>Reintentar</button>

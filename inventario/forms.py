@@ -155,6 +155,8 @@ class ProductoForm(forms.ModelForm):
     def clean_sku(self) -> Optional[str]:
         """Valida el SKU"""
         sku = self.cleaned_data.get('sku')
+        if self.instance.pk and sku == self.instance.sku:
+            return sku
         if sku:
             sku = sku.strip().upper()
             validate_sku_unico(sku, self.instance)

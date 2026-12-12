@@ -1,6 +1,9 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Agregar Producto - STOCKEX{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/lector-codigos.css' %}">{% endblock %}
+{% block extra_js %}<script type="module" src="{% static 'js/asignar-codigo.js' %}"></script>{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -37,6 +40,8 @@
                                 <i class="bi bi-upc"></i> {{ form.sku.label }}
                             </label>
                             {{ form.sku }}
+                            {% url 'comprobar_codigo_nuevo' as comprobar_sku %}
+                            {% include 'inventario/fragmentos/lector_codigos.html' %}
                             <small class="form-text text-muted">Se genera automáticamente si se deja vacío</small>
                             {% if form.sku.errors %}
                                 <div class="text-danger">{{ form.sku.errors }}</div>

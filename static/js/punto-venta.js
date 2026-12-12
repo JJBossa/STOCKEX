@@ -98,7 +98,7 @@ async function montarPuntoVenta(raiz) {
     const cancelar = elemento("confirmacion-cancelar");
     const cerrar = elemento("confirmacion-cerrar");
     const estadoDialogo = elemento("confirmacion-estado");
-    let revisionVenta;
+    let revisionVenta, textoEnConfirmacion = false;
     const lineas = new Map();
     const bloqueBusqueda = raiz.querySelector("[data-buscador-manual]");
     const componenteBusqueda = bloqueBusqueda.querySelector("[data-buscador-productos]");
@@ -107,7 +107,7 @@ async function montarPuntoVenta(raiz) {
     const panelFiado = elemento("fiado");
     const almacenamiento = `stockex.pos.pendiente.v1.${usuario}`;
     const almacenamientoAlta = `stockex.pos.alta-cliente.v1.${usuario}`;
-    let buscador, cargaBuscador;
+    let buscador, cargaBuscador, lector;
     let fiado, cargaFiado, restauracionFiado;
     let altaGuardada = null;
     let pendiente = null, claveEdicion = null, preciosNuevos = null;
@@ -125,6 +125,8 @@ async function montarPuntoVenta(raiz) {
     const enEfectivo = () => metodo() === "efectivo";
     const bloqueado = () => Boolean(pendiente || preciosNuevos || revisarClave);
     const altaPendiente = () => Boolean(altaGuardada?.operacion);
+    const puedeEscanear = () => modalidad() === "detallada" && !dialogo.open && !bloqueado()
+        && !leyendo && !enviando && !altaPendiente() && cajaPermiteVender() && !cambioDeCaja();
     const nombreLinea = linea => linea.nombre ?? `Producto #${linea.id}`;
 
     function avisar(texto = "", destino) {
@@ -207,6 +209,7 @@ async function montarPuntoVenta(raiz) {
         const alta = elemento("alta-cliente");
         if (alta) alta.hidden = !altaPendiente() && !cajaPermiteVender();
         for (const control of formulario.elements.metodo) control.disabled = altaPendiente();
+        lector?.sincronizar();
     }
 
     function leerSesion(datos) {
@@ -274,14 +277,27 @@ async function montarPuntoVenta(raiz) {
     function cargarBuscador() {
         if (cargaBuscador) return;
         componenteBusqueda.querySelector("[data-estado]").textContent = "Cargando buscador…";
-        cargaBuscador = import(raiz.dataset.moduloBuscador).then(({montarBuscador}) => {
-            buscador = montarBuscador(componenteBusqueda, {enlaceDetalle: false, limpiarTrasElegir: true});
-        }).catch(() => {
-            componenteBusqueda.querySelector("[data-estado]").textContent =
-                "No se pudo cargar el buscador. Vuelve a abrir el punto de venta.";
-            elemento("sesion").hidden = false;
-            cargaBuscador = null;
-        });
+        cargaBuscador = Promise.all([import(raiz.dataset.moduloBuscador), import("./lector-codigos.js")])
+            .then(([{montarBuscador}, {montarLector, resultadoCatalogo}]) => {
+                buscador = montarBuscador(componenteBusqueda, {enlaceDetalle: false, limpiarTrasElegir: true});
+                lector = montarLector(bloqueBusqueda.querySelector("[data-lector]"), {
+                    manual: consulta,
+                    disponible: puedeEscanear,
+                    async resolver(lectura, signal) {
+                        const resultado = await buscador.resolverCodigo(lectura);
+                        if (signal.aborted || !puedeEscanear()) return {mensaje: "La venta está temporalmente bloqueada."};
+                        if (resultado.estado !== "encontrado") return resultadoCatalogo(resultado, lectura);
+                        return buscador.seleccionar(resultado.producto)
+                            ? {ok: true, mensaje: `Producto agregado. ${resultado.producto.nombre}.`}
+                            : {mensaje: error.textContent || "No se pudo agregar el producto."};
+                    },
+                });
+            }).catch(() => {
+                componenteBusqueda.querySelector("[data-estado]").textContent =
+                    "No se pudo cargar el buscador. Vuelve a abrir el punto de venta.";
+                elemento("sesion").hidden = false;
+                cargaBuscador = null;
+            });
     }
 
     function cargarFiado() {
@@ -306,6 +322,7 @@ async function montarPuntoVenta(raiz) {
         elemento("rapida").hidden = !rapida;
         elemento("detallada").hidden = rapida;
         if (!rapida) cargarBuscador();
+        lector?.sincronizar();
         mostrarTotales();
     }
 
@@ -362,17 +379,24 @@ async function montarPuntoVenta(raiz) {
         if (preciosNuevos) mostrarPrecios();
     });
 
-    componenteBusqueda.addEventListener("producto-seleccionado", ({detail: producto}) => {
-        if (bloqueado()) return;
+    componenteBusqueda.addEventListener("producto-seleccionado", evento => {
+        const producto = evento.detail;
+        if (bloqueado()) {
+            evento.preventDefault();
+            return;
+        }
         avisar();
         const linea = lineas.get(producto.id);
         if (!enteroPositivo(producto.id, Number.MAX_SAFE_INTEGER) || !enteroPositivo(producto.precio, MAX_SUBTOTAL)) {
+            evento.preventDefault();
             avisar("Este producto no tiene un precio válido para la venta.");
         } else if (linea?.indisponible) {
+            evento.preventDefault();
             avisar("Quita el producto no disponible antes de volver a agregarlo.");
         } else if (linea) {
             const siguiente = (linea.cantidad ?? 0) + 1;
             if (siguiente > MAX_CANTIDAD) {
+                evento.preventDefault();
                 avisar("La cantidad máxima por producto es 1.000.000.");
             } else {
                 linea.cantidad = siguiente;
@@ -380,6 +404,7 @@ async function montarPuntoVenta(raiz) {
                 actualizarLinea(linea);
             }
         } else if (lineas.size === MAX_LINEAS) {
+            evento.preventDefault();
             avisar("La venta admite hasta 100 productos distintos.");
         } else {
             agregarLinea({...producto, cantidad: 1});
@@ -451,6 +476,8 @@ async function montarPuntoVenta(raiz) {
     }
 
     function abrirRevision(datos, origen) {
+        lector?.cerrar(null);
+        textoEnConfirmacion = false;
         revisionVenta = {datos, origen};
         const total = totalVisual();
         const esFiado = datos.metodo_pago === "credito";
@@ -497,7 +524,11 @@ async function montarPuntoVenta(raiz) {
     });
     dialogo.addEventListener("keydown", evento => {
         evento.stopPropagation();
-        if (evento.key === "Enter" && (evento.repeat || evento.ctrlKey || evento.isComposing)) evento.preventDefault();
+        if (evento.key.length === 1 && evento.key.trim()) textoEnConfirmacion = true;
+        if (evento.key === "Enter") {
+            if (textoEnConfirmacion || evento.repeat || evento.ctrlKey || evento.isComposing) evento.preventDefault();
+            textoEnConfirmacion = false;
+        }
     });
     aceptar.addEventListener("click", () => {
         if (!dialogo.open || !revisionVenta || enviando || aceptar.disabled || document.hidden
@@ -820,7 +851,7 @@ async function montarPuntoVenta(raiz) {
 
     formulario.addEventListener("submit", evento => {
         evento.preventDefault();
-        if (leyendo || enviando || dialogo.open || document.hidden || document.body.hasAttribute("data-stockex-sesion-pendiente")
+        if (leyendo || enviando || dialogo.open || lector?.abierto() || document.hidden || document.body.hasAttribute("data-stockex-sesion-pendiente")
             || revisarClave || preciosNuevos || (!cajaPermiteVender() && !pendiente)) return;
         if (pendiente) return enviarVenta();
         if (altaPendiente()) return;

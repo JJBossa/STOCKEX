@@ -9,6 +9,48 @@ from inventario.caja import abrir_caja
 from inventario.models import Categoria, Cliente, Producto
 
 
+def preparar_codigos_stk10i(productos):
+    preparar_datos()
+    # Reutiliza el importe de control de las pruebas POS en la base temporal.
+    importe_prueba = Producto.objects.get(sku="000019").precio
+    Producto.objects.bulk_create(
+        [
+            Producto(
+                nombre=f"Prueba STK-10I · {nombre}", sku=codigo, precio=importe_prueba
+            )
+            for codigo, nombre in productos
+        ]
+        + [
+            Producto(
+                nombre="Prueba STK-10I · Coincidencia parcial",
+                sku=f"{productos[0][0]}-PREFIJO",
+                precio=importe_prueba,
+            ),
+            Producto(
+                nombre="Prueba STK-10I · Producto inactivo",
+                sku="7801610001530",
+                precio=importe_prueba,
+                activo=False,
+            ),
+            Producto(
+                nombre="Prueba STK-10I · Sin precio válido",
+                sku="STK-SIN-PRECIO",
+                precio=0,
+            ),
+            Producto(
+                nombre="Prueba STK-10I · UPC-A",
+                sku="036000291452",
+                precio=importe_prueba,
+            ),
+            Producto(
+                nombre="Prueba STK-10I · EAN con cero",
+                sku="0036000291452",
+                precio=importe_prueba,
+            ),
+        ]
+    )
+
+
 def preparar_datos(*, con_caja=True):
     call_command("crear_grupos_permisos", verbosity=0)
     cuentas = [

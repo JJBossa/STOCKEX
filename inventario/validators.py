@@ -73,7 +73,7 @@ def validate_sku_unico(value, instance=None):
         return  # SKU es opcional
     
     # Buscar productos con el mismo SKU, excluyendo el actual si es una actualización
-    queryset = Producto.objects.filter(sku=value)
+    queryset = Producto.objects.filter(sku__iexact=value)
     if instance and instance.pk:
         queryset = queryset.exclude(pk=instance.pk)
     

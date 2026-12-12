@@ -5,6 +5,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/punto-venta.css' %}?v=stk10g-confirmacion">
+<link rel="stylesheet" href="{% static 'css/lector-codigos.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -93,6 +94,7 @@
                 <div id="pos-detallada" hidden>
                     <div data-buscador-manual>
                         {% include 'inventario/buscador_productos.html' %}
+                        {% include 'inventario/fragmentos/lector_codigos.html' %}
                     </div>
                     <div class="pos-carrito">
                         <h2>Productos de la venta</h2>

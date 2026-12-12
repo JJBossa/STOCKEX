@@ -1,7 +1,9 @@
 {% extends 'base.html' %}
-{% load l10n %}
+{% load l10n static %}
 
 {% block title %}Editar Producto - STOCKEX{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/lector-codigos.css' %}">{% endblock %}
+{% block extra_js %}<script type="module" src="{% static 'js/asignar-codigo.js' %}"></script>{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -29,9 +31,10 @@
                 {% endif %}
 
                 <form method="post" enctype="multipart/form-data" data-procesando="Guardando producto…" data-proteger-cambios data-validar-numeros
-                      data-confirmar="Actualizar precios o existencias" data-accion-confirmacion="Guardar cambios"
-                      data-consecuencia="El catálogo aplicará los precios y las existencias guardados para «{{ producto.nombre }}»."
-                      data-confirmar-cambios="precio precio_compra precio_promo stock" data-confirmar-campos="precio precio_compra precio_promo stock"
+                      data-confirmar="Actualizar producto" data-accion-confirmacion="Guardar cambios"
+                      data-consecuencia="Se aplicarán los cambios al catálogo. Si reemplazas el SKU actual «{{ producto_original.sku|default:'sin SKU' }}», usa el código nuevo en futuras importaciones."
+                      data-confirmar-cambios="precio precio_compra precio_promo stock sku" data-confirmar-campos="precio precio_compra precio_promo stock sku"
+                      data-valor-sku="{{ producto_original.sku|default_if_none:'' }}"
                       data-valor-precio="{{ producto_original.precio|unlocalize }}" data-valor-precio_compra="{{ producto_original.precio_compra|default_if_none:''|unlocalize }}"
                       data-valor-precio_promo="{{ producto_original.precio_promo|default_if_none:''|unlocalize }}" data-valor-stock="{{ producto_original.stock|unlocalize }}">
                     {% csrf_token %}
@@ -53,7 +56,8 @@
                                 <i class="bi bi-upc"></i> {{ form.sku.label }}
                             </label>
                             {{ form.sku }}
-                            <small class="form-text text-muted">SKU generado automáticamente</small>
+                            {% url 'comprobar_codigo_edicion' producto.pk as comprobar_sku %}
+                            {% include 'inventario/fragmentos/lector_codigos.html' %}
                             {% if form.sku.errors %}
                                 <div class="text-danger">{{ form.sku.errors }}</div>
                             {% endif %}
