@@ -8,6 +8,7 @@
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-md-8">
+        <nav aria-label="Ubicación" class="mb-2"><a href="{{ url_productos }}">Volver a productos</a></nav>
         <div class="card shadow-lg border-0">
             <div class="card-header bg-primary text-white">
                 <h4 class="mb-0">
@@ -172,11 +173,11 @@
                     </div>
 
                     <div class="d-grid gap-2 d-md-flex justify-content-md-end">
-                        <a href="{% url 'inicio' %}" class="btn btn-secondary">
-                            <i class="bi bi-arrow-left"></i> Cancelar
+                        <a href="{{ url_productos }}" class="btn btn-secondary">
+                            <i class="bi bi-arrow-left" aria-hidden="true"></i> Cancelar
                         </a>
                         <button type="submit" class="btn btn-primary">
-                            <i class="bi bi-check-circle"></i> Guardar Producto
+                            <i class="bi bi-check-circle" aria-hidden="true"></i> Guardar Producto
                         </button>
                     </div>
                 </form>

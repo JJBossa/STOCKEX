@@ -4,7 +4,8 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.http import HttpResponseNotModified, JsonResponse
 from django.shortcuts import get_object_or_404, render
-from django.utils.http import parse_etags, parse_header_parameters
+from django.urls import reverse
+from django.utils.http import parse_etags, parse_header_parameters, urlencode
 from django.utils.text import compress_string
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
@@ -13,6 +14,7 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 from .access import permiso_requerido
 from .codigos_barras import normalizar_codigo, validar_disponible, variantes_comerciales
 from .models import Producto
+from .navegacion_productos import contexto_listado_productos
 from .utils import es_administrador
 
 
@@ -145,6 +147,7 @@ def catalogo_productos(request):
 @permiso_requerido("inventario.view_producto")
 @require_safe
 def productos(request):
+    listado = contexto_listado_productos(request.GET)
     contexto = {}
     if request.GET.get("vista") == "lista":
         contexto["catalogo_nativo"] = True
@@ -155,6 +158,10 @@ def productos(request):
             .order_by("nombre", "sku", "pk")
         )
         contexto["pagina"] = Paginator(filas, 30).get_page(request.GET.get("page"))
+        listado = {"vista": "lista", "page": contexto["pagina"].number}
+        contexto["consulta_nativa"] = urlencode(listado)
+    contexto["url_productos"] = reverse("productos", query=listado)
+    contexto["url_agregar"] = reverse("agregar_producto", query=listado)
     return render(request, "inventario/productos.html", contexto)
 
 
@@ -175,4 +182,20 @@ def consultar_producto(request, producto_id):
         ),
         pk=producto_id,
     )
-    return render(request, "inventario/consulta_producto.html", {"producto": producto})
+    contexto = contexto_listado_productos(request.GET)
+    return render(
+        request,
+        "inventario/consulta_producto.html",
+        {
+            "producto": producto,
+            "url_productos": reverse("productos", query=contexto),
+            "url_editar": reverse(
+                "editar_producto",
+                args=[producto_id],
+                query={**contexto, "origen": "consulta"},
+            ),
+            "url_ficha": reverse(
+                "detalle_producto", args=[producto_id], query=contexto
+            ),
+        },
+    )

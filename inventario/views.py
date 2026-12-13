@@ -24,6 +24,7 @@ from .forms import FormularioInicioSesion
 from .utils import es_administrador, registrar_cambio
 from .access import permiso_requerido
 from .bloqueo_caja import bloquear_caja
+from .navegacion_productos import contexto_listado_productos
 from .preferencias_operativas import destino_al_entrar, destino_siguiente
 from .sesion_web import iniciar_sesion
 from .views_administracion import inicio_administrativo
@@ -70,6 +71,7 @@ def logout_view(request):
 @transaction.atomic
 def agregar_producto(request):
     """Vista para agregar un nuevo producto (requiere permiso de Django)"""
+    contexto = contexto_listado_productos(request.GET)
     if request.method == 'POST':
         bloquear_caja()
         form = ProductoForm(request.POST, request.FILES)
@@ -77,18 +79,30 @@ def agregar_producto(request):
             producto = form.save(commit=False)
             producto._request_user = request.user  # Pasar usuario para señales
             producto.save()
-            registrar_cambio(producto, request.user, 'crear', descripcion=f'Producto creado: {producto.nombre}')
-            messages.success(request, f'Producto "{producto.nombre}" agregado exitosamente.')
-            return redirect('inicio')
+            registrar_cambio(
+                producto,
+                request.user,
+                "crear",
+                descripcion=f"Producto creado: {producto.nombre}",
+            )
+            messages.success(request, "Producto agregado correctamente")
+            contexto.pop("fila", None)
+            return redirect(reverse("productos", query=contexto))
     else:
         form = ProductoForm()
-    
-    return render(request, 'inventario/agregar_producto.html', {
-        'form': form,
-        'es_admin': True,
-    })
 
-@permiso_requerido('inventario.change_producto', administrativo=True)
+    return render(
+        request,
+        "inventario/agregar_producto.html",
+        {
+            "form": form,
+            "es_admin": True,
+            "url_productos": reverse("productos", query=contexto),
+        },
+    )
+
+
+@permiso_requerido("inventario.change_producto", administrativo=True)
 @transaction.atomic
 def editar_producto(request, producto_id):
     """Vista para editar un producto existente (requiere permiso de Django)"""
@@ -97,6 +111,19 @@ def editar_producto(request, producto_id):
         bloquear_caja()
     producto = get_object_or_404(Producto, id=producto_id)
     producto_original = Producto.objects.get(id=producto_id)
+    contexto = contexto_listado_productos(request.GET)
+    url_productos = reverse("productos", query=contexto)
+    origen = request.GET.get("origen")
+    ficha_origen = {"consulta": "consultar_producto", "ficha": "detalle_producto"}.get(
+        origen
+    )
+    if ficha_origen == "consultar_producto" and not producto.activo:
+        ficha_origen = None
+    url_cancelar = (
+        reverse(ficha_origen, args=[producto_id], query=contexto)
+        if ficha_origen
+        else url_productos
+    )
     
     if request.method == 'POST':
         # Verificar si se quiere eliminar la imagen
@@ -120,9 +147,13 @@ def editar_producto(request, producto_id):
                         "No se pudo eliminar la imagen. Vuelve a intentarlo desde el producto.",
                     )
             else:
-                messages.warning(request, 'El producto no tiene imagen para eliminar.')
-            return redirect('editar_producto', producto_id=producto.id)
-        
+                messages.warning(request, "El producto no tiene imagen para eliminar.")
+            if ficha_origen:
+                contexto["origen"] = origen
+            return redirect(
+                reverse("editar_producto", args=[producto_id], query=contexto)
+            )
+
         form = ProductoForm(request.POST, request.FILES, instance=producto)
         if form.is_valid():
             # Registrar cambios en campos
@@ -148,8 +179,9 @@ def editar_producto(request, producto_id):
             producto = form.save(commit=False)
             producto._request_user = request.user  # Pasar usuario para señales
             producto.save()
-            messages.success(request, f'Producto "{producto.nombre}" actualizado exitosamente.')
-            return redirect('inicio')
+            messages.success(request, "Producto actualizado correctamente")
+            contexto.pop("fila", None)
+            return redirect(reverse("productos", query=contexto))
     else:
         form = ProductoForm(instance=producto)
 
@@ -161,6 +193,8 @@ def editar_producto(request, producto_id):
             "producto": producto,
             "producto_original": producto_original,
             "es_admin": True,
+            "url_productos": url_productos,
+            "url_cancelar": url_cancelar,
         },
     )
 

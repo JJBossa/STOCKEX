@@ -110,11 +110,12 @@ Factura.objects.bulk_create([
     assert.equal(await monto.inputValue(), "1500");
     let responderModulo;
     const demora = new Promise(resolve => { responderModulo = resolve; });
-    await pagina.route("**/static/js/buscador-productos.js", async ruta => {
+    const esBuscador = url => url.pathname === "/static/js/buscador-productos.js";
+    await pagina.route(esBuscador, async ruta => {
         await demora;
         await ruta.continue();
     }, {times: 1});
-    const moduloSolicitado = pagina.waitForRequest("**/static/js/buscador-productos.js");
+    const moduloSolicitado = pagina.waitForRequest(peticion => esBuscador(new URL(peticion.url())));
     await pagina.locator('label[for="pos-modo-detallada"]').click();
     const buscador = pagina.getByRole("combobox", {name: "Búsqueda rápida de productos"});
     await moduloSolicitado;

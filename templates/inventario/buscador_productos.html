@@ -9,6 +9,10 @@
                placeholder="Nombre, SKU o código de barras" data-consulta>
         <p id="catalogo-estado" class="small text-body-secondary my-2" role="status" data-estado></p>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-reintentar hidden>Reintentar</button>
+        {% if busqueda_tolerante %}
+        <button type="button" class="btn btn-sm btn-outline-primary mb-2" data-sugerencia-productos hidden></button>
+        <p class="small text-body-secondary mb-1" data-productos-similares hidden>Productos similares</p>
+        {% endif %}
         <ul id="catalogo-resultados" role="listbox" aria-label="Productos encontrados"
             class="list-group" data-resultados hidden></ul>
         <a class="btn btn-sm btn-outline-primary" data-seleccion hidden></a>

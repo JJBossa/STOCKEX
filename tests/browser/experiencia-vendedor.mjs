@@ -156,12 +156,16 @@ try {
     await consulta.pressSequentially("JUGO MANZANA");
     await page.getByRole("link", {name: "Jugo de manzana", exact: true}).waitFor();
     await consulta.fill("producto que no existe");
-    await page.getByText("No hay coincidencias para esta búsqueda.").waitFor();
+    await page.getByText("No encontramos productos con “producto que no existe”").waitFor();
     await consulta.fill("000019");
     await page.getByRole("link", {name: "Agua con gas", exact: true}).waitFor();
     await page.locator("#productos-categoria").selectOption("Bebidas frías");
     assert.deepEqual(solicitudes, []);
-    await Promise.all([page.waitForURL(/\/productos\/\d+\/$/), consulta.press("Enter")]);
+    await Promise.all([
+        page.waitForURL(url => /^\/productos\/\d+\/$/.test(url.pathname)
+            && url.searchParams.get("q") === "000019" && url.searchParams.get("categoria") === "Bebidas frías"),
+        consulta.press("Enter"),
+    ]);
     await page.getByRole("heading", {name: "Agua con gas"}).waitFor();
     assert.equal(await page.getByText("Precio de Compra").count(), 0);
 

@@ -14,7 +14,7 @@
          data-resolver-codigo="{% url 'resolver_codigo_producto' %}"
          data-verificar-codigos="{% url 'verificar_codigos_pos' %}"
          data-estado-caja="{% url 'pos_estado_caja' %}" data-sesion-caja="{{ sesion_caja_id|default_if_none:'' }}"
-         data-modulo-buscador="{% static 'js/buscador-productos.js' %}">
+         data-modulo-buscador="{% static 'js/buscador-productos.js' %}?v=stk10i1-busqueda">
     <header class="pos-cabecera">
         <h1>Punto de venta</h1>
         <div class="pos-acciones" data-controles-accesibilidad>
@@ -95,7 +95,7 @@
                 </div>
                 <div id="pos-detallada" hidden>
                     <div data-buscador-manual>
-                        {% include 'inventario/buscador_productos.html' %}
+                        {% include 'inventario/buscador_productos.html' with busqueda_tolerante=True %}
                         {% include 'inventario/fragmentos/lector_codigos.html' %}
                     </div>
                     <div class="pos-carrito">

@@ -287,7 +287,8 @@ async function probarProductos(origen) {
         await expect(filas).toHaveCount(1);
         await expect(filas.first()).toContainText(productos[0][1]);
         await expect(filas.first()).toContainText("$");
-        await expect(filas.first().getByRole("link")).toHaveAttribute("href", /^\/productos\/\d+\/$/);
+        await expect(filas.first().getByRole("link")).toHaveAttribute("href",
+            new RegExp(`^/productos/\\d+/\\?q=${productos[0][0]}&fila=\\d+$`));
 
         await iniciarSesion(admin, origen, "pos-administrador");
         await admin.goto(origen + "/productos/");
@@ -326,7 +327,8 @@ async function probarProductos(origen) {
         await expect(admin.locator("#id_precio")).toHaveValue("1");
         await admin.locator("form[data-validar-numeros] button[type=submit]").click();
         await admin.locator("#stockex-confirmacion-accion [data-aceptar]").click();
-        await admin.waitForURL(origen + "/");
+        await admin.waitForURL(origen + "/productos/");
+        await expect(admin.getByText("Producto actualizado correctamente")).toBeVisible();
         assert.match(gestionar("shell", "-c",
             "from inventario.models import Producto; p = Producto.objects.get(sku='000019'); print(p.nombre, p.precio, p.stock, p.codigo_barras)"),
         /Agua con gas 1 0 000STK10I\s*$/);

@@ -1,5 +1,5 @@
 import {recuperacion as intentos} from "./recuperacion-web.js";
-import {montarBuscador, PRECIO} from "./buscador-productos.js";
+import {montarBuscador, PRECIO} from "./buscador-productos.js?v=stk10i1-busqueda";
 import {uuidV4} from "./solicitud-financiera.js";
 import {mostrarErrorCampo, validarNumero, validarVencimiento} from "./validacion-formularios.js";
 

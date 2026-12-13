@@ -280,7 +280,7 @@ assert Producto.objects.get(sku='000020').stock == 5`);
     await page.getByRole("link", {name: "Respuesta perdida"}).waitFor();
     comprobarBD("assert Producto.objects.filter(sku='STK10A-PERDIDO').count() == 1");
     await page.getByLabel("Buscar productos").fill("sin-coincidencias-sinteticas");
-    await page.getByText("No hay coincidencias para esta búsqueda.").waitFor();
+    await page.getByText("No encontramos productos con “sin-coincidencias-sinteticas”").waitFor();
     await captura(page, "05-busqueda-sin-resultados");
     console.log("OK respuesta perdida tras guardar, verificación sin repetir y búsqueda vacía");
 

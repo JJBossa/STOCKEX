@@ -10,6 +10,7 @@
 {% block content %}
 <section class="operaciones" {% if not catalogo_nativo %}
          data-catalogo-tabla data-catalogo="{% url 'catalogo_productos' %}{% if es_administrador_nav %}?gestion=codigos{% endif %}"
+         data-listado="{{ url_productos }}"
          data-resolver-codigo="{% url 'resolver_codigo_producto' %}" data-detalle="{% url 'consultar_producto' 0 %}"
          {% if es_administrador_nav and perms.inventario.change_producto %}data-edicion="{% url 'editar_producto' 0 %}"{% endif %}
          {% endif %}>
@@ -18,7 +19,7 @@
         {% if es_administrador_nav %}
         <div class="d-flex flex-wrap gap-2">
             {% if perms.inventario.add_producto %}
-            <a href="{% url 'agregar_producto' %}" class="btn btn-outline-primary">Agregar producto</a>
+            <a href="{{ url_agregar }}" data-agregar-producto class="btn btn-outline-primary">Agregar producto</a>
             {% endif %}
             {% if perms.inventario.add_producto and perms.inventario.change_producto and perms.inventario.add_categoria %}
             <a href="{% url 'importar_productos_excel' %}" class="btn btn-outline-secondary">Importar Excel</a>
@@ -68,6 +69,8 @@
         <div class="px-3 pb-3">{% include 'inventario/fragmentos/lector_codigos.html' %}</div>
     </div>
     <p id="productos-estado" class="text-body-secondary" role="status">Cargando catálogo…</p>
+    <button type="button" id="productos-sugerencia" class="btn btn-sm btn-outline-primary mb-2" hidden></button>
+    <p id="productos-similares" class="small text-body-secondary mb-1" hidden>Productos similares</p>
     <button type="button" id="productos-reintentar" class="btn btn-outline-secondary mb-3" hidden>Reintentar</button>
     <noscript><style>#productos-estado, .productos-filtros {display:none}</style>
         <p><a href="{% url 'productos' %}?vista=lista">Ver el catálogo sin JavaScript</a></p>
@@ -82,7 +85,7 @@
             <tbody id="productos-filas">
                 {% for producto in pagina %}
                 <tr>
-                    <th scope="row"><a href="{% url 'consultar_producto' producto.pk %}">{{ producto.nombre }}</a></th>
+                    <th scope="row"><a href="{% url 'consultar_producto' producto.pk %}?{{ consulta_nativa }}">{{ producto.nombre }}</a></th>
                     <td>{{ producto.sku|default:'—' }}</td>
                     <td>{{ producto.codigo_barras|default:'—' }}</td>
                     <td>{{ producto.categoria.nombre|default:'—' }}</td>
@@ -111,5 +114,5 @@
 {% endblock %}
 
 {% block extra_js %}
-{% if not catalogo_nativo %}<script type="module" src="{% static 'js/productos.js' %}"></script>{% endif %}
+{% if not catalogo_nativo %}<script type="module" src="{% static 'js/productos.js' %}?v=stk10i1-busqueda"></script>{% endif %}
 {% endblock %}
