@@ -28,6 +28,7 @@ const capturas = process.env.STOCKEX_CAPTURAS;
 const categoria = "Bebidas de prueba";
 const ean = "7801610001523";
 const hid = "000STK-10I1";
+const codigoCoca = "7802175455912";
 let django, navegador, origen;
 
 function gestionar(...args) {
@@ -326,7 +327,7 @@ async function vendedor(pagina, id) {
     await expect(filtro(pagina)).toHaveCount(0);
     await expect(pagina.getByRole("link", {name: "Agregar producto"})).toHaveCount(0);
     await consulta(pagina).fill("Continuidad 32");
-    await expect(pagina.locator("#productos-estado")).toContainText("No hay coincidencias");
+    await expect(pagina.locator("#productos-estado")).toHaveText("No encontramos productos con “Continuidad 32”");
     await consulta(pagina).fill("Continuidad 31");
     await producto(pagina, "Continuidad 31").click();
     await expect(pagina.getByText(ean)).toBeVisible();
@@ -338,6 +339,114 @@ async function vendedor(pagina, id) {
     await volver(pagina).click();
     await expect(consulta(pagina)).toHaveValue("Continuidad 31");
     console.log("OK · consulta y retorno de vendedor, sin acceso a altas, edición ni inactivos en el catálogo");
+}
+
+function prepararBusqueda() {
+    gestionar("shell", "-c", `
+from uuid import uuid4
+from django.contrib.auth.models import User
+from inventario.caja import abrir_caja
+from inventario.models import Categoria, Producto
+grupo = Categoria.objects.get(nombre="${categoria}")
+otra = Categoria.objects.get(nombre="Bebidas frías")
+Producto.objects.bulk_create([
+    Producto(nombre=f"Coca-Cola Filtro {n:02}", sku=f"INT-COCA-{n:03}", categoria=grupo, precio=1200, activo=n != 33)
+    for n in range(1, 34)
+] + [
+    Producto(nombre="Coca-Cola con código", sku="INT-COCA-COD", categoria=grupo, precio=1300, codigo_barras="${codigoCoca}"),
+    Producto(nombre="Coca-Cola otra categoría", sku="INT-COCA-OTRA", categoria=otra, precio=1200),
+])
+cuenta = User.objects.get(username="pos-vendedor-a")
+abrir_caja(cuenta, str(uuid4()), {"efectivo_inicial": 0})
+`);
+}
+
+const botonCoca = pagina => pagina.getByRole("button", {name: "¿Quizás quisiste decir coca?", exact: true});
+
+async function busquedaProductos(pagina, esAdmin) {
+    await pagina.goto(origen + "/productos/");
+    await expect(consulta(pagina)).toBeEnabled();
+    await selectorCategoria(pagina).selectOption(categoria);
+    if (esAdmin) await filtro(pagina).selectOption("sin");
+    await consulta(pagina).fill("coda");
+    await expect(botonCoca(pagina)).toBeVisible();
+    await expect(pagina.locator("#productos-estado")).toHaveText("No encontramos productos con “coda”");
+    await expect(producto(pagina, "Coca-Cola Filtro 01")).toBeVisible();
+    await expect(producto(pagina, "Coca-Cola otra categoría")).toHaveCount(0);
+    await consulta(pagina).press("Enter");
+    assert.equal(ruta(pagina), "/productos/");
+    await expect(consulta(pagina)).toHaveValue("coda");
+    if (esAdmin) await capturar(pagina, "04-sugerencia-productos", true);
+    await botonCoca(pagina).tap();
+    await expect(consulta(pagina)).toHaveValue("coca");
+    await expect(botonCoca(pagina)).toBeHidden();
+    await pagina.getByRole("button", {name: "Siguiente", exact: true}).tap();
+    await expect(pagina.locator("#productos-pagina")).toHaveText("Página 2 de 2");
+    await expect(producto(pagina, "Coca-Cola Filtro 33")).toHaveCount(esAdmin ? 1 : 0);
+    await producto(pagina, "Coca-Cola Filtro 31").click();
+    await volver(pagina).click();
+    await expect(consulta(pagina)).toHaveValue("coca");
+    await expect(selectorCategoria(pagina)).toHaveValue(categoria);
+    if (esAdmin) await expect(filtro(pagina)).toHaveValue("sin");
+    await expect(pagina.locator("#productos-pagina")).toHaveText("Página 2 de 2");
+    assert.equal(parametros(pagina).pagina, "2");
+}
+
+async function busquedaCotizacion(pagina) {
+    await pagina.goto(origen + "/cotizaciones/crear/");
+    const entrada = pagina.getByRole("combobox", {name: "Búsqueda rápida de productos"});
+    const items = pagina.locator("#cotizacion-items > li");
+    await entrada.fill("coda");
+    await expect(botonCoca(pagina)).toBeVisible();
+    await entrada.press("Enter");
+    await expect(items).toHaveCount(0);
+    await botonCoca(pagina).tap();
+    await entrada.press("Enter");
+    await expect(items).toHaveCount(0);
+    await pagina.getByRole("option", {name: /Coca-Cola con código/}).click();
+    await expect(items).toHaveCount(1);
+    await expect(items.first()).toContainText("Coca-Cola con código");
+}
+
+async function busquedaPos(pagina) {
+    await pagina.goto(origen + "/pos/");
+    await pagina.locator('label[for="pos-modo-detallada"]').tap();
+    const entrada = pagina.getByRole("combobox", {name: "Búsqueda rápida de productos"});
+    const items = pagina.locator("#pos-lineas > li");
+    await entrada.fill("coda");
+    await expect(botonCoca(pagina)).toBeVisible();
+    await expect(pagina.getByRole("option").first()).toContainText("Coca-Cola");
+    await entrada.press("Enter");
+    await expect(items).toHaveCount(0);
+    await expect(entrada).toHaveValue("coda");
+    await capturar(pagina, "05-sugerencia-venta-detallada");
+    await botonCoca(pagina).tap();
+    await expect(entrada).toHaveValue("coca");
+    await entrada.press("Enter");
+    await expect(items).toHaveCount(0);
+    await entrada.press("ArrowDown");
+    await entrada.press("Enter");
+    await expect(items).toHaveCount(1);
+    await expect(items.first()).toContainText("Coca-Cola con código");
+    await expect(items.first().locator("[data-cantidad]")).toHaveValue("1");
+
+    await entrada.fill("coda");
+    await expect(botonCoca(pagina)).toBeVisible();
+    await entrada.press("Enter");
+    await expect(items.first().locator("[data-cantidad]")).toHaveValue("1");
+    await pagina.getByRole("option", {name: /Coca-Cola Filtro 02/}).click();
+    await expect(items).toHaveCount(2);
+    await expect(items.last()).toContainText("Coca-Cola Filtro 02");
+
+    await entrada.fill(codigoCoca + "9");
+    await expect(botonCoca(pagina)).toBeHidden();
+    await entrada.press("Enter");
+    await expect(items).toHaveCount(2);
+    await entrada.fill(codigoCoca);
+    await expect(pagina.getByRole("option")).toHaveCount(1);
+    await entrada.press("Enter");
+    await expect(items).toHaveCount(2);
+    await expect(items.first().locator("[data-cantidad]")).toHaveValue("2");
 }
 
 try {
@@ -357,9 +466,16 @@ try {
     const pagina = await contexto.newPage();
     pagina.setDefaultTimeout(8000);
     const id = await admin(pagina);
+    prepararBusqueda();
+    await busquedaProductos(pagina, true);
+    await busquedaCotizacion(pagina);
     await contexto.close();
     const contextoVendedor = await prepararContexto(opciones);
-    await vendedor(await contextoVendedor.newPage(), id);
+    const paginaVendedor = await contextoVendedor.newPage();
+    await vendedor(paginaVendedor, id);
+    await busquedaProductos(paginaVendedor, false);
+    await busquedaPos(paginaVendedor);
+    console.log("OK · sugerencias en Productos, Cotizaciones y Venta detallada con selección explícita y código comercial exacto");
     console.log(`${motor} ${navegador.version()} · iPhone 13 ${dispositivo.viewport.width} × ${dispositivo.viewport.height} CSS en Playwright`);
 } finally {
     await navegador?.close();

@@ -69,6 +69,8 @@
         <div class="px-3 pb-3">{% include 'inventario/fragmentos/lector_codigos.html' %}</div>
     </div>
     <p id="productos-estado" class="text-body-secondary" role="status">Cargando catálogo…</p>
+    <button type="button" id="productos-sugerencia" class="btn btn-sm btn-outline-primary mb-2" hidden></button>
+    <p id="productos-similares" class="small text-body-secondary mb-1" hidden>Productos similares</p>
     <button type="button" id="productos-reintentar" class="btn btn-outline-secondary mb-3" hidden>Reintentar</button>
     <noscript><style>#productos-estado, .productos-filtros {display:none}</style>
         <p><a href="{% url 'productos' %}?vista=lista">Ver el catálogo sin JavaScript</a></p>
@@ -112,5 +114,5 @@
 {% endblock %}
 
 {% block extra_js %}
-{% if not catalogo_nativo %}<script type="module" src="{% static 'js/productos.js' %}?v=stk10i1"></script>{% endif %}
+{% if not catalogo_nativo %}<script type="module" src="{% static 'js/productos.js' %}?v=stk10i1-busqueda"></script>{% endif %}
 {% endblock %}

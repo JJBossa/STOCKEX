@@ -1,4 +1,6 @@
-import {buscarProductos, obtenerCatalogo, PRECIO} from "./buscador-productos.js";
+import {
+    buscarConSugerencia, mensajeSinProductos, mostrarSugerencia, obtenerCatalogo, PRECIO,
+} from "./buscador-productos.js?v=stk10i1-busqueda";
 import {resolverCodigo} from "./codigos-productos.js";
 import {montarLector, resultadoCatalogo} from "./lector-codigos.js";
 
@@ -9,6 +11,8 @@ const estado = document.getElementById("productos-estado");
 const reintentar = document.getElementById("productos-reintentar");
 const tabla = document.getElementById("productos-tabla");
 const filas = document.getElementById("productos-filas");
+const botonSugerencia = document.getElementById("productos-sugerencia");
+const similares = document.getElementById("productos-similares");
 const paginacion = document.getElementById("productos-paginacion");
 const anterior = document.getElementById("productos-anterior");
 const siguiente = document.getElementById("productos-siguiente");
@@ -18,7 +22,7 @@ const conteoCodigo = document.getElementById("productos-conteo-codigos");
 const agregar = raiz.querySelector("[data-agregar-producto]");
 const listado = new URL(raiz.dataset.listado, location.href);
 const porPagina = 30;
-let indice = [], resultados = [], etag, solicitud, demoraUrl;
+let indice = [], resultados = [], sugerencia = "", etag, solicitud, demoraUrl;
 let pagina = Number(listado.searchParams.get("pagina")) || 1;
 let contextoInicial = listado.searchParams;
 
@@ -87,18 +91,24 @@ function pintarTabla() {
     anterior.disabled = pagina <= 1;
     siguiente.disabled = pagina >= paginas;
     paginaVisible.textContent = `Página ${pagina} de ${paginas}`;
+    mostrarSugerencia(botonSugerencia, sugerencia);
+    similares.hidden = !sugerencia;
     estado.textContent = !indice.length ? (filtroCodigo ? "No hay productos." : "No hay productos activos.")
-        : !resultados.length ? "No hay coincidencias para esta búsqueda."
-            : `${resultados.length} ${resultados.length === 1 ? "producto" : "productos"}`;
+        : consulta.value.trim() && (sugerencia || !resultados.length) ? mensajeSinProductos(consulta.value)
+            : !resultados.length ? "No hay coincidencias para esta búsqueda."
+                : `${resultados.length} ${resultados.length === 1 ? "producto" : "productos"}`;
 }
 
 function filtrar() {
     const registro = filtroCodigo?.value;
     const base = indice.filter(({producto}) => (!categoria.value || producto.categoria === categoria.value)
         && (!registro || Boolean(producto.codigo_barras) === (registro === "con")));
-    resultados = consulta.value.trim()
-        ? buscarProductos(base, consulta.value, Infinity)
-        : base.map(({producto}) => producto);
+    if (consulta.value.trim()) {
+        ({resultados, sugerencia} = buscarConSugerencia(base, consulta.value, Infinity));
+    } else {
+        resultados = base.map(({producto}) => producto);
+        sugerencia = "";
+    }
     pintarTabla();
 }
 
@@ -157,6 +167,8 @@ async function cargarCatalogo() {
     } catch {
         estado.textContent = "No se pudo cargar el catálogo. Comprueba la conexión o la sesión.";
         reintentar.hidden = false;
+        mostrarSugerencia(botonSugerencia, "");
+        similares.hidden = true;
         tabla.hidden = paginacion.hidden = true;
         consulta.disabled = categoria.disabled = true;
         if (filtroCodigo) filtroCodigo.disabled = true;
@@ -169,6 +181,11 @@ consulta.addEventListener("input", cambiarFiltros);
 consulta.addEventListener("change", guardarUrl);
 categoria.addEventListener("change", cambiarFiltros);
 filtroCodigo?.addEventListener("change", cambiarFiltros);
+botonSugerencia.addEventListener("click", evento => {
+    consulta.value = sugerencia;
+    consulta.focus();
+    cambiarFiltros(evento);
+});
 raiz.addEventListener("click", evento => {
     const enlace = evento.target.closest("a");
     if (enlace && !consulta.disabled && (enlace === agregar || filas.contains(enlace))) guardarUrl();
@@ -178,11 +195,11 @@ consulta.addEventListener("keydown", evento => {
     if (evento.key === "Enter" || evento.key === "ArrowDown") {
         evento.preventDefault();
         const primeraFila = filas.querySelector("a");
-        if (evento.key === "Enter" &&
+        if (evento.key === "Enter" && !sugerencia &&
             (resultados.length === 1 || [resultados[0].sku, resultados[0].codigo_barras]
                 .some(valor => valor?.toLowerCase() === consulta.value.trim().toLowerCase()))) {
             primeraFila?.click();
-        } else {
+        } else if (evento.key === "ArrowDown" || !sugerencia) {
             primeraFila?.focus();
         }
     }
@@ -208,6 +225,7 @@ montarLector(raiz.querySelector("[data-lector]"), {
         categoria.value = "";
         if (filtroCodigo) filtroCodigo.value = "";
         resultados = [resultado.producto];
+        sugerencia = "";
         pagina = 1;
         pintarTabla();
         guardarUrl();

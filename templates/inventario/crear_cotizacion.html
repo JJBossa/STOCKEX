@@ -65,7 +65,7 @@
 
                 <section class="card card-body" aria-labelledby="cotizacion-productos">
                     <h2 id="cotizacion-productos" class="h5">Productos</h2>
-                    {% include "inventario/buscador_productos.html" %}
+                    {% include "inventario/buscador_productos.html" with busqueda_tolerante=True %}
                     <p id="cotizacion-sin-productos">Agrega productos desde la búsqueda.</p>
                     <ul id="cotizacion-items" class="list-unstyled mb-0"></ul>
                 </section>
@@ -89,4 +89,4 @@
     </form>
 </div>
 {% endblock %}
-{% block extra_js %}<script type="module" src="{% static 'js/cotizaciones.js' %}?v=stk10e4d-sesion"></script>{% endblock %}
+{% block extra_js %}<script type="module" src="{% static 'js/cotizaciones.js' %}?v=stk10i1-busqueda"></script>{% endblock %}

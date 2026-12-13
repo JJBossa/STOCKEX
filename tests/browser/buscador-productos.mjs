@@ -7,7 +7,8 @@ const require = createRequire(import.meta.url);
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const plantilla = (await readFile(new URL("../../templates/inventario/buscador_productos.html", import.meta.url), "utf8"))
     .replace("{% url 'catalogo_productos' %}", "/catalogo")
-    .replace("{% url 'detalle_producto' 0 %}", "/producto/0/");
+    .replace("{% url 'detalle_producto' 0 %}", "/producto/0/")
+    .replace("{% if busqueda_tolerante %}", "").replace("{% endif %}", "");
 const modulo = await readFile(new URL("../../static/js/buscador-productos.js", import.meta.url));
 const codigos = await readFile(new URL("../../static/js/codigos-productos.js", import.meta.url));
 let productos, version, peticiones, error;
@@ -40,8 +41,13 @@ try {
             {id: 4, sku: "L4", nombre: "<b>Texto literal</b>", categoria: null, precio: 30},
             {id: 5, sku: "L5", nombre: "000019", categoria: null, precio: 1},
         ];
-        for (let i = 6; i <= cantidad; i++) {
-            productos.push({id: i, sku: `${i}`.padStart(7, "0"), nombre: `Bebida sintética ${i}`, categoria: "Frías", precio: 1500});
+        for (const nombre of ["Coca-Cola clásica", "Coca-Cola limón", "Cristal", "Cerveza artesanal", "Sprite", "Fanta", "Pisco", "Whisky", "Galletas de limón"]) {
+            const id = productos.length + 1;
+            productos.push({id, sku: `INT-${id}`, nombre, categoria: "Prueba", precio: 1200});
+        }
+        for (let i = productos.length + 1; i <= cantidad; i++) {
+            const variedad = i.toString(36).replace(/\d/g, digito => "abcdefghij"[digito]);
+            productos.push({id: i, sku: `${i}`.padStart(7, "0"), nombre: `Bebida sintética variedad${variedad} ${i}`, categoria: "Frías", precio: 1500});
         }
         peticiones = 0;
         version = '"a"';
@@ -52,7 +58,8 @@ try {
         const entrada = page.getByRole("combobox");
         const opciones = page.getByRole("option");
         await entrada.fill("LIMON");
-        assert.deepEqual(await opciones.locator("strong").allTextContents(), ["Limón", "Limón dulce", "Bebida Limón"]);
+        assert.deepEqual(await opciones.locator("strong").allTextContents(),
+            ["Limón", "Limón dulce", "Bebida Limón", "Coca-Cola limón", "Galletas de limón"]);
         await entrada.press("ArrowDown");
         await entrada.press("ArrowUp");
         assert.equal(await entrada.getAttribute("aria-activedescendant"), await opciones.last().getAttribute("id"));
@@ -74,28 +81,56 @@ try {
         assert.equal(await opciones.locator("strong").textContent(), "<b>Texto literal</b>");
         assert.equal(await opciones.locator("b").count(), 0);
         await entrada.fill("inexistente");
-        await page.getByText("Sin resultados", {exact: true}).waitFor();
+        await page.getByText("No encontramos productos con “inexistente”", {exact: true}).waitFor();
+        await entrada.fill("coda");
+        const sugerencia = page.getByRole("button", {name: "¿Quizás quisiste decir coca?"});
+        await sugerencia.waitFor();
+        assert.deepEqual(await opciones.locator("strong").allTextContents(), ["Coca-Cola clásica", "Coca-Cola limón"]);
+        await entrada.press("Enter");
+        assert.equal(await entrada.inputValue(), "coda");
+        assert.equal(await page.locator("[data-seleccion]:visible").count(), 0);
+        await entrada.press("Tab");
+        assert.equal(await page.locator(":focus").textContent(), "¿Quizás quisiste decir coca?");
+        await page.keyboard.press("Enter");
+        assert.equal(await entrada.inputValue(), "coca");
+        await entrada.press("Enter");
+        assert.equal(await page.locator("[data-seleccion]:visible").count(), 0);
+        await entrada.press("ArrowDown");
+        await entrada.press("Enter");
+        assert.equal(await page.getByRole("link", {name: "Ver Coca-Cola clásica"}).count(), 1);
         await entrada.fill("frías");
         assert.equal(await opciones.count(), 12);
         assert.equal(peticiones, 1);
 
         const medidas = await page.evaluate(async registros => {
-            const {indexarProductos, buscarProductos} = await import("/buscador.js");
+            const {indexarProductos, buscarProductos, buscarConSugerencia} = await import("/buscador.js");
             const indice = indexarProductos(registros);
             const input = document.querySelector("[data-consulta]");
             const consultas = ["bebida", "sintetica frias", "000019", "limon", "ausente"];
-            const busqueda = [], visual = [];
+            const errores = ["coda", "cocacla", "cristl", "cervesa", "sprte", "fnta", "pisoc", "wisky", "coka cla",
+                "GALLTEAS DE LIMÓN", "sintetcia", "varieddaaaq", "zzzzzzzz"];
+            const analisis = [...errores, "cóca  cola", "coca/cola", "colalimon", "coca-col", "lim", "li", "00009999", "INT-XYZ"]
+                .map(consulta => {
+                    const {resultados, sugerencia} = buscarConSugerencia(indice, consulta);
+                    return [consulta, sugerencia, resultados.map(({nombre}) => nombre)];
+                });
+            const busqueda = [], aproximada = [], visual = [];
             for (const termino of consultas) buscarProductos(indice, termino);
+            for (const termino of errores) buscarConSugerencia(indice, termino);
             for (let i = 0; i < 100; i++) {
-                const inicio = performance.now();
+                let inicio = performance.now();
                 buscarProductos(indice, consultas[i % consultas.length]);
                 busqueda.push(performance.now() - inicio);
+                inicio = performance.now();
+                buscarConSugerencia(indice, errores[i % errores.length]);
+                aproximada.push(performance.now() - inicio);
             }
             input.focus();
             for (let i = 0; i < 25; i++) {
                 await new Promise(resolve => requestAnimationFrame(() => {
                     const inicio = performance.now();
-                    input.value = consultas[i % consultas.length];
+                    const terminos = i % 2 ? errores : consultas;
+                    input.value = terminos[i % terminos.length];
                     input.dispatchEvent(new Event("input", {bubbles: true}));
                     requestAnimationFrame(() => {
                         visual.push(performance.now() - inicio);
@@ -104,11 +139,27 @@ try {
                 }));
             }
             const percentil = (lista, p) => lista.toSorted((a, b) => a - b)[Math.ceil(lista.length * p) - 1];
-            return [percentil(busqueda, 0.50), percentil(busqueda, 0.95), percentil(visual, 0.95)];
+            return {analisis, busqueda: [percentil(busqueda, 0.50), percentil(busqueda, 0.95)],
+                aproximada: [percentil(aproximada, 0.50), percentil(aproximada, 0.95)], visual: percentil(visual, 0.95)};
         }, productos);
+        const resultados = new Map(medidas.analisis.map(([consulta, sugerencia, nombres]) => [consulta, {sugerencia, nombres}]));
+        for (const [consulta, esperado] of Object.entries({
+            coda: "coca", cocacla: "coca-cola", cristl: "cristal", cervesa: "cerveza", sprte: "sprite",
+            fnta: "fanta", pisoc: "pisco", wisky: "whisky", "coka cla": "coca-cola", "GALLTEAS DE LIMÓN": "galletas de limón",
+        })) assert.equal(resultados.get(consulta).sugerencia, esperado, consulta);
+        for (const consulta of ["cóca  cola", "coca/cola", "colalimon", "coca-col", "lim"]) {
+            assert.equal(resultados.get(consulta).sugerencia, "", consulta);
+            assert.ok(resultados.get(consulta).nombres.length, consulta);
+        }
+        for (const consulta of ["zzzzzzzz", "00009999", "INT-XYZ"]) {
+            assert.deepEqual(resultados.get(consulta), {sugerencia: "", nombres: []}, consulta);
+        }
+        assert.equal(resultados.get("li").sugerencia, "");
+        assert.equal(resultados.get("sintetcia").nombres.length, 6);
         assert.equal(peticiones, 1);
-        console.log(`STK-03 navegador ${cantidad}: búsqueda p50 ${medidas[0].toFixed(2)} ms, `
-            + `p95 ${medidas[1].toFixed(2)} ms, actualización visual p95 ${medidas[2].toFixed(2)} ms, 0 HTTP por búsquedas`);
+        const tiempos = valores => valores.map(medida => medida.toFixed(2)).join(" / ");
+        console.log(`${cantidad} productos · p50/p95 convencional ${tiempos(medidas.busqueda)} ms, `
+            + `aproximada ${tiempos(medidas.aproximada)} ms · visual mixta p95 ${medidas.visual.toFixed(2)} ms · 0 HTTP por búsquedas`);
 
         async function volver(validacion) {
             await page.evaluate(() => {

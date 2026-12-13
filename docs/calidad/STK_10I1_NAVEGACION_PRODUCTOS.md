@@ -1,6 +1,6 @@
-# STK-10I.1 — Continuidad de navegación y edición de productos
+# STK-10I.1 — Navegación de Productos y búsqueda tolerante a errores
 
-Base verificada de `origin/main` · `8c36272b3dcc7f85ac79630215214aabb40b48e1` (PR #41). Rama de entrega · `fix/stk-10i1-navegacion-productos`.
+Base de navegación verificada en `origin/main` · `8c36272b3dcc7f85ac79630215214aabb40b48e1` (PR #41). El complemento parte del commit publicado `f0eaf6218a38069fc8b7bd2a6dff0eaf8f28e7be`. Rama de entrega · `fix/stk-10i1-navegacion-productos`.
 
 ## Reproducción en la base
 
@@ -45,7 +45,7 @@ STOCKEX_CAPTURAS=docs/calidad/stk_10i1_capturas \
 node tests/browser/navegacion-productos-stk10i1.mjs
 ```
 
-La prueba acepta `STK10I_BROWSER` para elegir motor, `STK10I_CHANNEL=msedge` para Edge y `CHROMIUM_PATH` para un Chromium instalado. En Cloud, `POS_CDN_LOCAL` sirvió los archivos de Bootstrap 5.3.9 y Bootstrap Icons 1.11.0 desde copias que coinciden con las huellas de integridad de las plantillas.
+La prueba acepta `STK10I_BROWSER` para elegir motor, `STK10I_CHANNEL=msedge` para Edge y `CHROMIUM_PATH` para indicar el ejecutable de Chromium o Edge. En Cloud, `POS_CDN_LOCAL` sirvió los archivos de Bootstrap 5.3.9 y Bootstrap Icons 1.11.0 desde copias que coinciden con las huellas de integridad de las plantillas.
 
 ## Capturas del recorrido móvil
 
@@ -53,6 +53,33 @@ La prueba acepta `STK10I_BROWSER` para elegir motor, `STK10I_CHANNEL=msedge` par
 | --- | --- | --- |
 | ![Página 2 con dos pendientes y filtros activos](stk_10i1_capturas/01-listado-antes.png) | ![EAN-13 capturado en la edición de Continuidad 31](stk_10i1_capturas/02-codigo-capturado-movil.png) | ![Página 2 con mensaje de éxito, filtros activos y un pendiente](stk_10i1_capturas/03-listado-despues.png) |
 
+## Complemento de búsqueda
+
+Productos, Venta detallada y Cotizaciones reutilizan el índice local del buscador compartido. El buscador normaliza acentos y mayúsculas. En los nombres también compara variantes con espacios o separadores distintos. Ordena primero los SKU y códigos exactos, luego los nombres exactos, los prefijos y las coincidencias parciales. La búsqueda aproximada se ejecuta cuando esa búsqueda convencional queda vacía.
+
+Se usa distancia Damerau-Levenshtein restringida (*Optimal String Alignment*) sobre fragmentos contiguos de nombres. Una sustitución, inserción, omisión o transposición adyacente cuesta una edición. Se admite una edición de 4 a 6 letras y dos de 7 a 40. Las consultas con dígitos o fuera de esos umbrales siguen la búsqueda convencional. La longitud del fragmento se comprueba antes de calcular la distancia, y se reutilizan tres filas de cálculo y el resultado de cada comparación repetida durante la consulta. Entre los productos a la menor distancia tienen prioridad los fragmentos más cercanos al comienzo del nombre. Se muestra una sugerencia representativa y hasta seis productos similares.
+
+Por ejemplo, `coda` ofrece «¿Quizás quisiste decir coca?», `cocacla` y `coka cla` ofrecen «coca-cola», `pisoc` ofrece «pisco» y `GALLTEAS DE LIMÓN` ofrece «galletas de limón». `cóca cola`, `coca/cola` y el prefijo `coca-col` tienen coincidencias convencionales. Una consulta sin alternativa suficientemente cercana muestra únicamente el mensaje de búsqueda vacía.
+
+En Productos, elegir la sugerencia conserva categoría y filtro de códigos. Elegir un producto y usar **Volver a productos** conserva la consulta y la página resultantes. En Venta detallada y Cotizaciones, aceptar la sugerencia solo rellena la búsqueda. El usuario puede elegir un producto con un clic o marcarlo con las flechas y presionar Enter. Los SKU y códigos introducidos manualmente siguen la búsqueda literal y las lecturas HID y de cámara usan el mismo resolvedor comercial.
+
+| Sugerencia en Productos con filtros | Sugerencia en Venta detallada |
+| --- | --- |
+| ![Consulta coda, acción para buscar coca y productos similares](stk_10i1_capturas/04-sugerencia-productos.png) | ![Consulta coda y sugerencia de coca tras presionar Enter](stk_10i1_capturas/05-sugerencia-venta-detallada.png) |
+
+## Verificación del complemento
+
+- Playwright contra Django real verificó la sugerencia para administrador y vendedor, la consulta corregida y la recuperación de la página 2 al volver al listado. También verificó la selección deliberada en Venta detallada y Cotizaciones. Enter sobre `coda` dejó el carrito vacío y aceptar «coca» tampoco añadió una línea. Un código comercial con un dígito añadido quedó sin sugerencia. El código exacto seleccionó el producto asociado. El recorrido pasó con perfil iPhone 13 en Chromium 156.0.8078.79 y Microsoft Edge 159.0.4402.55.
+- Pasaron las regresiones del POS y del lector de códigos con símbolos sintéticos. Las 132 pruebas dirigidas de Django pasaron con PostgreSQL 17.12 temporal, incluidas las cuatro que se habían omitido con SQLite. También pasaron Django check, la verificación de migraciones, lint, la sintaxis JavaScript y `git diff --check`.
+- [buscador-productos.mjs](../../tests/browser/buscador-productos.mjs) verifica relevancia, transposiciones, dos ediciones, separadores, acentos, consultas sin alternativas razonables y el límite de similares. Mide 100 consultas por tamaño, después de calentar el índice. La medición visual registra 25 actualizaciones mixtas hasta el siguiente cuadro. Ambas usan catálogos sintéticos y registran cero peticiones HTTP adicionales al escribir.
+
+| Productos | Búsqueda convencional p50 / p95 | Búsqueda aproximada p50 / p95 | Actualización visual mixta p95 |
+| --- | ---: | ---: | ---: |
+| 531 | 0,10 / 0,20 ms | 0,20 / 0,60 ms | 16,70 ms |
+| 5.000 | 0,60 / 0,90 ms | 1,40 / 3,30 ms | 16,80 ms |
+
 ## Validación pendiente
 
-Edge no estaba instalado. Las descargas de Firefox y WebKit de Playwright fueron rechazadas con HTTP 403 por la política de red del entorno. La emulación de iPhone se ejecutó con Chromium. Queda pendiente repetir el recorrido y el gesto nativo de retroceso en Safari en el iPhone físico que el propietario usó para validar la cámara en STK-10I.
+Las descargas de Firefox y WebKit de Playwright fueron rechazadas con HTTP 403 por la política de red del entorno. Queda pendiente repetir el recorrido y el gesto nativo de retroceso en Safari en el iPhone físico que el propietario usó para validar la cámara en STK-10I.
+
+Dos recorridos históricos se detuvieron antes de la búsqueda y reprodujeron el mismo fallo en el commit base del complemento. `pulido-stk10d1b.mjs` espera un control de atajos ausente y `usabilidad-notificaciones.mjs` espera el formulario de inicio de sesión en una pestaña del mismo contexto ya autenticado. La cobertura de búsqueda de Productos, Cotizaciones y Venta detallada se ejecutó en el recorrido integrado de STK-10I.1.

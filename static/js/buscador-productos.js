@@ -1,4 +1,5 @@
 const LIMITE = 12;
+const LIMITE_SIMILARES = 6;
 const INTERVALO = 60_000;
 export const PRECIO = new Intl.NumberFormat("es-CL", {style: "currency", currency: "CLP"});
 
@@ -6,14 +7,26 @@ function normalizar(texto) {
     return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
 }
 
+function indexarNombre(nombre) {
+    return Array.from(nombre.matchAll(/[\p{L}\p{M}\p{N}]+/gu), coincidencia => ({
+        texto: normalizar(coincidencia[0]),
+        inicio: coincidencia.index,
+        fin: coincidencia.index + coincidencia[0].length,
+    }));
+}
+
 export function indexarProductos(productos) {
-    return productos.map(producto => ({
-        producto,
-        sku: normalizar(producto.sku ?? ""),
-        codigo: normalizar(producto.codigo_barras ?? ""),
-        nombre: normalizar(producto.nombre),
-        categoria: normalizar(producto.categoria ?? ""),
-    })).sort((a, b) => {
+    return productos.map(producto => {
+        const palabras = indexarNombre(producto.nombre);
+        const nombreSeparado = palabras.map(({texto}) => texto).join(" ");
+        return {
+            producto, palabras, nombreSeparado, nombreCompacto: nombreSeparado.replaceAll(" ", ""),
+            sku: normalizar(producto.sku ?? ""),
+            codigo: normalizar(producto.codigo_barras ?? ""),
+            nombre: normalizar(producto.nombre),
+            categoria: normalizar(producto.categoria ?? ""),
+        };
+    }).sort((a, b) => {
         for (const campo of ["nombre", "sku"]) {
             if (a[campo] !== b[campo]) return a[campo] < b[campo] ? -1 : 1;
         }
@@ -25,18 +38,111 @@ export function buscarProductos(indice, consulta, limite = LIMITE) {
     const texto = normalizar(consulta);
     if (!texto) return [];
     const palabras = texto.split(" ");
-    const grupos = [[], [], [], []];
-    for (const {producto, sku, codigo, nombre, categoria} of indice) {
+    const separado = texto.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const compacto = separado.replaceAll(" ", "");
+    const grupos = [[], [], [], [], []];
+    for (const {producto, sku, codigo, nombre, categoria, nombreSeparado, nombreCompacto} of indice) {
         const campos = [sku, codigo, nombre, categoria];
         let rango;
         if (sku === texto || codigo === texto) rango = 0;
-        else if (nombre === texto) rango = 1;
-        else if (campos.some(campo => campo.startsWith(texto))) rango = 2;
-        else if (palabras.every(palabra => campos.some(campo => campo.includes(palabra)))) rango = 3;
+        else if (nombre === texto || (compacto && nombreCompacto === compacto)) rango = 1;
+        else if (campos.some(campo => campo.startsWith(texto))
+            || (compacto && nombreCompacto.startsWith(compacto))) rango = 2;
+        else if (separado && nombreSeparado.includes(` ${separado}`)) rango = 3;
+        else if ((compacto.length >= 4 && nombreCompacto.includes(compacto))
+            || palabras.every(palabra => campos.some(campo => campo.includes(palabra)))) rango = 4;
         else continue;
         if (grupos[rango].length < limite) grupos[rango].push(producto);
     }
     return grupos.flat().slice(0, limite);
+}
+
+// Distancia Damerau-Levenshtein restringida (Optimal String Alignment).
+function distanciaAcotada(consulta, palabra, limite, filas) {
+    let [previa, anterior, actual] = filas;
+    for (let j = 0; j <= palabra.length; j++) anterior[j] = j;
+    for (let i = 1; i <= consulta.length; i++) {
+        actual[0] = i;
+        let menor = i;
+        for (let j = 1; j <= palabra.length; j++) {
+            actual[j] = Math.min(
+                anterior[j] + 1,
+                actual[j - 1] + 1,
+                anterior[j - 1] + Number(consulta[i - 1] !== palabra[j - 1]),
+            );
+            if (i > 1 && j > 1 && consulta[i - 1] === palabra[j - 2] && consulta[i - 2] === palabra[j - 1]) {
+                actual[j] = Math.min(actual[j], previa[j - 2] + 1);
+            }
+            menor = Math.min(menor, actual[j]);
+        }
+        if (menor > limite) return limite + 1;
+        [previa, anterior, actual] = [anterior, actual, previa];
+    }
+    return anterior[palabra.length];
+}
+
+function mejorFragmento(palabras, consulta, limite, medir) {
+    let mejor = null;
+    for (let i = 0; i < palabras.length; i++) {
+        let fragmento = "";
+        for (let j = i; j < palabras.length; j++) {
+            const palabra = palabras[j];
+            if (!/^\p{L}+$/u.test(palabra.texto)) break;
+            fragmento += palabra.texto;
+            const diferencia = fragmento.length - consulta.length;
+            if (diferencia > limite) break;
+            if (diferencia < -limite) continue;
+            const distancia = medir(fragmento);
+            if (distancia <= limite && (!mejor || distancia < mejor.distancia)) {
+                mejor = {distancia, posicion: i, inicio: palabras[i].inicio, fin: palabra.fin};
+            }
+        }
+    }
+    return mejor;
+}
+
+export function buscarConSugerencia(indice, consulta, limite = LIMITE) {
+    const resultados = buscarProductos(indice, consulta, limite);
+    if (resultados.length) return {resultados, sugerencia: ""};
+    const texto = normalizar(consulta);
+    if (!/^\p{L}+(?:[\s\p{Pd}]+\p{L}+)*$/u.test(texto)) return {resultados, sugerencia: ""};
+    const compacto = texto.replace(/[\s\p{Pd}]/gu, "");
+    if (compacto.length < 4 || compacto.length > 40) return {resultados, sugerencia: ""};
+
+    const maxEdiciones = compacto.length < 7 ? 1 : 2;
+    const filas = Array.from({length: 3}, () => new Uint8Array(compacto.length + maxEdiciones + 1));
+    const distancias = new Map();
+    function medir(fragmento) {
+        if (!distancias.has(fragmento)) distancias.set(fragmento, distanciaAcotada(compacto, fragmento, maxEdiciones, filas));
+        return distancias.get(fragmento);
+    }
+
+    const similares = [];
+    let mejorDistancia = maxEdiciones;
+    for (const {palabras, producto} of indice) {
+        const fragmento = mejorFragmento(palabras, compacto, mejorDistancia, medir);
+        if (!fragmento) continue;
+        if (fragmento.distancia < mejorDistancia) {
+            similares.length = 0;
+            mejorDistancia = fragmento.distancia;
+        }
+        similares.push({producto, ...fragmento});
+    }
+    similares.sort((a, b) => a.posicion - b.posicion);
+    const mejor = similares[0];
+    return {
+        resultados: similares.slice(0, Math.min(limite, LIMITE_SIMILARES)).map(({producto}) => producto),
+        sugerencia: mejor ? mejor.producto.nombre.slice(mejor.inicio, mejor.fin).toLowerCase() : "",
+    };
+}
+
+export function mostrarSugerencia(boton, sugerencia) {
+    boton.hidden = !sugerencia;
+    boton.textContent = sugerencia ? `¿Quizás quisiste decir ${sugerencia}?` : "";
+}
+
+export function mensajeSinProductos(consulta) {
+    return `No encontramos productos con “${consulta.trim()}”`;
 }
 
 export async function obtenerCatalogo(url, {etag, signal} = {}) {
@@ -58,18 +164,28 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
     const lista = raiz.querySelector("[data-resultados]");
     const estado = raiz.querySelector("[data-estado]");
     const reintentar = raiz.querySelector("[data-reintentar]");
+    const botonSugerencia = raiz.querySelector("[data-sugerencia-productos]");
+    const similares = raiz.querySelector("[data-productos-similares]");
     const seleccion = enlaceDetalle ? raiz.querySelector("[data-seleccion]") : null;
     const rutaDetalle = raiz.closest("[data-detalle-consulta]")?.dataset.detalleConsulta || raiz.dataset.detalle;
     let indice = null, etag = null, pendiente = null, solicitud, ultimoIntento = 0;
     let resultados = [], activo = -1;
+    let sugerencia = "", seleccionExplicita = false;
     let abierto = entrada === document.activeElement && Boolean(entrada.value.trim());
+
+    function mostrarLista() {
+        lista.hidden = !abierto || resultados.length === 0;
+        if (similares) {
+            similares.hidden = lista.hidden || !sugerencia;
+            lista.setAttribute("aria-label", sugerencia ? "Productos similares" : "Productos encontrados");
+        }
+        entrada.setAttribute("aria-expanded", String(!lista.hidden));
+    }
 
     function cerrar() {
         abierto = false;
         marcar(-1);
-        lista.hidden = true;
-        entrada.setAttribute("aria-expanded", "false");
-        entrada.removeAttribute("aria-activedescendant");
+        mostrarLista();
     }
 
     function marcar(posicion) {
@@ -91,7 +207,12 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
 
     function renderizar() {
         if (!indice) return;
-        resultados = buscarProductos(indice, entrada.value);
+        if (botonSugerencia) {
+            ({resultados, sugerencia} = buscarConSugerencia(indice, entrada.value));
+            mostrarSugerencia(botonSugerencia, sugerencia);
+        } else {
+            resultados = buscarProductos(indice, entrada.value);
+        }
         activo = -1;
         entrada.removeAttribute("aria-activedescendant");
         lista.replaceChildren(...resultados.map((producto, i) => {
@@ -112,16 +233,19 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
             opcion.append(nombre, detalles);
             return opcion;
         }));
-        lista.hidden = !abierto || resultados.length === 0;
-        entrada.setAttribute("aria-expanded", String(!lista.hidden));
+        mostrarLista();
         estado.textContent = !indice.length ? "No hay productos activos."
             : !entrada.value.trim() ? `Catálogo listo · ${indice.length} productos`
-            : resultados.length === 1 ? "1 resultado visible"
-                : resultados.length ? `${resultados.length} resultados visibles` : "Sin resultados";
+                : botonSugerencia && (sugerencia || !resultados.length) ? mensajeSinProductos(entrada.value)
+                    : resultados.length === 1 ? "1 resultado visible"
+                        : resultados.length ? `${resultados.length} resultados visibles` : "Sin resultados";
     }
 
     function elegir(producto, codigoObservado) {
         cerrar();
+        sugerencia = "";
+        seleccionExplicita = false;
+        if (botonSugerencia) mostrarSugerencia(botonSugerencia, "");
         if (limpiarTrasElegir) {
             entrada.value = "";
             resultados = [];
@@ -140,6 +264,9 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
     function limpiarCatalogo() {
         indice = etag = null;
         resultados = [];
+        sugerencia = "";
+        seleccionExplicita = false;
+        if (botonSugerencia) mostrarSugerencia(botonSugerencia, "");
         cerrar();
         lista.replaceChildren();
         if (seleccion) {
@@ -185,7 +312,15 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
 
     entrada.addEventListener("input", () => {
         abierto = true;
+        seleccionExplicita = false;
         if (seleccion) seleccion.hidden = true;
+        renderizar();
+    });
+    botonSugerencia?.addEventListener("click", () => {
+        entrada.value = sugerencia;
+        abierto = true;
+        seleccionExplicita = true;
+        entrada.focus();
         renderizar();
     });
     entrada.addEventListener("blur", cerrar);
@@ -196,13 +331,15 @@ export function montarBuscador(raiz, {enlaceDetalle = true, limpiarTrasElegir = 
             cerrar();
         } else if (evento.key === "Enter") {
             evento.preventDefault();
+            // Una sugerencia modifica la consulta; la elección del producto es otra acción.
             if (!evento.ctrlKey && !evento.altKey && !evento.shiftKey && !evento.metaKey
-                && abierto && resultados.length) elegir(resultados[activo < 0 ? 0 : activo]);
+                && abierto && resultados.length && (activo >= 0 || !(sugerencia || seleccionExplicita))) {
+                elegir(resultados[activo < 0 ? 0 : activo]);
+            }
         } else if (["ArrowDown", "ArrowUp"].includes(evento.key) && resultados.length) {
             evento.preventDefault();
             abierto = true;
-            lista.hidden = false;
-            entrada.setAttribute("aria-expanded", "true");
+            mostrarLista();
             const siguiente = evento.key === "ArrowDown" ? activo + 1 : (activo < 0 ? -1 : activo - 1);
             marcar((siguiente + resultados.length) % resultados.length);
         }

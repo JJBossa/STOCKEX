@@ -650,7 +650,7 @@ async function medir(context) {
     const observar = request => peticiones.push(request.url());
     tab.on("request", observar);
     await scanner(tab).pressSequentially("sin coincidencias", {delay: 35});
-    await tab.getByText("Sin resultados", {exact: true}).waitFor();
+    await tab.getByText("No encontramos productos con “sin coincidencias”", {exact: true}).waitFor();
     for (let i = 0; i < 25; i++) {
         mediciones.refresco.push(await tab.evaluate(cantidad => new Promise(resolve => {
             requestAnimationFrame(() => {
@@ -666,8 +666,10 @@ async function medir(context) {
     tab.off("request", observar);
     assert.deepEqual(peticiones, []);
 
-    recursos.buscadorJs = await tab.evaluate(() =>
-        performance.getEntriesByName(new URL("/static/js/buscador-productos.js", location.href).href)[0].decodedBodySize);
+    recursos.buscadorJs = await tab.evaluate(() => {
+        const {moduloBuscador} = document.querySelector("[data-modulo-buscador]").dataset;
+        return performance.getEntriesByName(new URL(moduloBuscador, location.href).href)[0].decodedBodySize;
+    });
     await tab.evaluate(() => {
         const formulario = document.querySelector("#pos-formulario");
         new MutationObserver(() => {
