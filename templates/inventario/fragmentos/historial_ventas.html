@@ -4,26 +4,26 @@
           data-rango-fechas data-rango-control="periodo" data-rango-valor="personalizado" data-rango-una-fecha
           data-rango-fecha-maxima="{{ fecha_final_maxima|date:'Y-m-d' }}">
         {% if regreso_estadisticas %}<input type="hidden" name="desde_estadisticas" value="{{ filtros_anterior }}">{% endif %}
-        <fieldset class="hist-periodos">
-            <legend>Período</legend>
-            {% for opcion in formulario.periodo %}
-            <label class="hist-periodo">{{ opcion.tag }}<span>{{ opcion.choice_label }}</span></label>
-            {% endfor %}
-        </fieldset>
+        <div class="hist-campos hist-filtros-principales">
+            <div>{{ formulario.numero_venta.label_tag }}{{ formulario.numero_venta }}</div>
+            <div>{{ formulario.periodo.label_tag }}{{ formulario.periodo }}</div>
+            <button class="btn btn-primary" type="submit">Filtrar</button>
+            <a class="btn btn-outline-secondary" href="{% url 'listar_ventas' %}{% if filtros_anterior %}?desde_estadisticas={{ filtros_anterior|urlencode }}{% endif %}" data-historial-enlace>Limpiar</a>
+        </div>
         <div class="hist-campos hist-fechas">
-            {% for campo in formulario %}
-            {% if campo.name == 'fecha_desde' or campo.name == 'fecha_hasta' %}
-            <div>{{ campo.label_tag }}{{ campo }}</div>
-            {% endif %}
-            {% endfor %}
+            <div>{{ formulario.fecha_desde.label_tag }}{{ formulario.fecha_desde }}</div>
+            <div>{{ formulario.fecha_hasta.label_tag }}{{ formulario.fecha_hasta }}</div>
         </div>
-        <div class="hist-campos">
-            {% for campo in formulario %}
-            {% if campo.name != 'periodo' and campo.name != 'fecha_desde' and campo.name != 'fecha_hasta' %}
-            <div>{{ campo.label_tag }}{{ campo }}</div>
-            {% endif %}
-            {% endfor %}
-        </div>
+        <details class="hist-filtros-avanzados">
+            <summary class="fw-semibold">Filtros avanzados{% if filtros_avanzados %} <span class="badge bg-primary">Activos</span>{% endif %}</summary>
+            <div class="hist-campos pt-1">
+                {% for campo in formulario %}
+                {% if campo.name == 'metodo_pago' or campo.name == 'estado' or campo.name == 'modalidad' or campo.name == 'vendedor' %}
+                <div>{{ campo.label_tag }}{{ campo }}</div>
+                {% endif %}
+                {% endfor %}
+            </div>
+        </details>
         {% if formulario.errors %}
         <div class="hist-error mt-2" role="alert">
             <strong>Revisa los filtros.</strong>
@@ -35,40 +35,14 @@
             </ul>
         </div>
         {% endif %}
-        <div class="hist-acciones">
-            <button class="btn btn-primary btn-sm" type="submit">Filtrar</button>
-            <a class="btn btn-outline-secondary btn-sm" href="{% url 'listar_ventas' %}" data-historial-enlace>Limpiar</a>
-            {% if regreso_estadisticas %}<a class="btn btn-outline-primary btn-sm" href="{{ regreso_estadisticas }}">Volver a Inteligencia comercial</a>{% endif %}
-        </div>
+        {% if regreso_estadisticas %}
+        <a class="btn btn-outline-primary btn-sm mt-2" href="{{ regreso_estadisticas }}">Volver a Inteligencia comercial</a>
+        {% endif %}
     </form>
 
-    <section aria-label="Resumen financiero filtrado">
-        <dl class="hist-indicadores">
-            <div class="hist-panel hist-indicador-destacado">
-                <dt>Total vendido vigente</dt><dd data-total-vigente>{{ resumen.total_vigente|clp }}</dd>
-            </div>
-            <div class="hist-panel"><dt>Ventas vigentes</dt><dd>{{ resumen.cantidad_vigente }}</dd></div>
-            <div class="hist-panel"><dt>Promedio por venta</dt><dd>{{ resumen.promedio|clp:2 }}</dd></div>
-            <div class="hist-panel">
-                <dt>Monto original anulado</dt>
-                <dd>{{ resumen.monto_anulado|clp }}
-                    <small class="d-block">{{ resumen.cantidad_anulada }} venta{{ resumen.cantidad_anulada|pluralize }} anulada{{ resumen.cantidad_anulada|pluralize }}</small>
-                </dd>
-            </div>
-        </dl>
-        <section class="hist-panel hist-desglose" aria-labelledby="hist-metodos">
-            <h2 id="hist-metodos">Ventas vigentes por método de pago</h2>
-            <dl class="hist-pagos">
-                {% for pago in resumen.pagos %}
-                {% if pago.metodo != "mixto" or pago.cantidad %}
-                <div>
-                    <dt>{% if pago.metodo == 'credito' %}Fiado{% else %}{{ pago.etiqueta }}{% endif %}{% if pago.metodo == 'efectivo' %} neto{% endif %}</dt>
-                    <dd>{{ pago.total|clp }} <small>· {{ pago.cantidad }} venta{{ pago.cantidad|pluralize }}</small></dd>
-                </div>
-                {% endif %}
-                {% endfor %}
-            </dl>
-        </section>
+    <section class="hist-panel hist-resumen-principal" aria-label="Resumen financiero del período">
+        <div><span>Total vendido vigente</span> <strong class="stockex-numero" data-total-vigente>{{ resumen.total_vigente|clp }}</strong></div>
+        <div>{{ resumen.cantidad_vigente }} vigente{{ resumen.cantidad_vigente|pluralize }} · {{ resumen.cantidad_anulada }} anulada{{ resumen.cantidad_anulada|pluralize }}</div>
     </section>
 
     <section class="hist-panel" aria-labelledby="hist-resultados">
@@ -83,34 +57,35 @@
               class="d-flex align-items-center flex-wrap gap-2 mb-3" data-limpieza-seleccion data-limpieza-ventas>
             {% csrf_token %}
             <input type="hidden" name="pagina" value="{{ sello_limpieza }}">
+            <label class="hist-seleccionar-todas align-items-center gap-2"><input hidden class="form-check-input" type="checkbox" data-limpieza-todas aria-label="Seleccionar las ventas elegibles de esta página"> Seleccionar elegibles</label>
             <button type="submit" class="btn btn-outline-danger btn-sm">Revisar eliminación de seleccionadas</button>
             <span class="small" role="status" data-limpieza-estado></span>
         </form>
         {% endif %}
         {% timezone "America/Santiago" %}
-        <div class="hist-tabla-contenedor" role="region" aria-label="Historial de ventas" tabindex="0">
-            <table class="hist-tabla" aria-label="Ventas del período">
-                <thead>
-                    <tr>
-                        {% if sello_limpieza %}<th scope="col"><span class="visually-hidden">Selección</span><input hidden class="form-check-input" type="checkbox" form="limpieza-ventas" data-limpieza-todas aria-label="Seleccionar las ventas elegibles de esta página"></th>{% endif %}
-                        <th scope="col">Número</th><th scope="col">Fecha y hora</th><th scope="col">Modalidad</th>
-                        <th scope="col">Método</th><th scope="col">Total</th>
-                        {% if es_admin %}<th scope="col">Vendedor</th>{% endif %}
-                        <th scope="col">Estado</th><th scope="col">Detalle</th>
+        <div class="hist-tabla-contenedor hist-listado" role="region" aria-label="Historial de ventas" tabindex="0">
+            <table class="hist-tabla" role="table" aria-label="Ventas del período">
+                <thead role="rowgroup">
+                    <tr role="row">
+                        {% if sello_limpieza %}<th scope="col" role="columnheader">Selección</th>{% endif %}
+                        <th scope="col" role="columnheader">Número</th><th scope="col" role="columnheader">Fecha y hora</th><th scope="col" role="columnheader">Modalidad</th>
+                        <th scope="col" role="columnheader">Método</th><th scope="col" role="columnheader">Total</th>
+                        {% if es_admin %}<th scope="col" role="columnheader">Vendedor</th>{% endif %}
+                        <th scope="col" role="columnheader">Estado</th><th scope="col" role="columnheader">Detalle</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                     {% correo_documentos_activo as correo_activo %}
                     {% for venta in ventas %}
-                    <tr>
-                        {% if sello_limpieza %}<td>{% if venta.puede_limpiar %}<input type="checkbox" class="form-check-input" form="limpieza-ventas" name="ids" value="{{ venta.pk|unlocalize }}" data-importe="{{ venta.total|unlocalize }}" aria-label="Seleccionar venta {{ venta.numero_venta }}">{% endif %}</td>{% endif %}
-                        <th scope="row">{{ venta.numero_venta }}</th>
-                        <td><time datetime="{{ venta.fecha|date:'c' }}">{{ venta.fecha|date:"d/m/Y H:i" }}</time></td>
-                        <td>{{ venta.get_modalidad_display|default_if_none:"Histórica sin clasificar" }}</td>
-                        <td>{% if es_admin %}{{ venta.metodo_pago|metodo_venta }}{% elif venta.metodo_pago == 'credito' %}Fiado{% else %}{{ venta.get_metodo_pago_display }}{% endif %}</td>
-                        <td class="hist-monto">{{ venta.total|clp }}</td>
-                        {% if es_admin %}<td>{{ venta.usuario|nombre_operador }}</td>{% endif %}
-                        <td>{% include 'inventario/fragmentos/estado_venta.html' %}
+                    <tr role="row">
+                        {% if sello_limpieza %}<td role="cell" class="hist-fila-seleccion">{% if venta.puede_limpiar %}<input type="checkbox" class="form-check-input" form="limpieza-ventas" name="ids" value="{{ venta.pk|unlocalize }}" data-importe="{{ venta.total|unlocalize }}" aria-label="Seleccionar venta {{ venta.numero_venta }}">{% endif %}</td>{% endif %}
+                        <th scope="row" role="rowheader" class="hist-fila-numero">{{ venta.numero_venta }}</th>
+                        <td role="cell" class="hist-fila-fecha"><time datetime="{{ venta.fecha|date:'c' }}">{{ venta.fecha|date:"d/m/Y H:i" }}</time></td>
+                        <td role="cell" class="hist-fila-modalidad">{{ venta.get_modalidad_display|default_if_none:"Histórica sin clasificar" }}</td>
+                        <td role="cell" class="hist-fila-metodo">{% if es_admin %}{{ venta.metodo_pago|metodo_venta }}{% elif venta.metodo_pago == 'credito' %}Fiado{% else %}{{ venta.get_metodo_pago_display }}{% endif %}</td>
+                        <td role="cell" class="hist-monto hist-fila-total">{% if venta.cancelada %}<small class="d-block text-body-secondary">Importe original</small>{% endif %}{{ venta.total|clp }}</td>
+                        {% if es_admin %}<td role="cell" class="hist-fila-operador">{{ venta.usuario|nombre_operador }}</td>{% endif %}
+                        <td role="cell" class="hist-fila-estado">{% include 'inventario/fragmentos/estado_venta.html' with icono_estado=True %}
                             {% if venta.bloqueos_limpieza %}
                             <details class="hist-bloqueos-limpieza">
                                 <summary class="small">Bloqueos de eliminación</summary>
@@ -118,11 +93,13 @@
                             </details>
                             {% endif %}
                         </td>
-                        <td><a href="{% url 'detalle_venta' venta.id %}{% querystring filtros_url page=ventas.number %}"
-                               aria-label="Ver venta {{ venta.numero_venta }}">Ver</a>
+                        <td role="cell" class="hist-fila-detalle"><a class="btn btn-outline-primary btn-sm" href="{% url 'detalle_venta' venta.id %}{% querystring filtros_url page=ventas.number %}"
+                               aria-label="Ver venta {{ venta.numero_venta }}">Ver detalle</a>
                             {% if es_admin and correo_activo and not venta.cancelada and perms.inventario.consultar_correo_documento and perms.inventario.solicitar_correo_documento %}
-                            <a class="d-block" href="{% url 'correo_documento' 'venta' venta.pk %}"
-                               aria-label="Enviar comprobante por correo de venta {{ venta.numero_venta }}">Enviar comprobante</a>
+                            <details class="mt-1">
+                                <summary class="small">Más acciones</summary>
+                                <a class="d-block" href="{% url 'correo_documento' 'venta' venta.pk %}" aria-label="Enviar comprobante por correo de venta {{ venta.numero_venta }}">Enviar comprobante</a>
+                            </details>
                             {% endif %}
                         </td>
                     </tr>
@@ -146,4 +123,23 @@
         <p class="hist-vacio">No hay ventas que coincidan con los filtros.</p>
         {% endif %}
     </section>
+
+    <details class="hist-panel">
+        <summary class="fw-semibold">Promedio, anulaciones y medios de pago</summary>
+        <dl class="hist-datos-venta mt-2">
+            <div><dt>Promedio por venta vigente</dt><dd>{{ resumen.promedio|clp:2 }}</dd></div>
+            <div><dt>Monto original anulado</dt><dd>{{ resumen.monto_anulado|clp }}</dd></div>
+        </dl>
+        <h2 class="mt-3">Ventas vigentes por método de pago</h2>
+            <dl class="hist-pagos">
+                {% for pago in resumen.pagos %}
+                {% if pago.metodo != "mixto" or pago.cantidad %}
+                <div>
+                    <dt>{% if pago.metodo == 'credito' %}Fiado{% else %}{{ pago.etiqueta }}{% endif %}{% if pago.metodo == 'efectivo' %} neto{% endif %}</dt>
+                    <dd>{{ pago.total|clp }} <small>· {{ pago.cantidad }} venta{{ pago.cantidad|pluralize }}</small></dd>
+                </div>
+                {% endif %}
+                {% endfor %}
+            </dl>
+    </details>
 </div>

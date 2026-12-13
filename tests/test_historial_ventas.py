@@ -357,3 +357,22 @@ def test_permiso_explicitamente_requerido_para_historial_parcial(client, normal_
     client.force_login(normal_user)
     assert client.get(ruta, headers={"X-Historial-Parcial": "1"}).status_code == 403
     assert client.get(reverse("detalle_venta", args=[1])).status_code == 403
+
+
+def test_periodo_predefinido_descarta_fechas_y_conserva_filtros_avanzados(
+    client, vendedores
+):
+    usuario = vendedores[0]
+    actual = venta(usuario, "ACTUAL")
+    client.force_login(usuario)
+    respuesta = historial(
+        client,
+        periodo="hoy",
+        fecha_desde="invalida",
+        fecha_hasta="1900-01-01",
+        estado="vigente",
+    )
+    assert list(respuesta.context["ventas"]) == [actual]
+    assert respuesta.context["filtros_avanzados"]
+    assert "fecha_desde" not in respuesta.context["filtros_url"]
+    assert "fecha_hasta" not in respuesta.context["filtros_url"]

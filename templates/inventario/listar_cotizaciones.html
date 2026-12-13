@@ -1,21 +1,17 @@
 {% extends "base.html" %}
-{% load ventas_tags %}
+{% load static ventas_tags tz %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/paneles-operativos.css' %}">{% endblock %}
 {% block title %}Cotizaciones · STOCKEX{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1>{% if es_admin %}Cotizaciones{% else %}Mis cotizaciones{% endif %}</h1>
     {% if perms.inventario.add_cotizacion and perms.inventario.view_producto %}
-    <a class="btn btn-primary" href="{% url 'crear_cotizacion' %}">Nueva cotización</a>
+    <a class="btn btn-primary" href="{{ url_crear }}">Nueva cotización</a>
     {% endif %}
 </div>
-<form method="get" class="card card-body mb-3" data-rango-fechas>
+<form method="get" class="panel-operativo mb-3" data-rango-fechas>
     {% include "retroalimentacion/errores_formulario.html" with form=filtro %}
-    <div class="row g-3">
-        <div class="col-sm-6 col-xl">
-            <label class="form-label" for="id_numero_cotizacion">Número</label>
-            <input type="text" id="id_numero_cotizacion" name="numero_cotizacion" class="form-control"
-                   maxlength="50" value="{{ filtro.numero_cotizacion.value|default_if_none:'' }}">
-        </div>
+    <div class="row g-2 align-items-end">
         <div class="col-sm-6 col-xl">
             <label class="form-label" for="id_cliente">Cliente</label>
             <input type="text" id="id_cliente" name="cliente" class="form-control"
@@ -30,56 +26,59 @@
                 {% endfor %}
             </select>
         </div>
+        <div class="col-sm-auto d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Filtrar</button>
+            <a class="btn btn-outline-secondary" href="{% url 'listar_cotizaciones' %}">Limpiar</a>
+        </div>
+    </div>
+    <details class="mt-2" {% if filtro.numero_cotizacion.value or filtro.fecha_desde.value or filtro.fecha_hasta.value or filtro.errors %}open{% endif %}>
+        <summary class="fw-semibold py-2">Más filtros</summary>
+        <div class="row g-2">
+        <div class="col-sm-6 col-xl">
+            <label class="form-label" for="id_numero_cotizacion">Número</label>
+            <input type="text" id="id_numero_cotizacion" name="numero_cotizacion" class="form-control"
+                   maxlength="50" value="{{ filtro.numero_cotizacion.value|default_if_none:'' }}">
+        </div>
         <div class="col-sm-6 col-xl">
             {% include "retroalimentacion/campo_fecha.html" with campo=filtro.fecha_desde only %}
         </div>
         <div class="col-sm-6 col-xl">
             {% include "retroalimentacion/campo_fecha.html" with campo=filtro.fecha_hasta only %}
         </div>
-        <div class="col-sm-6 col-xl-auto d-flex align-items-end gap-2">
-            <button type="submit" class="btn btn-primary">Filtrar</button>
-            <a class="btn btn-outline-secondary" href="{% url 'listar_cotizaciones' %}">Limpiar</a>
         </div>
-    </div>
+    </details>
 </form>
 
 {% if cotizaciones %}
-<p>{{ cotizaciones.paginator.count }} cotización{{ cotizaciones.paginator.count|pluralize:"es" }} · Total cotizado {{ total_cotizado|clp }}</p>
-<div class="card card-body">
-    {% querystring as filtros_actuales %}
-    <div class="table-responsive" tabindex="0" role="region" aria-label="Listado de cotizaciones">
-        <table class="table align-middle">
-            <thead>
-                <tr>
-                    <th scope="col">Número</th><th scope="col">Emisión</th><th scope="col">Cliente</th>
-                    {% if es_admin %}<th scope="col">Vendedor</th>{% endif %}
-                    <th scope="col">Productos</th><th scope="col" class="stockex-importe-celda">Total</th><th scope="col">Válida hasta</th><th scope="col">Estado</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for cotizacion in cotizaciones %}
-                <tr>
-                    <th scope="row"><a href="{% url 'detalle_cotizacion' cotizacion.pk %}{{ filtros_actuales }}" class="text-break">{{ cotizacion.numero_cotizacion }}</a></th>
-                    <td>{{ cotizacion.fecha_creacion|date:'d/m/Y H:i' }}</td>
-                    <td>{{ cotizacion.cliente_nombre|default:"Sin identificar" }}</td>
-                    {% if es_admin %}<td>{{ cotizacion.usuario|nombre_operador }}</td>{% endif %}
-                    <td>{{ cotizacion.items.count }}</td>
-                    <td class="stockex-importe-celda">{{ cotizacion.total|clp }}</td>
-                    <td>{{ cotizacion.fecha_vencimiento|date:'d/m/Y' }}</td>
-                    <td>{{ cotizacion.estado_visible }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+<section class="panel-operativo" aria-labelledby="cotizaciones-resultados">
+    <h2 class="h5" id="cotizaciones-resultados">Resultados</h2>
+    <ul class="list-unstyled filas-operativas mb-0">
+        {% timezone "America/Santiago" %}
+        {% for cotizacion in cotizaciones %}
+        <li>
+            <div>
+                <strong>{{ cotizacion.cliente_nombre|default:"Sin identificar" }}</strong>
+                <small class="d-block text-body-secondary">{{ cotizacion.numero_cotizacion }} · {{ cotizacion.fecha_creacion|date:'d/m/Y H:i' }}</small>
+            </div>
+            <div>
+                <span class="badge {% if cotizacion.esta_vencida %}bg-warning{% else %}bg-secondary{% endif %}">{{ cotizacion.estado_visible }}</span>
+                <small class="d-block text-body-secondary">Válida hasta {{ cotizacion.fecha_vencimiento|date:'d/m/Y' }} · {{ cotizacion.cantidad_productos }} producto{{ cotizacion.cantidad_productos|pluralize }}{% if es_admin %} · {{ cotizacion.usuario|nombre_operador }}{% endif %}</small>
+            </div>
+            <strong class="fila-operativa-total stockex-numero">{{ cotizacion.total|clp }}</strong>
+            <a href="{% url 'detalle_cotizacion' cotizacion.pk %}{{ filtros_actuales }}" class="btn btn-outline-primary" aria-label="Ver cotización {{ cotizacion.numero_cotizacion }}">Ver detalle</a>
+        </li>
+        {% endfor %}
+        {% endtimezone %}
+    </ul>
     {% if cotizaciones.has_other_pages %}
-    <nav aria-label="Páginas de cotizaciones" class="d-flex gap-3 align-items-center">
+    <nav aria-label="Páginas de cotizaciones" class="d-flex flex-wrap gap-3 align-items-center mt-2">
         {% if cotizaciones.has_previous %}<a href="?{{ consulta }}&amp;page={{ cotizaciones.previous_page_number }}">Anterior</a>{% endif %}
         <span>Página {{ cotizaciones.number }} de {{ cotizaciones.paginator.num_pages }}</span>
         {% if cotizaciones.has_next %}<a href="?{{ consulta }}&amp;page={{ cotizaciones.next_page_number }}">Siguiente</a>{% endif %}
     </nav>
     {% endif %}
-</div>
+</section>
+<p class="text-body-secondary my-2">{{ cotizaciones.paginator.count }} cotización{{ cotizaciones.paginator.count|pluralize:"es" }} · Total cotizado {{ total_cotizado|clp }}</p>
 {% elif filtro.is_valid %}
 <p class="alert alert-info">No se encontraron cotizaciones.</p>
 {% endif %}

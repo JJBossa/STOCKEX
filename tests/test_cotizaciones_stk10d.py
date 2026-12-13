@@ -395,3 +395,40 @@ def test_cotizaciones_concurrentes_postgresql(producto):
     assert Cotizacion.objects.count() == ItemCotizacion.objects.count() == 2
     assert len(set(Cotizacion.objects.values_list("numero_cotizacion", flat=True))) == 2
     assert not Venta.objects.exists() and not SesionCaja.objects.exists()
+
+
+def test_flujo_de_lista_preserva_filtros_y_ofrece_detalle(client, vendedor, producto):
+    client.force_login(vendedor)
+    crear = reverse("crear_cotizacion")
+    listado = reverse("listar_cotizaciones")
+    contexto = "cliente=Persona&estado=pendiente&page=2"
+    url = crear + "?" + contexto + "&next=https://example.invalid"
+    formulario = client.get(url)
+    assert (
+        formulario.context["regreso"]
+        == listado + "?estado=pendiente&cliente=Persona&page=2"
+    )
+    assert formulario.context["cancelar"] == formulario.context["regreso"]
+    desde_inicio = client.get(crear, {"desde": "inicio"})
+    assert desde_inicio.context["cancelar"] == reverse("inicio")
+    clave = str(uuid4())
+    cabeceras = {
+        "X-Stockex-Account": str(vendedor.pk),
+        "X-Stockex-Cotizacion-Listado": "1",
+        "Idempotency-Key": clave,
+    }
+    respuesta = client.post(
+        url, solicitud(producto), content_type="application/json", headers=cabeceras
+    )
+    assert respuesta.status_code == 201
+    resultados = client.get(respuesta.json()["listado"])
+    assert resultados.context["cotizaciones"].number == 1
+    assert b"guardada correctamente" in resultados.content
+    assert b"example.invalid" not in resultados.content
+    assert b">Ver cotizaci" in resultados.content
+    detalle = client.get(respuesta.json()["detalle"] + "?" + contexto)
+    assert detalle.context["regreso"] == formulario.context["regreso"]
+    recuperada = client.post(
+        url, solicitud(producto), content_type="application/json", headers=cabeceras
+    )
+    assert recuperada.status_code == 200 and Cotizacion.objects.count() == 1

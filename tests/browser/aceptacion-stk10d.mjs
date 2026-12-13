@@ -42,7 +42,7 @@ async function iniciar() {
     await new Promise(resolve => puerto.close(resolve));
     origen = "http://" + host;
     server = spawn(python, ["manage.py", "runserver", "--noreload", host], {cwd: repo, env, stdio: "ignore"});
-    for (let intento = 0; intento < 100; intento++) {
+    for (let intento = 0; intento < 300 && server.exitCode === null; intento++) {
         if (await fetch(origen + "/login/").then(r => r.ok).catch(() => false)) return;
         await esperar(100);
     }
@@ -143,6 +143,7 @@ try {
     await pagina.getByLabel("Cantidad de Jugo de manzana").fill("2");
     pagina.off("request", contarBusqueda);
     assert.equal(solicitudesBusqueda, 0, "solicitudes por búsqueda de productos y cantidad");
+    await pagina.locator("summary").filter({hasText: /Contacto.*notas/}).click();
     await pagina.getByRole("textbox", {name: "Notas", exact: true}).fill("Nota sintética & <b>literal</b>");
     assert.match(await pagina.locator("#cotizacion-total").innerText(), /3\.400/);
     await foto(pagina, "cotizacion-escritorio");
@@ -150,7 +151,8 @@ try {
     // Cambia el precio después de la vista previa y descarta una respuesta ya confirmada.
     django("shell", "-c", "from inventario.models import Producto; Producto.objects.filter(sku='000020').update(precio=1800)");
     let clave;
-    await pagina.context().route("**/cotizaciones/crear/", async ruta => {
+    const esAltaCotizacion = url => new URL(url).pathname === "/cotizaciones/crear/";
+    await pagina.context().route(esAltaCotizacion, async ruta => {
         clave = ruta.request().headers()["idempotency-key"];
         const respuesta = await ruta.fetch();
         assert.equal(respuesta.status(), 201);
@@ -160,11 +162,15 @@ try {
     await pagina.getByRole("alert").filter({hasText: "No se recibió confirmación"}).waitFor();
     await pagina.reload();
     const reintento = await Promise.all([
-        respuestaWeb(pagina, resp => resp.url().endsWith("/cotizaciones/crear/") && resp.request().method() === "POST"),
+        respuestaWeb(pagina, resp => esAltaCotizacion(resp.url()) && resp.request().method() === "POST"),
         pagina.getByRole("button", {name: "Recuperar cotización"}).click(),
     ]);
     assert.equal(reintento[0].status(), 200);
     assert.equal(reintento[0].request().headers()["idempotency-key"], clave);
+    const avisoGuardado = pagina.getByRole("status").filter({hasText: "recuperada"});
+    await avisoGuardado.waitFor();
+    assert.equal(new URL(pagina.url()).pathname, "/cotizaciones/");
+    await avisoGuardado.getByRole("link", {name: "Ver cotización"}).click();
     await pagina.getByRole("heading", {name: /Cotización COT-/}).waitFor();
     assert.match(await pagina.locator("main").innerText(), /3\.600/);
     assert.equal(await pagina.locator("main b").count(), 0);

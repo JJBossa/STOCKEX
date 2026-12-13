@@ -1,5 +1,5 @@
 {% if venta.cancelada %}
-<span class="hist-estado hist-anulada">Anulada</span>
+<span class="hist-estado hist-anulada">{% if icono_estado %}<i class="bi bi-x-circle" aria-hidden="true"></i> {% endif %}Anulada</span>
 {% else %}
-<span class="hist-estado hist-vigente">Vigente</span>
+<span class="hist-estado hist-vigente">{% if icono_estado %}<i class="bi bi-check-circle" aria-hidden="true"></i> {% endif %}Vigente</span>
 {% endif %}

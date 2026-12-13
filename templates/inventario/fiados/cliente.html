@@ -1,19 +1,34 @@
 {% extends 'inventario/caja/base.html' %}
-{% load ventas_tags %}
+{% load static ventas_tags %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/paneles-operativos.css' %}">{% endblock %}
 {% block title %}Fiados de {{ cliente.nombre }} - STOCKEX{% endblock %}
 {% block content %}
-<section class="caja-vista">
+<section class="caja-vista paneles-fiados">
     <header data-controles-accesibilidad class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-        <div><h1 class="h3 text-break">{{ cliente.nombre }}</h1><p class="mb-0">{{ cliente.identificador }} · {% if cliente.principal_id %}Ficha vinculada{% else %}{{ cliente.activo|yesno:"Activo,Inactivo" }}{% endif %} · {% if cliente.rut %}RUT {{ cliente.rut }}{% else %}Sin RUT{% endif %}</p></div>
+        <div><h1 class="h3 text-break mb-0">{{ cliente.nombre }}</h1></div>
         <a class="btn btn-outline-secondary" href="{{ volver }}">Volver a Fiados</a>
     </header>
-    {% if situacion is None or not limite_valido %}<p class="alert alert-warning">Hay datos financieros por conciliar.</p>{% endif %}
-    <dl class="row g-2 mb-3">
-        <div class="col-sm-4"><dt>Saldo pendiente</dt><dd>{% if situacion is not None %}{{ situacion.saldo|clp }}{% else %}Por conciliar{% endif %}</dd></div>
-        <div class="col-sm-4"><dt>Límite de crédito</dt><dd>{% if not limite_valido %}Por conciliar{% elif cliente.limite_credito %}{{ cliente.limite_credito|clp }}{% else %}Sin tope{% endif %}</dd></div>
-        {% if credito_disponible is not None %}<div class="col-sm-4"><dt>Crédito disponible</dt><dd>{{ credito_disponible|clp }}</dd></div>{% endif %}
-    </dl>
-    <h2 class="h5" id="cuentas">Cuentas por cobrar</h2>
+    <section class="panel-operativo panel-operativo-principal d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" aria-label="Saldo del cliente">
+        <div>
+            <span>Saldo pendiente</span>
+            <strong class="h4 mb-0 d-block stockex-numero">{% if situacion is not None %}{{ situacion.saldo|clp }}{% else %}Por conciliar{% endif %}</strong>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            {% if situacion is None or not limite_valido %}<span class="badge bg-warning">Datos por conciliar</span>{% endif %}
+            {% if situacion.pendientes %}<span class="badge bg-warning">{{ situacion.pendientes }} cuenta{{ situacion.pendientes|pluralize }} con deuda</span>
+            {% elif situacion is not None %}<span class="badge bg-success">Sin saldo</span>{% endif %}
+            {% if puede_abonar and cuenta_unica %}
+                <a class="btn btn-primary" href="{% url 'fiados_cuenta_html' cuenta_unica.id %}?{{ origen_cuenta }}#registrar-abono">Registrar abono <span class="visually-hidden">en la cuenta {{ cuenta_unica.numero_documento }}</span></a>
+            {% elif puede_abonar and hay_cuentas_para_abonar %}
+                {% if estado == 'pendientes' and not request.GET.cuentas_antes_de %}
+                <a class="btn btn-primary" href="#cuentas">Elegir cuenta para abonar</a>
+                {% else %}
+                <a class="btn btn-primary" href="?lista={{ lista|urlencode }}&amp;estado=pendientes#cuentas">Elegir cuenta para abonar</a>
+                {% endif %}
+            {% endif %}
+        </div>
+    </section>
+    <h2 class="h5" id="cuentas" tabindex="-1">Cuentas por cobrar</h2>
     <form method="get" class="d-flex flex-wrap align-items-end gap-2 mb-2">
         <input type="hidden" name="lista" value="{{ lista }}">
         <div><label class="form-label" for="fiados-estado">Estado de las cuentas</label>
@@ -25,21 +40,31 @@
         </select></div>
         <button class="btn btn-outline-primary" type="submit">Ver cuentas</button>
     </form>
-    <div class="table-responsive" role="region" aria-label="Cuentas por cobrar" tabindex="0">
-    <table class="table table-sm align-middle">
-        <thead><tr><th scope="col">Documento</th><th scope="col">Emisión</th><th scope="col">Vencimiento</th><th scope="col">Saldo</th><th scope="col">Estado</th></tr></thead>
-        <tbody>
-            {% for cuenta in cuentas %}
-            <tr><th scope="row"><a href="{% url 'fiados_cuenta_html' cuenta.id %}?lista={{ lista|urlencode }}&amp;estado={{ estado }}">{{ cuenta.numero_documento }}</a></th>
-                <td>{{ cuenta.fecha_emision|date:"d/m/Y" }}</td><td>{{ cuenta.fecha_vencimiento|date:"d/m/Y"|default:"—" }}</td>
-                <td>{% if cuenta.saldo is not None %}{{ cuenta.saldo|clp }}{% else %}Por conciliar{% endif %}</td>
-                <td>{% include 'inventario/fiados/estado_cuenta.html' %}</td></tr>
-            {% empty %}<tr><td colspan="5">No hay cuentas en este estado.</td></tr>{% endfor %}
-        </tbody>
-    </table>
-    </div>
+    <ul class="list-unstyled filas-operativas panel-operativo mb-2" aria-label="Cuentas por cobrar">
+        {% for cuenta in cuentas %}
+        <li>
+            <div>
+                <a class="fw-semibold" href="{% url 'fiados_cuenta_html' cuenta.id %}?{{ origen_cuenta }}">{{ cuenta.numero_documento }}</a>
+                <small class="d-block text-body-secondary">Emisión {{ cuenta.fecha_emision|date:"d/m/Y" }} · {{ cuenta.fecha_vencimiento|date:"d/m/Y"|default:"Sin vencimiento" }}</small>
+            </div>
+            <div>{% include 'inventario/fiados/estado_cuenta.html' %}</div>
+            <strong class="fila-operativa-total stockex-numero">{% if cuenta.saldo is not None %}{{ cuenta.saldo|clp }}{% else %}Por conciliar{% endif %}</strong>
+            {% if puede_abonar and not cuenta_unica and cuenta.saldo > 0 and cuenta.estado != 'cancelado' and cuenta.estado != 'pagado' %}
+                <a class="btn btn-outline-primary" href="{% url 'fiados_cuenta_html' cuenta.id %}?{{ origen_cuenta }}#registrar-abono">Registrar abono<span class="visually-hidden"> en cuenta {{ cuenta.numero_documento }}</span></a>
+            {% endif %}
+        </li>
+        {% empty %}<li>No hay cuentas en este estado.</li>{% endfor %}
+    </ul>
     {% if mas_cuentas %}<a class="btn btn-sm btn-outline-secondary" href="{{ mas_cuentas }}#cuentas">Cuentas anteriores</a>{% endif %}
     <h2 class="h5 mt-4" id="historial-abonos">Historial de abonos</h2>
-    {% include 'inventario/fiados/historial_abonos.html' with mostrar_documento=True %}
+    {% include 'inventario/fiados/historial_abonos.html' with mostrar_documento=True origen_cuenta=origen_cuenta %}
+    <details class="panel-operativo mt-3">
+        <summary class="fw-semibold">Datos del cliente y condiciones de crédito</summary>
+        <p class="mt-2">{{ cliente.identificador }} · {% if cliente.principal_id %}Ficha vinculada{% else %}{{ cliente.activo|yesno:"Activo,Inactivo" }}{% endif %} · {% if cliente.rut %}RUT {{ cliente.rut }}{% else %}Sin RUT{% endif %}</p>
+        <dl class="row g-2 mb-0">
+            <div class="col-sm-6"><dt>Límite de crédito</dt><dd>{% if not limite_valido %}Por conciliar{% elif cliente.limite_credito %}{{ cliente.limite_credito|clp }}{% else %}Sin tope{% endif %}</dd></div>
+            {% if credito_disponible is not None %}<div class="col-sm-6"><dt>Crédito disponible</dt><dd>{{ credito_disponible|clp }}</dd></div>{% endif %}
+        </dl>
+    </details>
 </section>
 {% endblock %}

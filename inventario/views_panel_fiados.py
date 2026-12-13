@@ -33,6 +33,7 @@ CUENTAS = {
     "todas": Q(),
 }
 FILTROS_PANEL = ("q", "deuda", "vencidas", "activo", "orden", "page")
+CURSORES_FICHA = ("cuentas_antes_de", "abonos_antes_de")
 
 
 def hoy_chile():
@@ -57,17 +58,19 @@ def lista_url(lista):
     return reverse("fiados_panel") + ("?" + consulta.urlencode() if consulta else "")
 
 
+def id_consulta(raw):
+    if raw and raw.isascii() and raw.isdecimal() and len(raw) <= 19:
+        numero = int(raw)
+        if 1 <= numero <= caja.MAX_ID:
+            return numero
+    return None
+
+
 def pagina_cursor(request, registros, campo):
     raw = request.GET.get(campo)
-    cursor = None
-    if raw is not None:
-        try:
-            if not (raw.isascii() and raw.isdecimal() and len(raw) <= 19):
-                raise ValueError
-            cursor = int(raw)
-            caja.entero(cursor, campo, 1, caja.MAX_ID)
-        except (ValueError, caja.ErrorCaja) as error:
-            raise Http404("Página inválida.") from error
+    cursor = id_consulta(raw)
+    if raw is not None and cursor is None:
+        raise Http404("Página inválida.")
     pagina, siguiente = caja.pagina_por_id(registros, cursor, LIMITE_PAGINA)
     if siguiente is None:
         return pagina, ""
@@ -161,6 +164,13 @@ def cuenta_html(cuenta_id):
         raise Http404("Cuenta no encontrada.") from error
 
 
+def situacion_cliente(titular):
+    try:
+        return fiados.saldo_cliente(titular)
+    except caja.ErrorCaja:
+        return None
+
+
 @never_cache
 @permiso_requerido(fiados.CONSULTAR_CUENTAS)
 @require_GET
@@ -169,17 +179,11 @@ def cliente(request, cliente_id):
     lista = request.GET.get("lista", "")
     estado = request.GET.get("estado", "pendientes")
     estado = estado if estado in CUENTAS else "pendientes"
-    try:
-        situacion = fiados.saldo_cliente(titular)
-    except caja.ErrorCaja:
-        situacion = None
+    situacion = situacion_cliente(titular)
+    propias = CuentaPorCobrar.objects.filter(titular.titularidad_financiera())
     cuentas, mas_cuentas = pagina_cursor(
         request,
-        fiados.cuentas_auditadas(
-            CuentaPorCobrar.objects.filter(
-                titular.titularidad_financiera(), CUENTAS[estado]
-            )
-        ),
+        fiados.cuentas_auditadas(propias.filter(CUENTAS[estado])),
         "cuentas_antes_de",
     )
     pagos, mas_pagos = pagina_cursor(
@@ -189,6 +193,23 @@ def cliente(request, cliente_id):
         ).select_related("usuario", "cuenta_por_cobrar"),
         "abonos_antes_de",
     )
+    cuentas = [cuenta_json(c) for c in cuentas]
+    puede_abonar = request.user.has_perm(fiados.REGISTRAR_ABONO)
+    cuenta_unica = None
+    if puede_abonar and situacion and situacion["pendientes"] == 1:
+        if estado == "pendientes" and not request.GET.get("cuentas_antes_de"):
+            cuenta_unica = next(iter(cuentas), None)
+        else:
+            cuenta_unica = (
+                propias.filter(fiados.PENDIENTES)
+                .values("id", "numero_documento")
+                .first()
+            )
+    origen_cuenta = QueryDict(mutable=True)
+    origen_cuenta.update({"lista": lista, "estado": estado, "ficha": titular.pk})
+    for campo in CURSORES_FICHA:
+        if campo in request.GET:
+            origen_cuenta["ficha_" + campo] = request.GET[campo]
     return render(
         request,
         "inventario/fiados/cliente.html",
@@ -202,7 +223,11 @@ def cliente(request, cliente_id):
                 if situacion is not None and titular.limite_credito > 0
                 else None
             ),
-            "cuentas": [cuenta_json(c) for c in cuentas],
+            "cuentas": cuentas,
+            "puede_abonar": puede_abonar,
+            "cuenta_unica": cuenta_unica,
+            "hay_cuentas_para_abonar": situacion is None or situacion["pendientes"] > 0,
+            "origen_cuenta": origen_cuenta.urlencode(),
             "pagos": pagos,
             "mas_pagos": mas_pagos,
             "mas_cuentas": mas_cuentas,
@@ -240,13 +265,33 @@ def cuenta(request, cuenta_id):
         else "inventario/fiados/cuenta.html"
     )
     datos = cuenta_json(registro)
+    cliente = registro.cliente
+    ficha_id = id_consulta(request.GET.get("ficha"))
+    titular = (
+        cliente.principal if ficha_id and ficha_id == cliente.principal_id else cliente
+    )
+    regreso = QueryDict(mutable=True)
+    regreso["lista"] = lista
+    estado = request.GET.get("estado")
+    if estado in CUENTAS:
+        regreso["estado"] = estado
+    for campo in CURSORES_FICHA:
+        cursor = id_consulta(request.GET.get("ficha_" + campo))
+        if cursor is not None:
+            regreso[campo] = str(cursor)
+    volver = (
+        reverse("fiados_cliente_html", args=(titular.pk,)) + "?" + regreso.urlencode()
+    )
     return render(
         request,
         plantilla,
         {
             "registro": registro,
             "cuenta": datos,
-            "cliente": registro.cliente,
+            "cliente": cliente,
+            "situacion": situacion_cliente(titular),
+            "titular": titular,
+            "volver": volver,
             "venta": venta,
             "pagos": pagos,
             "mas_pagos": mas_pagos,

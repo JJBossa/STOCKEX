@@ -1,23 +1,45 @@
 {% extends "base.html" %}
-{% load ventas_tags stockex_nav %}
+{% load static ventas_tags stockex_nav tz %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/paneles-operativos.css' %}">{% endblock %}
 {% block title %}Cotización {{ cotizacion.numero_cotizacion }} · STOCKEX{% endblock %}
 {% block content %}
-<nav aria-label="Ubicación" class="mb-2"><a href="{% url 'listar_cotizaciones' %}{% querystring %}">Volver a cotizaciones</a></nav>
+<nav aria-label="Ubicación" class="mb-2"><a href="{{ regreso }}">Volver a cotizaciones</a></nav>
 <h1 class="text-break">Cotización {{ cotizacion.numero_cotizacion }}</h1>
-<p>Emisión {{ cotizacion.fecha_creacion|date:'d/m/Y H:i' }} · Válida hasta {{ cotizacion.fecha_vencimiento|date:'d/m/Y' }} · {{ cotizacion.estado_visible }}</p>
-<div class="d-flex flex-wrap gap-2 mb-3">
+<section class="panel-operativo panel-operativo-principal d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div><div class="fw-semibold text-break">{{ cotizacion.cliente_nombre|default:"Sin identificar" }}</div>
+        {% timezone "America/Santiago" %}<p class="mb-0">Emisión {{ cotizacion.fecha_creacion|date:'d/m/Y H:i' }} · Válida hasta {{ cotizacion.fecha_vencimiento|date:'d/m/Y' }}</p>{% endtimezone %}
+    </div>
+    <div><span class="badge bg-secondary">{{ cotizacion.estado_visible }}</span><strong class="d-block fs-5 stockex-numero">Total {{ cotizacion.total|clp }}</strong></div>
+</section>
+<details class="panel-operativo mb-3">
+    <summary class="fw-semibold">Impresión, descarga{% if perms.inventario.consultar_correo_documento %} y correo{% endif %}</summary>
     {% url 'imprimir_cotizacion' cotizacion.pk as pdf %}
-    <a href="{{ pdf }}?tipo=a4" class="btn btn-outline-primary">Abrir A4 para imprimir</a>
-    <a href="{{ pdf }}?tipo=termica" class="btn btn-outline-primary">Abrir térmica de 80 mm</a>
-    <a href="{{ pdf }}?tipo=a4&amp;descargar=1" class="btn btn-outline-secondary">Descargar A4</a>
-    <a href="{{ pdf }}?tipo=termica&amp;descargar=1" class="btn btn-outline-secondary">Descargar térmica</a>
-    {% if perms.inventario.consultar_correo_documento %}
-    {% correo_documentos_activo as correo_activo %}
-    <a href="{% url 'correo_documento' 'cotizacion' cotizacion.pk %}" class="btn btn-outline-secondary">
-        {% if correo_activo and perms.inventario.solicitar_correo_documento %}Enviar por correo{% else %}Historial de correo{% endif %}
-    </a>
-    {% endif %}
-</div>
+    <div class="d-flex flex-wrap gap-3 pt-2">
+        <section>
+            <h2 class="h6">Imprimir</h2>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ pdf }}?tipo=a4" class="btn btn-outline-primary">Abrir A4 para imprimir</a>
+                <a href="{{ pdf }}?tipo=termica" class="btn btn-outline-primary">Abrir térmica de 80 mm</a>
+            </div>
+        </section>
+        <section>
+            <h2 class="h6">Descargar PDF</h2>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ pdf }}?tipo=a4&amp;descargar=1" class="btn btn-outline-secondary">Descargar A4</a>
+                <a href="{{ pdf }}?tipo=termica&amp;descargar=1" class="btn btn-outline-secondary">Descargar térmica</a>
+            </div>
+        </section>
+        {% if perms.inventario.consultar_correo_documento %}
+        <section>
+            <h2 class="h6">Correo</h2>
+            {% correo_documentos_activo as correo_activo %}
+            <a href="{% url 'correo_documento' 'cotizacion' cotizacion.pk %}" class="btn btn-outline-secondary">
+                {% if correo_activo and perms.inventario.solicitar_correo_documento %}Enviar por correo{% else %}Historial de correo{% endif %}
+            </a>
+        </section>
+        {% endif %}
+    </div>
+</details>
 <div class="row g-3">
     <section class="col-lg-8" aria-labelledby="detalle-cotizacion-productos">
         <div class="card card-body">

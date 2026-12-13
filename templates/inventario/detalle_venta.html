@@ -2,7 +2,7 @@
 {% load static tz ventas_tags stockex_nav %}
 
 {% block title %}Venta {{ venta.numero_venta }} - STOCKEX{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/historial-ventas.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/historial-ventas.css' %}?v=stk10h1a">{% endblock %}
 
 {% block content %}
 <section class="historial-ventas" data-estado-venta="{% if venta.cancelada %}anulada{% else %}vigente{% endif %}">
@@ -13,18 +13,44 @@
         </div>
     </header>
     {% timezone "America/Santiago" %}
-    <dl class="hist-panel hist-datos-venta">
+    <dl class="hist-panel hist-datos-venta hist-resumen-venta">
+        <div><dt>{% if venta.cancelada %}Total original{% else %}Total{% endif %}</dt><dd class="hist-total-detalle">{{ venta.total|clp }}</dd></div>
+        <div><dt>Estado</dt><dd>{% include 'inventario/fragmentos/estado_venta.html' with icono_estado=True %}</dd></div>
         <div><dt>Fecha y hora · Chile</dt><dd><time datetime="{{ venta.fecha|date:'c' }}">{{ venta.fecha|date:"d/m/Y H:i" }}</time></dd></div>
+        <div><dt>Método de pago</dt><dd>{% if venta.metodo_pago == 'credito' %}Fiado{% else %}{{ venta.get_metodo_pago_display }}{% endif %}</dd></div>
+    </dl>
+    {% correo_documentos_activo as correo_activo %}
+    {% if not venta.cancelada or perms.inventario.consultar_correo_documento %}
+    <details class="hist-panel">
+        <summary class="fw-semibold">Comprobantes{% if perms.inventario.consultar_correo_documento %} y correo{% endif %}</summary>
+        <div class="hist-acciones">
+            {% if not venta.cancelada %}
+            <a href="{% url 'imprimir_ticket_venta' venta.id %}?tipo=termica" class="btn btn-outline-primary btn-sm">Ticket térmico</a>
+            <a href="{% url 'imprimir_ticket_venta' venta.id %}?tipo=a4" class="btn btn-outline-primary btn-sm">Ticket A4</a>
+            {% else %}
+            <p class="mb-0">Los comprobantes se emiten para ventas vigentes.</p>
+            {% endif %}
+            {% if perms.inventario.consultar_correo_documento %}
+            <a href="{% url 'correo_documento' 'venta' venta.pk %}" class="btn btn-outline-secondary btn-sm">
+                {% if correo_activo and not venta.cancelada and perms.inventario.solicitar_correo_documento %}Enviar comprobante por correo{% else %}Historial de correo{% endif %}
+            </a>
+            {% endif %}
+        </div>
+    </details>
+    {% else %}
+    <p class="hist-panel mb-0">Los comprobantes se emiten para ventas vigentes.</p>
+    {% endif %}
+    <details class="hist-panel">
+        <summary class="fw-semibold">Datos de la venta</summary>
+        <dl class="hist-datos-venta mt-2">
         <div><dt>Modalidad</dt><dd>{{ venta.get_modalidad_display|default_if_none:"No registrada" }}</dd></div>
         <div><dt>Vendedor</dt><dd>{{ venta.usuario.username|default:"—" }}</dd></div>
-        <div><dt>Método de pago</dt><dd>{% if venta.metodo_pago == 'credito' %}Fiado{% else %}{{ venta.get_metodo_pago_display }}{% endif %}</dd></div>
-        <div><dt>Estado</dt><dd>{% include 'inventario/fragmentos/estado_venta.html' %}</dd></div>
-        <div><dt>{% if venta.cancelada %}Total original{% else %}Total{% endif %}</dt><dd class="hist-total-detalle">{{ venta.total|clp }}</dd></div>
         {% if venta.metodo_pago == 'efectivo' or venta.metodo_pago == 'mixto' %}
         <div><dt>Monto recibido</dt><dd>{{ venta.monto_recibido|clp }}</dd></div>
         <div><dt>Vuelto</dt><dd>{{ venta.cambio|clp }}</dd></div>
         {% endif %}
-    </dl>
+        </dl>
+    </details>
     {% if venta.cancelada %}
     <section class="hist-panel" aria-labelledby="anulacion-titulo">
         <h2 id="anulacion-titulo">Anulación</h2>
@@ -104,18 +130,6 @@
         <p class="hist-vacio">La venta no tiene productos registrados.</p>
         {% endif %}
     </section>
-    {% correo_documentos_activo as correo_activo %}
-    <div class="hist-acciones">
-        {% if not venta.cancelada %}
-        <a href="{% url 'imprimir_ticket_venta' venta.id %}?tipo=termica" class="btn btn-outline-primary btn-sm">Ticket térmico</a>
-        <a href="{% url 'imprimir_ticket_venta' venta.id %}?tipo=a4" class="btn btn-outline-primary btn-sm">Ticket A4</a>
-        {% endif %}
-        {% if perms.inventario.consultar_correo_documento %}
-        <a href="{% url 'correo_documento' 'venta' venta.pk %}" class="btn btn-outline-secondary btn-sm">
-            {% if correo_activo and not venta.cancelada and perms.inventario.solicitar_correo_documento %}Enviar comprobante por correo{% else %}Historial de correo{% endif %}
-        </a>
-        {% endif %}
-    </div>
     {% if sello_limpieza %}
     <form method="post" action="{{ url_previa }}" class="mt-3">
         {% csrf_token %}

@@ -2,60 +2,68 @@
 {% load static tz ventas_tags %}
 
 {% block title %}Inicio · STOCKEX{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/operaciones.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/operaciones.css' %}"><link rel="stylesheet" href="{% static 'css/paneles-operativos.css' %}">{% endblock %}
 
 {% block content %}
-<section class="operaciones">
+<section class="operaciones inicio-vendedor">
     {% firstof user.first_name user.get_username as nombre %}
     <h1 class="operaciones-saludo">Hola, {{ nombre }}</h1>
 
-    <div class="operaciones-accesos">
-        {% if perms.inventario.registrar_venta %}
-            <a class="btn btn-primary" href="{% url 'punto_venta' %}"><i class="bi bi-cart3" aria-hidden="true"></i> Punto de venta</a>
-        {% endif %}
-        {% if perms.inventario.view_venta %}
-            <a class="btn btn-outline-secondary" href="{% url 'listar_ventas' %}"><i class="bi bi-clock-history" aria-hidden="true"></i> Mis ventas</a>
-        {% endif %}
-        {% if perms.inventario.consultar_cuentas_por_cobrar %}
-            <a class="btn btn-outline-secondary" href="{% url 'fiados_panel' %}"><i class="bi bi-wallet2" aria-hidden="true"></i> Fiados</a>
-        {% endif %}
-        {% if perms.inventario.view_producto %}
-            <a class="btn btn-outline-secondary" href="{% url 'productos' %}"><i class="bi bi-boxes" aria-hidden="true"></i> Productos y precios</a>
-        {% endif %}
-        {% if perms.inventario.view_cotizacion %}
-            <a class="btn btn-outline-secondary" href="{% url 'listar_cotizaciones' %}"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Cotizaciones</a>
-        {% endif %}
-    </div>
-
     {% if caja_abierta is not None %}
-    <section class="operaciones-caja {% if not caja_abierta %}operaciones-caja-cerrada{% endif %}" aria-label="Estado de caja">
-        <span>Mi caja</span>
-        {% if caja_abierta %}
+    <section class="operaciones-caja{% if not caja_abierta %} operaciones-caja-cerrada{% endif %}" aria-label="Estado de caja">
+        <div>
+            {% if caja_abierta %}
             <strong><i class="bi bi-check-circle" aria-hidden="true"></i> Caja abierta</strong>
-            {% if perms.inventario.consultar_caja %}<a href="{% url 'caja_gestion' %}">Gestionar caja</a>{% endif %}
-        {% else %}
+            {% else %}
             <strong><i class="bi bi-lock" aria-hidden="true"></i> Caja cerrada</strong>
-            {% if perms.inventario.abrir_caja %}
-                {% if perms.inventario.registrar_venta %}<span>Abre la caja para registrar ventas.</span>{% endif %}
-                <a href="{% url 'caja_gestion' %}">Abrir caja</a>
-            {% elif perms.inventario.registrar_venta %}
-                <span>Solicita al responsable que abra la caja para registrar ventas.</span>
+            {% if perms.inventario.registrar_venta or perms.inventario.registrar_abono %}
+            <p class="mb-0">{% if perms.inventario.abrir_caja %}Abre la caja{% else %}Solicita al responsable que abra tu caja{% endif %} para registrar {% if perms.inventario.registrar_venta and perms.inventario.registrar_abono %}ventas y abonos{% elif perms.inventario.registrar_venta %}ventas{% else %}abonos{% endif %}.</p>
             {% endif %}
-        {% endif %}
+            {% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if not caja_abierta and perms.inventario.abrir_caja %}
+            <a class="btn btn-primary" href="{% url 'caja_gestion' %}">Abrir caja</a>
+            {% endif %}
+            {% if perms.inventario.registrar_venta %}
+            <a class="btn {% if caja_abierta %}btn-primary{% else %}btn-outline-secondary{% endif %}" href="{% url 'punto_venta' %}"><i class="bi bi-cart3" aria-hidden="true"></i> Punto de venta</a>
+            {% endif %}
+            {% if perms.inventario.consultar_caja %}
+            {% if caja_abierta or not perms.inventario.abrir_caja %}
+            <a class="btn btn-outline-secondary" href="{% url 'caja_gestion' %}" aria-label="Mi caja: Gestionar caja">Mi caja</a>
+            {% endif %}
+            {% endif %}
+        </div>
     </section>
     {% endif %}
 
     {% if perms.inventario.view_venta %}
-    <section class="card operaciones-panel" aria-labelledby="ventas-propias">
-        <div class="card-body">
-            <h2 id="ventas-propias">Mis ventas de hoy</h2>
+    <section class="panel-operativo mb-3" aria-labelledby="ventas-propias">
+        <h2 id="ventas-propias" class="h6 mb-2">Mis ventas de hoy</h2>
             <dl class="operaciones-totales">
                 <div><dt>Total vendido vigente</dt><dd>{{ resumen.total_vigente|clp }}</dd></div>
                 <div><dt>Ventas vigentes</dt><dd>{{ resumen.cantidad_vigente }}</dd></div>
             </dl>
-        </div>
     </section>
     {% endif %}
+
+    <div class="operaciones-accesos" aria-label="Acciones del turno">
+        {% if perms.inventario.view_producto %}
+            <a class="btn btn-outline-secondary" href="{% url 'productos' %}"><i class="bi bi-boxes" aria-hidden="true"></i> Consultar productos</a>
+        {% endif %}
+        {% if perms.inventario.consultar_cuentas_por_cobrar %}
+            <a class="btn btn-outline-secondary" href="{% url 'fiados_panel' %}"><i class="bi bi-wallet2" aria-hidden="true"></i> Fiados</a>
+        {% endif %}
+        {% if perms.inventario.add_cotizacion and perms.inventario.view_producto %}
+            <a class="btn btn-outline-secondary" href="{% url 'crear_cotizacion' %}?desde=inicio"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Nueva cotización</a>
+        {% endif %}
+        {% if perms.inventario.view_cotizacion %}
+            <a class="btn btn-outline-secondary" href="{% url 'listar_cotizaciones' %}">{% if perms.inventario.add_cotizacion and perms.inventario.view_producto %}Mis cotizaciones{% else %}Cotizaciones{% endif %}</a>
+        {% endif %}
+        {% if perms.inventario.view_venta %}
+            <a class="btn btn-outline-secondary" href="{% url 'listar_ventas' %}"><i class="bi bi-clock-history" aria-hidden="true"></i> Mis ventas</a>
+        {% endif %}
+    </div>
 
     {% if perms.inventario.view_producto %}
     <section id="productos" tabindex="-1" aria-labelledby="productos-inicio"
@@ -67,9 +75,9 @@
     {% endif %}
 
     {% if perms.inventario.view_venta %}
-    <section class="card operaciones-panel" aria-labelledby="ventas-recientes">
-        <div class="card-body">
-            <h2 id="ventas-recientes">Últimas ventas</h2>
+    <details class="panel-operativo mb-3">
+        <summary class="fw-semibold">Últimas ventas</summary>
+        <div class="mt-2">
             {% if ultimas_ventas %}
                 {% timezone "America/Santiago" %}
                 <ul class="list-unstyled operaciones-lista mb-0">
@@ -91,7 +99,7 @@
                 <p class="text-body-secondary mb-0">Aún no tienes ventas registradas.</p>
             {% endif %}
         </div>
-    </section>
+    </details>
     {% endif %}
 </section>
 {% endblock %}

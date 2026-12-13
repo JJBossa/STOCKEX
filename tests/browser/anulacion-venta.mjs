@@ -109,9 +109,9 @@ async function comprobarPantallas(page, estado) {
         await page.setViewportSize({width: 1366, height: 900});
         const oscuro = await page.locator("body").evaluate(el => el.classList.contains("dark-mode"));
         if (oscuro !== modo) await page.locator("#dark-mode-toggle").click();
-        const color = modo ? "rgb(27, 45, 56)" : "rgb(255, 255, 255)";
+        const color = modo ? "rgb(32, 58, 70)" : "rgb(219, 238, 243)";
         await page.waitForFunction(
-            esperado => getComputedStyle(document.querySelector(".hist-panel")).backgroundColor === esperado,
+            esperado => getComputedStyle(document.querySelector(".hist-resumen-venta")).backgroundColor === esperado,
             color,
         );
         for (const width of [390, 768, 950, 1366, 1920]) {
@@ -123,7 +123,7 @@ async function comprobarPantallas(page, estado) {
                     .map(el => el.getBoundingClientRect());
                 return {
                     oscuro: document.body.classList.contains("dark-mode"),
-                    color: getComputedStyle(ventas.querySelector(".hist-panel")).backgroundColor,
+                    color: getComputedStyle(ventas.querySelector(".hist-resumen-venta")).backgroundColor,
                     desborde: document.documentElement.scrollWidth > innerWidth,
                     fuera: controles.some(rect => rect.left < -1 || rect.right > innerWidth + 1),
                     estado: ventas.dataset.estadoVenta,
@@ -244,7 +244,7 @@ try {
     assert.equal(await administrador.locator("[data-total-vigente]").textContent(), "$5.100");
     const fila = administrador.getByRole("row").filter({hasText: "B-ANULAR"});
     await fila.getByText("Anulada", {exact: true}).waitFor();
-    await fila.getByText("$4.000", {exact: true}).waitFor();
+    assert.match(await fila.locator(".hist-fila-total").innerText(), /Importe original\s+\$4\.000/);
 
     const nativa = await entrar("caja-admin", false);
     await nativa.goto(origen + "/ventas/?periodo=todas&metodo_pago=efectivo");
