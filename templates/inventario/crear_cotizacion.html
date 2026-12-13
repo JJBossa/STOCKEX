@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}Nueva cotización · STOCKEX{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/paneles-operativos.css' %}">{% endblock %}
 {% block content %}
 <div class="cotizacion-edicion">
     <div class="stockex-page-header">
         <h1>Nueva cotización</h1>
-        {% if perms.inventario.view_cotizacion %}
-        <a class="btn btn-outline-secondary" href="{% url 'listar_cotizaciones' %}">Volver a cotizaciones</a>
+        {% if regreso %}
+        <a class="btn btn-outline-secondary" href="{{ regreso }}">Volver a cotizaciones</a>
         {% endif %}
     </div>
     <p>La cotización indica precios y vigencia. Puedes crearla con la caja cerrada.</p>
@@ -17,14 +18,13 @@
         <p>Hay un envío pendiente. Recupéralo para verificar si la cotización ya quedó guardada.</p>
         <button id="cotizacion-recuperar" type="button" class="btn btn-outline-secondary">Recuperar cotización</button>
     </div>
-    <form id="cotizacion-formulario" method="post" data-proteger-cambios data-cliente-url="{% url 'buscar_clientes_cotizacion' %}"
-          data-cuenta="{{ user.pk }}" data-detalle="{% url 'detalle_cotizacion' 0 %}"
+    <form id="cotizacion-formulario" method="post" action="{{ url_guardar }}" data-proteger-cambios data-cliente-url="{% url 'buscar_clientes_cotizacion' %}"
+          data-cuenta="{{ user.pk }}"
           data-max-lineas="{{ max_lineas|stringformat:'d' }}" data-max-cantidad="{{ max_cantidad|stringformat:'d' }}"
           data-max-subtotal-linea="{{ max_subtotal_linea|stringformat:'d' }}" data-buscador-manual>
         {% csrf_token %}
-        <fieldset id="cotizacion-campos" class="cotizacion-columnas" disabled>
-            <div>
-                <section class="card card-body mb-3" aria-labelledby="cotizacion-datos">
+        <fieldset id="cotizacion-campos" class="cotizacion-campos" disabled>
+            <section class="panel-operativo" aria-labelledby="cotizacion-datos">
                     <h2 id="cotizacion-datos" class="h5">Cliente y vigencia</h2>
                     <div class="row g-3">
                         <div class="col-md-6">
@@ -44,8 +44,17 @@
                                    max="9999-12-31" data-vencimiento-vigente>
                         </div>
                     </div>
-                    <details class="mt-3">
-                        <summary>Agregar datos de contacto</summary>
+                </section>
+
+            <section class="panel-operativo" aria-labelledby="cotizacion-productos">
+                    <h2 id="cotizacion-productos" class="h5">Productos</h2>
+                    {% include "inventario/buscador_productos.html" with busqueda_tolerante=True %}
+                    <p id="cotizacion-sin-productos">Agrega productos desde la búsqueda.</p>
+                    <ul id="cotizacion-items" class="list-unstyled mb-0"></ul>
+            </section>
+
+            <details class="panel-operativo">
+                <summary class="fw-semibold">Contacto, {% if perms.inventario.aplicar_descuento_cotizacion %}descuento y {% endif %}notas</summary>
                         <div class="row g-3 mt-0">
                             <div class="col-md-4">
                                 <label for="cotizacion-contacto" class="form-label">Contacto</label>
@@ -60,33 +69,25 @@
                                 <input id="cotizacion-correo" name="cliente_email" type="email" class="form-control" maxlength="254">
                             </div>
                         </div>
-                    </details>
-                </section>
-
-                <section class="card card-body" aria-labelledby="cotizacion-productos">
-                    <h2 id="cotizacion-productos" class="h5">Productos</h2>
-                    {% include "inventario/buscador_productos.html" with busqueda_tolerante=True %}
-                    <p id="cotizacion-sin-productos">Agrega productos desde la búsqueda.</p>
-                    <ul id="cotizacion-items" class="list-unstyled mb-0"></ul>
-                </section>
-            </div>
-
-            <section class="card card-body" aria-labelledby="cotizacion-importes">
-                <h2 id="cotizacion-importes" class="h5">Importes y notas</h2>
-                <p>El servidor confirma los precios vigentes al guardar.</p>
+                <p class="small text-body-secondary mt-2">El servidor confirma los precios vigentes al guardar.</p>
                 <p class="cotizacion-total mb-2"><span>Subtotal estimado</span><output id="cotizacion-subtotal">$0</output></p>
                 {% if perms.inventario.aplicar_descuento_cotizacion %}
                 <label for="cotizacion-descuento" class="form-label">Descuento autorizado en CLP</label>
                 <input id="cotizacion-descuento" name="descuento" type="number" class="form-control mb-2" step="1" min="0" max="0" value="0"
                        data-validar-numero data-error-maximo="El descuento no puede superar el subtotal.">
                 {% endif %}
-                <p class="cotizacion-total"><strong>Total estimado</strong><output id="cotizacion-total">$0</output></p>
                 <label for="cotizacion-notas" class="form-label">Notas</label>
                 <textarea id="cotizacion-notas" name="notas" rows="3" maxlength="2000" class="form-control"></textarea>
-                <button class="btn btn-primary align-self-start mt-3" type="submit">Guardar cotización</button>
-            </section>
+            </details>
+            <div class="cotizacion-acciones">
+                <div><strong>Total estimado</strong><output id="cotizacion-total" class="d-block fs-5 stockex-numero">$0</output></div>
+                <div class="d-flex flex-wrap gap-2">
+                    {% if cancelar %}<a class="btn btn-outline-secondary" href="{{ cancelar }}">Cancelar</a>{% endif %}
+                    <button class="btn btn-primary" type="submit">Guardar cotización</button>
+                </div>
+            </div>
         </fieldset>
     </form>
 </div>
 {% endblock %}
-{% block extra_js %}<script type="module" src="{% static 'js/cotizaciones.js' %}?v=stk10i1-busqueda"></script>{% endblock %}
+{% block extra_js %}<script type="module" src="{% static 'js/cotizaciones.js' %}?v=stk10h1a"></script>{% endblock %}

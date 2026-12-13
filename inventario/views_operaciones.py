@@ -11,7 +11,8 @@ def inicio_operativo(request):
     puede_abrir = usuario.has_perm("inventario.abrir_caja")
     puede_consultar = usuario.has_perm("inventario.consultar_caja")
     context = {"caja_abierta": None}
-    if puede_vender or puede_abrir or puede_consultar:
+    puede_abonar = usuario.has_perm("inventario.registrar_abono")
+    if puede_vender or puede_abrir or puede_consultar or puede_abonar:
         context["caja_abierta"] = sesion_activa(usuario).exists()
     if usuario.has_perm("inventario.view_venta"):
         propias = ventas_visibles(usuario).filter(usuario_id=usuario.pk)

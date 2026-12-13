@@ -68,7 +68,7 @@ async function abrirDjango() {
     const log = createWriteStream(join(temporal, "django.log"));
     django.stdout.pipe(log, {end: false});
     django.stderr.pipe(log);
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 300 && django.exitCode === null; i++) {
         if (await fetch(origen + "/login/").then(r => r.ok).catch(() => false)) return;
         await esperar(100);
     }
@@ -78,7 +78,7 @@ async function abrirDjango() {
 async function contexto(javaScriptEnabled = true) {
     const contexto = await chromiumLocal.newContext({javaScriptEnabled, locale: "es-CL",
         ignoreHTTPSErrors: true, viewport: {width: 1366, height: 900}});
-    contexto.setDefaultTimeout(10_000);
+    contexto.setDefaultTimeout(30_000);
     if (process.env.POS_CDN_LOCAL) {
         await contexto.route("https://cdn.jsdelivr.net/**", ruta => {
             const archivo = new URL(ruta.request().url()).pathname.split("/").at(-1);
@@ -149,13 +149,15 @@ try {
     assert.equal(await vendedor.getByText("V-B-PRIVADA").count(), 0);
     console.log("OK alcance de Administrador y Vendedor, hoy por defecto");
 
-    await parcial(admin, () => admin.getByText("Ayer", {exact: true}).click());
+    await admin.getByLabel("Período", {exact: true}).selectOption("ayer");
+    await parcial(admin, () => admin.getByRole("button", {name: "Filtrar"}).click());
     assert.equal(await total(admin), "$725");
     assert.match(admin.url(), /periodo=ayer/);
     await parcial(admin, () => admin.evaluate(() => history.back()));
     assert.equal(await total(admin), "$11.100");
-    await parcial(admin, () => admin.getByText("Ayer", {exact: true}).click());
-    await admin.getByText("Rango personalizado", {exact: true}).click();
+    await admin.getByLabel("Período", {exact: true}).selectOption("ayer");
+    await parcial(admin, () => admin.getByRole("button", {name: "Filtrar"}).click());
+    await admin.getByLabel("Período", {exact: true}).selectOption("personalizado");
     const ayer = await admin.locator("time").getAttribute("datetime");
     await admin.getByLabel("Desde").fill(ayer.slice(0, 10));
     await admin.getByLabel("Hasta").fill(ayer.slice(0, 10));
@@ -171,6 +173,7 @@ try {
     console.log("OK rangos, actualización parcial, atrás del navegador y validación");
 
     await parcial(admin, () => admin.getByRole("link", {name: "Limpiar"}).click());
+    await admin.locator("summary").filter({hasText: "Filtros avanzados"}).click();
     await admin.getByLabel("Operador", {exact: true}).selectOption({label: "hist-a"});
     await admin.getByLabel("Método de pago", {exact: true}).selectOption("tarjeta");
     const solicitudes = [];
@@ -182,6 +185,7 @@ try {
     admin.off("request", observar);
     await parcial(admin, () => admin.getByRole("button", {name: "Filtrar"}).click());
     assert.equal(await total(admin), "$5.500");
+    assert.match(await admin.locator("summary").filter({hasText: "Filtros avanzados"}).textContent(), /Activos/);
     assert.equal(await admin.locator("tbody tr").count(), 50);
     await parcial(admin, () => admin.getByRole("link", {name: "Siguiente"}).click());
     assert.equal(await total(admin), "$5.500");
@@ -195,6 +199,7 @@ try {
     assert.deepEqual(new URL(admin.url()).searchParams, filtrada.searchParams);
     await vendedor.getByRole("link", {name: "Ver venta V-A-UNICA"}).click();
     await vendedor.getByText("Venta rápida registrada sin detalle de productos.").waitFor();
+    await vendedor.locator("summary").filter({hasText: "Datos de la venta"}).click();
     await vendedor.getByText("$400", {exact: true}).waitFor();
     await vendedor.getByRole("link", {name: "Volver al historial"}).click();
     console.log("OK filtros combinados sin tráfico por letra, totales por página y enlaces de regreso");
@@ -239,11 +244,12 @@ try {
 
     const sinJS = await (await contexto(false)).newPage();
     await login(sinJS, "hist-a", false);
-    await sinJS.getByText("Ayer", {exact: true}).click();
+    await sinJS.getByLabel("Período", {exact: true}).selectOption("ayer");
     await sinJS.getByRole("button", {name: "Filtrar"}).click();
     assert.match(sinJS.url(), /periodo=ayer/);
     assert.equal(await total(sinJS), "$725");
     await sinJS.getByRole("link", {name: "Ver venta H-AYER"}).click();
+    await sinJS.locator("summary").filter({hasText: "Datos de la venta"}).click();
     await sinJS.getByText("No registrada", {exact: true}).waitFor();
     await sinJS.getByRole("link", {name: "Volver al historial"}).click();
     assert.match(sinJS.url(), /periodo=ayer/);

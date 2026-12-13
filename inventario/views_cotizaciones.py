@@ -2,14 +2,16 @@ import logging
 from datetime import timedelta
 
 from django import forms
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import DatabaseError
-from django.db.models import Q, Sum
-from django.http import FileResponse, JsonResponse
+from django.db.models import Count, Q, Sum
+from django.http import FileResponse, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods, require_safe
 
 from . import cotizaciones
@@ -26,17 +28,52 @@ logger = logging.getLogger(__name__)
 PERMISO_VER = "inventario.view_cotizacion"
 
 
+class FiltrosCotizacion(RangoFechas):
+    estado = forms.ChoiceField(required=False, choices=Cotizacion.ESTADO_CHOICES)
+    numero_cotizacion = forms.CharField(required=False, max_length=50)
+    cliente = forms.CharField(required=False, max_length=200)
+
+
+def parametros_cotizaciones(consulta, *, pagina=None):
+    """Conserva filtros de cotizaciones en una ruta interna conocida."""
+    filtro = FiltrosCotizacion(consulta)
+    parametros = QueryDict(mutable=True)
+    filtro.is_valid()
+    for campo, valor in filtro.cleaned_data.items():
+        if valor:
+            parametros[campo] = (
+                valor.isoformat() if campo.startswith("fecha_") else valor
+            )
+    pagina = str(pagina) if pagina is not None else consulta.get("page", "")
+    if pagina.isascii() and pagina.isdecimal() and 0 < len(pagina) <= 9:
+        parametros["page"] = pagina
+    return parametros
+
+
+def url_cotizaciones(ruta, parametros, *args):
+    destino = reverse(ruta, args=args)
+    return f"{destino}?{parametros.urlencode()}" if parametros else destino
+
+
 @permiso_requerido("inventario.add_cotizacion")
 @require_http_methods(["GET", "HEAD", "POST"])
 def crear_cotizacion(request):
     if not request.user.has_perms(cotizaciones.PERMISOS_CREAR):
         raise PermissionDenied
+    puede_listar = request.user.has_perm(PERMISO_VER)
+    filtros = parametros_cotizaciones(request.GET)
+    regreso = url_cotizaciones("listar_cotizaciones", filtros) if puede_listar else ""
     if request.method != "POST":
+        origen = "inicio" if request.GET.get("desde") == "inicio" else ""
+        cancelar = reverse(origen) if origen else regreso
         hoy = timezone.localdate(timezone=SANTIAGO)
         return render(
             request,
             "inventario/crear_cotizacion.html",
             {
+                "regreso": regreso,
+                "cancelar": cancelar,
+                "url_guardar": url_cotizaciones("crear_cotizacion", filtros),
                 "fecha_minima": hoy,
                 "fecha_vencimiento_default": hoy + timedelta(days=7),
                 "max_lineas": cotizaciones.MAX_LINEAS,
@@ -77,11 +114,21 @@ def crear_cotizacion(request):
         "total": int(guardada.total),
         "repetida": repetida,
         "detalle": (
-            reverse("detalle_cotizacion", args=[guardada.pk])
-            if request.user.has_perm(PERMISO_VER)
-            else None
+            reverse("detalle_cotizacion", args=[guardada.pk]) if puede_listar else None
         ),
     }
+    if regreso and request.headers.get("X-Stockex-Cotizacion-Listado") == "1":
+        detalle = url_cotizaciones("detalle_cotizacion", filtros, guardada.pk)
+        messages.success(
+            request,
+            format_html(
+                'Cotización {} {}. <a class="alert-link" href="{}">Ver cotización</a>',
+                guardada.numero_cotizacion,
+                "recuperada" if repetida else "guardada correctamente",
+                detalle,
+            ),
+        )
+        resultado["listado"] = regreso
     return JsonResponse(resultado, status=200 if repetida else 201)
 
 
@@ -98,21 +145,10 @@ def buscar_clientes_cotizacion(request):
     return JsonResponse({"clientes": clientes})
 
 
-class FiltrosCotizacion(RangoFechas):
-    estado = forms.ChoiceField(required=False, choices=Cotizacion.ESTADO_CHOICES)
-    numero_cotizacion = forms.CharField(required=False, max_length=50)
-    cliente = forms.CharField(required=False, max_length=200)
-
-
 @permiso_requerido(PERMISO_VER)
 @require_safe
 def listar_cotizaciones(request):
-    filas = (
-        cotizaciones.visibles(request.user)
-        .select_related("usuario")
-        .prefetch_related("items")
-        .order_by("-fecha_creacion", "-pk")
-    )
+    filas = cotizaciones.visibles(request.user)
     filtro = FiltrosCotizacion(request.GET)
     if filtro.is_valid():
         datos = filtro.cleaned_data
@@ -134,9 +170,17 @@ def listar_cotizaciones(request):
             filas = filas.filter(cliente_nombre__icontains=datos["cliente"])
     else:
         filas = filas.none()
-    total = filas.aggregate(importe=Sum("total", default=0))["importe"]
-    pagina = Paginator(filas, 30).get_page(request.GET.get("page"))
-    consulta = request.GET.copy()
+    totales = filas.aggregate(importe=Sum("total", default=0), cantidad=Count("pk"))
+    resultados = (
+        filas.select_related("usuario")
+        .annotate(cantidad_productos=Count("items"))
+        .order_by("-fecha_creacion", "-pk")
+    )
+    paginador = Paginator(resultados, 30)
+    paginador.count = totales["cantidad"]
+    pagina = paginador.get_page(request.GET.get("page"))
+    parametros = parametros_cotizaciones(request.GET, pagina=pagina.number)
+    consulta = parametros.copy()
     consulta.pop("page", None)
     return render(
         request,
@@ -144,8 +188,10 @@ def listar_cotizaciones(request):
         {
             "cotizaciones": pagina,
             "filtro": filtro,
-            "total_cotizado": total,
+            "total_cotizado": totales["importe"],
             "consulta": consulta.urlencode(),
+            "filtros_actuales": "?" + parametros.urlencode(),
+            "url_crear": url_cotizaciones("crear_cotizacion", parametros),
             "es_admin": es_administrador(request.user),
         },
     )
@@ -160,7 +206,13 @@ def detalle_cotizacion(request, cotizacion_id):
     return render(
         request,
         "inventario/detalle_cotizacion.html",
-        {"cotizacion": guardada, "items": guardada.items.all()},
+        {
+            "cotizacion": guardada,
+            "items": guardada.items.all(),
+            "regreso": url_cotizaciones(
+                "listar_cotizaciones", parametros_cotizaciones(request.GET)
+            ),
+        },
     )
 
 

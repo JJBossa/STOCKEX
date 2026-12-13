@@ -217,6 +217,7 @@ async function guardar() {
                 "Content-Type": "application/json",
                 "X-CSRFToken": formulario.elements.csrfmiddlewaretoken.value,
                 "X-Stockex-Account": cuenta,
+                "X-Stockex-Cotizacion-Listado": "1",
                 "Idempotency-Key": pendiente.clave,
             },
             body: pendiente.cuerpo,
@@ -227,15 +228,15 @@ async function guardar() {
             && datos.cotizacion_id > 0 && typeof datos.numero_cotizacion === "string"
             && Number.isSafeInteger(datos.total) && datos.total >= 0) {
             await retirarIntento();
-            if (datos.detalle) {
-                location.assign(formulario.dataset.detalle.replace(/0\/$/, `${datos.cotizacion_id}/`));
-                return;
-            }
             formulario.reset();
             cliente.dispatchEvent(new Event("input"));
             lineas.clear();
             lista.replaceChildren();
             actualizarTotales();
+            if (datos.listado) {
+                location.assign(datos.listado);
+                return;
+            }
             confirmacion.textContent = `Cotización ${datos.numero_cotizacion} guardada por ${PRECIO.format(datos.total)}.`;
             confirmacion.hidden = false;
             confirmacion.focus();
@@ -285,6 +286,10 @@ formulario.addEventListener("submit", event => {
     }
     guardar();
 });
+formulario.addEventListener("invalid", evento => {
+    const seccion = evento.target.closest("details");
+    if (seccion) seccion.open = true;
+}, true);
 cliente.addEventListener("invalid", () => mostrarErrorCampo(cliente, "Escribe el nombre del cliente."));
 
 enviando = true;

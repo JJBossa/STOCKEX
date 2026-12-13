@@ -52,9 +52,7 @@ def limites_periodo(periodo, desde=None, hasta=None):
 
 
 class FiltrosHistorialVentas(forms.Form):
-    periodo = forms.ChoiceField(
-        label="Período", choices=PERIODOS, widget=forms.RadioSelect
-    )
+    periodo = forms.ChoiceField(label="Período", choices=PERIODOS)
     fecha_desde = forms.DateField(
         label="Desde",
         required=False,
@@ -99,6 +97,9 @@ class FiltrosHistorialVentas(forms.Form):
                 if datos.get("fecha_desde") or datos.get("fecha_hasta")
                 else "hoy"
             )
+        if datos.get("periodo") != "personalizado":
+            datos.pop("fecha_desde", None)
+            datos.pop("fecha_hasta", None)
         super().__init__(datos, label_suffix="")
         if es_admin and cargar_opciones:
             self.fields["periodo"].choices = PERIODOS_ADMIN
@@ -112,7 +113,7 @@ class FiltrosHistorialVentas(forms.Form):
         for campo in self.fields.values():
             if isinstance(campo.widget, forms.Select):
                 campo.widget.attrs["class"] = "form-select form-select-sm"
-            elif not isinstance(campo.widget, forms.RadioSelect):
+            else:
                 campo.widget.attrs["class"] = "form-control form-control-sm"
 
     def clean(self):
@@ -166,7 +167,7 @@ class FiltrosHistorialVentas(forms.Form):
 
     def parametros(self, *, incluir_pagina=True):
         parametros = QueryDict(mutable=True)
-        campos = [*self.fields, "desde_estadisticas"]
+        campos = list(self.fields)
         if incluir_pagina:
             campos.append("page")
         for campo in campos:

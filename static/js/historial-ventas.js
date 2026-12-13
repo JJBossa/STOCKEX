@@ -51,20 +51,11 @@ if (historial) {
         evento.preventDefault();
         const url = new URL(evento.target.action);
         url.search = new URLSearchParams(new FormData(evento.target));
-        const foco = document.activeElement.matches('input[type="radio"]') ? document.activeElement.id : undefined;
-        actualizar(url, {foco});
-    });
-
-    historial.addEventListener("change", evento => {
-        const periodo = evento.target;
-        if (periodo.name !== "periodo" || !periodo.checked) return;
-        if (periodo.value === "personalizado") {
-            periodo.form.elements.fecha_desde.focus();
-        } else {
-            periodo.form.elements.fecha_desde.value = "";
-            periodo.form.elements.fecha_hasta.value = "";
-            periodo.form.requestSubmit();
+        if (url.searchParams.get("periodo") !== "personalizado") {
+            url.searchParams.delete("fecha_desde");
+            url.searchParams.delete("fecha_hasta");
         }
+        actualizar(url);
     });
 
     historial.addEventListener("click", evento => {

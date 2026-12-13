@@ -6,7 +6,7 @@
             {% for pago in pagos %}
             <tr>
                 <td>{{ pago.fecha_pago|date:"d/m/Y" }}<small class="d-block">{% timezone "America/Santiago" %}Registro {{ pago.fecha_registro|date:"d/m/Y H:i" }}{% endtimezone %}</small></td>
-                {% if mostrar_documento %}<td><a href="{% url 'fiados_cuenta_html' pago.cuenta_por_cobrar_id %}?lista={{ lista|urlencode }}">{{ pago.cuenta_por_cobrar.numero_documento }}</a></td>{% endif %}
+                {% if mostrar_documento %}<td><a href="{% url 'fiados_cuenta_html' pago.cuenta_por_cobrar_id %}?{{ origen_cuenta }}">{{ pago.cuenta_por_cobrar.numero_documento }}</a></td>{% endif %}
                 <td>{{ pago.monto|clp }}</td><td>{{ pago.get_metodo_pago_display }}</td>
                 <td>{% if pago.usuario %}{{ pago.usuario.get_username }}{% else %}Sin responsable registrado{% endif %}</td>
                 <td>{% if pago.sesion_caja_id %}#{{ pago.sesion_caja_id }}{% else %}Sin sesión registrada{% endif %}</td>

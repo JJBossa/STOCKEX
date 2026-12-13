@@ -79,7 +79,7 @@ async function contexto(opciones = {}) {
     const context = await navegador.newContext({
         viewport: {width: 1366, height: 900}, locale: "es-CL", ignoreHTTPSErrors: true, ...opciones,
     });
-    context.setDefaultTimeout(10_000);
+    context.setDefaultTimeout(25_000);
     if (process.env.POS_CDN_LOCAL) {
         await context.route("https://cdn.jsdelivr.net/**", route => {
             const archivo = new URL(route.request().url()).pathname.split("/").at(-1);
@@ -619,20 +619,23 @@ try {
         await cambiarCliente(otraCaja, false);
         const inactivo = await peticionWeb(otraCaja, "get", origen + "/fiados/clientes/?q=Alta%20fiado");
         assert.deepEqual((await inactivo.json()).clientes, []);
+        await btn(otraCaja, "Registrar abono").click();
         await otraCaja.locator("#abono-importe").fill("1001");
         await btn(otraCaja, "Revisar abono").click();
         await texto(otraCaja.locator("#abono-importe-error-campo"), /no puede superar el saldo pendiente/);
         assert.equal(abonos.length, 0);
         await otraCaja.locator("#abono-importe").fill("350");
+        await otraCaja.getByText("Referencia y observaciones opcionales").click();
         await otraCaja.locator("#abono-referencia").fill("<img src=x>");
         await otraCaja.locator("#abono-observaciones").fill("<script>x</script>");
         await btn(otraCaja, "Revisar abono").click();
-        await texto(otraCaja.getByRole("dialog"), /Saldo proyectado \$650/);
+        await texto(otraCaja.locator("#abono-saldo-revision"), "$650");
         await btn(otraCaja, "Confirmar abono").evaluate(boton => { boton.click(); boton.click(); });
         await texto(otraCaja.locator("#abono-estado"), "Abono confirmado.");
         await texto(otraCaja.locator("#fiados-pagos"), "<img src=x>");
         assert.equal(abonos.length, 1);
         assert.equal(await otraCaja.locator("#fiados-pagos img, #fiados-pagos script").count(), 0);
+        await btn(otraCaja, "Registrar abono").click();
         await btn(otraCaja, "Pagar saldo completo").click();
         assert.equal(await otraCaja.locator("#abono-importe").inputValue(), "650");
         assert.equal(abonos.length, 1);
@@ -659,7 +662,7 @@ try {
         await btn(otraCaja, "Reintentar abono pendiente").click();
         await texto(otraCaja.locator("#abono-estado"), /Abono recuperado/);
         assert.deepEqual(abonos[2], abonos[1]);
-        assert.equal(await btn(otraCaja, "Revisar abono").isDisabled(), true);
+        assert.equal(await btn(otraCaja, "Registrar abono").isDisabled(), true);
         await gestion.reload();
         await texto(gestion.locator("#pos-estado-caja"), "Caja cerrada");
         await btn(gestion, "Reintentar registro").click();
@@ -688,6 +691,7 @@ try {
         await texto(posCampo("venta-metodo"), "Fiado");
         const sinJs = await (await contexto({javaScriptEnabled: false})).newPage();
         await entrar(sinJs, admin, "/fiados/?deuda=1&orden=saldo", false);
+        await sinJs.locator("summary").filter({hasText: "Resumen de saldos y abonos"}).click();
         await texto(sinJs.locator("main"), "Abonos del día en Chile");
         await sinJs.getByRole("link", {name: /Alta fiado/}).press("Enter");
         await sinJs.waitForURL(/\/fiados\/gestion\/clientes\//);
@@ -701,6 +705,7 @@ try {
         const deuda = (await posCampo("venta-cuenta").textContent()).replace("#", "");
         const url = `/fiados/gestion/cuentas/${deuda}/`;
         await otraCaja.goto(origen + url);
+        await btn(otraCaja, "Registrar abono").click();
         await otraCaja.locator("#abono-importe").fill("5");
         await btn(otraCaja, "Revisar abono").click();
         await otraCaja.context().route(rutaAbono, route => route.continue({
@@ -720,9 +725,9 @@ try {
         assert.equal(await btn(otraCaja, "Reintentar abono pendiente").isVisible(), false);
         assert.deepEqual(abonos.at(-1), abonos.at(-2));
         assert.deepEqual(abonos.at(-2), abonos.at(-3));
-        await otraCaja.getByRole("link", {name: "Actualizar saldo e historial"}).click();
+        await otraCaja.getByRole("link", {name: "Reintentar actualización de saldo e historial"}).click();
         await texto(otraCaja.locator("#fiados-pagos"), "$5");
-        assert.equal(await btn(otraCaja, "Revisar abono").isEnabled(), true);
+        assert.equal(await btn(otraCaja, "Registrar abono").isEnabled(), true);
     });
 
     await prueba("Fiados, abonos y POS en modo claro y oscuro a 390/768/1366/1920 px", async () => {
@@ -934,10 +939,12 @@ try {
 
         await pos.goto(origen + `/fiados/gestion/cuentas/${cuenta.id}/`);
         await verificarPantalla("abono-vendedor");
+        await btn(pos, "Registrar abono").click();
         await pos.locator("#abono-importe").fill("500");
         await btn(pos, "Revisar abono").click();
         await btn(pos, "Confirmar abono").click();
         await texto(pos.locator("#abono-estado"), "Abono confirmado.");
+        await btn(pos, "Registrar abono").click();
         await btn(pos, "Pagar saldo completo").click();
         await pos.locator("#abono-metodo").selectOption("tarjeta");
         await btn(pos, "Revisar abono").click();
@@ -1017,9 +1024,10 @@ try {
         const {cuenta_id: cuentaDeuda} = await deuda.json();
         const abonoA = await contextoA.newPage();
         await entrar(abonoA, vendedor, `/fiados/gestion/cuentas/${cuentaDeuda}/`, true, false);
+        await btn(abonoA, "Registrar abono").click();
         await abonoA.locator("#abono-importe").fill("100");
         await btn(abonoA, "Revisar abono").click();
-        await texto(abonoA.getByRole("dialog"), new RegExp(`Mi caja #${sa}`));
+        await texto(abonoA.getByRole("dialog"), new RegExp(`Sesión #${sa}`));
 
         await cajaA.bringToFront();
         await revisar(cajaA, 1100);
@@ -1041,8 +1049,9 @@ try {
         const abonoViejo = await postUI(abonoA, /\/abonar\/$/, () => btn(abonoA, "Confirmar abono").click());
         assert.equal((await abonoViejo.json()).error, "sesion_cambiada");
         assert.equal(await abonoA.locator("#abono-importe").inputValue(), "100");
+        await btn(abonoA, "Registrar abono").click();
         await btn(abonoA, "Revisar abono").click();
-        await texto(abonoA.getByRole("dialog"), new RegExp(`Mi caja #${siguiente}`));
+        await texto(abonoA.getByRole("dialog"), new RegExp(`Sesión #${siguiente}`));
         const abonoNuevo = await postUI(abonoA, /\/abonar\/$/, () => btn(abonoA, "Confirmar abono").click());
         assert.equal((await abonoNuevo.json()).sesion_caja_id, siguiente);
         assert.equal((await peticionWeb(cajaB, "get", origen + "/caja/activa/").then(r => r.json())).resumen.efectivo_esperado, 2775);

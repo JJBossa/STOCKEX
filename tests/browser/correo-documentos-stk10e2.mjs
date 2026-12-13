@@ -133,6 +133,8 @@ Cliente.objects.create(nombre="Cliente sintético correo", email="ficha@example.
     await buscador.fill("000020");
     await pagina.getByRole("option", {name: /Jugo de manzana/}).click();
     await pagina.getByRole("button", {name: "Guardar cotización"}).click();
+    await pagina.getByRole("status").filter({hasText: "guardada correctamente"}).getByRole("link", {name: "Ver cotización"}).click();
+    await pagina.locator("summary").filter({hasText: "Impresión, descarga y correo"}).click();
     const enlaceCotizacion = pagina.getByRole("link", {name: "Enviar por correo", exact: true});
     await enlaceCotizacion.waitFor();
     const cotizacion = await enlaceCotizacion.getAttribute("href");
@@ -238,6 +240,7 @@ Cliente.objects.create(nombre="Cliente sintético correo", email="ficha@example.
         assert.equal(conteo(), previo + 1);
         assert.equal(finanzas(), foto);
         await pagina.getByRole("link", {name: "Cancelar", exact: true}).click();
+        await pagina.locator("summary").filter({hasText: "Comprobantes y correo"}).click();
         await pagina.getByRole("link", {name: "Enviar comprobante por correo", exact: true}).waitFor();
     }
     console.log("OK comprobantes opcionales tras venta rápida y detallada, doble pulsación y detalle de Mis ventas");
@@ -246,6 +249,7 @@ Cliente.objects.create(nombre="Cliente sintético correo", email="ficha@example.
     const admin = await administrativo.newPage();
     await entrar(admin, "pos-administrador");
     await admin.goto(origen + "/ventas/?periodo=todas");
+    for (const menu of await admin.locator("summary").filter({hasText: "Más acciones"}).all()) await menu.click();
     assert.equal(await admin.getByRole("link", {name: /Enviar comprobante por correo de venta/}).count(), 2);
     const externo = await (await contexto()).newPage();
     await entrar(externo, "pos-vendedor-b");

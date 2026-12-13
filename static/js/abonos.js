@@ -43,7 +43,12 @@ async function montarAbonos(raiz) {
     const cuenta = buscador().dataset.cuenta;
     const almacenamiento = `stockex.abono.pendiente.v1.${usuario}`;
     const importe = porId("importe");
-    const revisar = formulario.querySelector('button[type="submit"]');
+    const revisar = porId("revisar");
+    const registrar = raiz.querySelector("#registrar-abono");
+    const revision = porId("revision");
+    const titulo = porId("titulo");
+    const editarAcciones = porId("editar-acciones");
+    const confirmarAcciones = porId("confirmar-acciones");
     const estado = porId("estado");
     const error = porId("error");
     let pendiente, borrador, enviando = false, desactualizado = false, desconocido = false;
@@ -71,6 +76,8 @@ async function montarAbonos(raiz) {
         const {sesionCaja, pagable} = buscador().dataset;
         campos.disabled = enviando || Boolean(pendiente) || desconocido || desactualizado
             || !idValido(Number(sesionCaja)) || pagable !== "true";
+        registrar.disabled = revisar.disabled = campos.disabled;
+        porId("actualizar").textContent = desactualizado ? "Reintentar actualización de saldo e historial" : "Actualizar saldo e historial";
         const coincide = pendiente?.cuenta === cuenta;
         porId("reintentar").hidden = !coincide || Boolean(pendiente?.conflicto);
         porId("reintentar").disabled = enviando;
@@ -82,6 +89,24 @@ async function montarAbonos(raiz) {
         formulario.setAttribute("aria-busy", String(enviando));
         revisar.textContent = enviando ? "Procesando abono…" : "Revisar abono";
         mostrarProyeccion();
+    }
+
+    function mostrarEdicion() {
+        titulo.textContent = "Registrar abono";
+        porId("etiqueta-saldo").textContent = "Saldo vigente de la cuenta";
+        formulario.hidden = editarAcciones.hidden = false;
+        revision.hidden = confirmarAcciones.hidden = true;
+        borrador = null;
+    }
+
+    function abrirEdicion() {
+        if (campos.disabled || dialogo.open) return;
+        mostrarEdicion();
+        porId("saldo").textContent = clp.format(Number(buscador().dataset.saldo));
+        porId("sesion").textContent = "#" + buscador().dataset.sesionCaja;
+        mostrarProyeccion();
+        dialogo.showModal();
+        porId("cancelar").focus();
     }
 
     function avisar(texto) {
@@ -213,6 +238,12 @@ async function montarAbonos(raiz) {
         }
     }
 
+    registrar.addEventListener("click", abrirEdicion);
+    porId("cancelar").addEventListener("click", () => dialogo.close());
+    dialogo.addEventListener("close", () => {
+        mostrarEdicion();
+        if (!enviando && !campos.disabled) registrar.focus();
+    });
     importe.addEventListener("input", () => mostrarProyeccion());
     porId("completo").addEventListener("click", () => {
         importe.value = buscador().dataset.saldo;
@@ -235,11 +266,19 @@ async function montarAbonos(raiz) {
             referencia: recortar(formulario.elements.referencia.value),
             observaciones: recortar(formulario.elements.observaciones.value),
         };
-        porId("revision").textContent =
-            `Mi caja #${sesionId} · Saldo anterior ${clp.format(saldo)} · Abono ${clp.format(monto)} por ${metodos.get(metodo)} · Saldo proyectado ${clp.format(saldo - monto)}.`;
-        dialogo.showModal();
+        porId("importe-revision").textContent = clp.format(monto);
+        porId("metodo-revision").textContent = metodos.get(metodo);
+        porId("saldo-revision").textContent = clp.format(saldo - monto);
+        titulo.textContent = "Confirmar abono";
+        porId("etiqueta-saldo").textContent = "Saldo anterior";
+        formulario.hidden = editarAcciones.hidden = true;
+        revision.hidden = confirmarAcciones.hidden = false;
+        porId("volver").focus();
     });
-    porId("volver").addEventListener("click", () => dialogo.close());
+    porId("volver").addEventListener("click", () => {
+        mostrarEdicion();
+        revisar.focus();
+    });
     porId("confirmar").addEventListener("click", () => {
         if (!dialogo.open || !borrador || campos.disabled) return;
         try {
@@ -290,6 +329,7 @@ async function montarAbonos(raiz) {
     await leerIntento();
     enviando = false;
     mostrarEstado();
+    if (location.hash === "#registrar-abono") abrirEdicion();
 }
 
 document.querySelectorAll("[data-abonos]").forEach(montarAbonos);

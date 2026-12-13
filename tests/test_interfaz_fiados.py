@@ -223,3 +223,36 @@ def test_alta_cliente_misma_clave_y_permisos(admin_user, normal_user):
     assert Cliente.objects.filter(nombre="Desde HTML").count() == 1
     navegador.force_login(normal_user)
     assert crear(datos).status_code == 403
+
+
+def test_atajo_abono_exige_cuenta_explicita_si_hay_varias(
+    client, admin_user, caja_abierta
+):
+    titular = Cliente.objects.create(nombre="Titular")
+    vinculado = Cliente.objects.create(nombre="Ficha vinculada")
+    _, deuda = fiar(admin_user, vinculado, 900)
+    # La vinculación conserva la venta y su cuenta en la ficha original.
+    vinculado.principal = titular
+    vinculado.activo = False
+    vinculado.save(update_fields=["principal", "activo"])
+    client.force_login(admin_user)
+    ficha = reverse("fiados_cliente_html", args=[titular.pk])
+    respuesta = client.get(ficha, {"lista": "deuda=1&page=2", "abonos_antes_de": "3"})
+    assert respuesta.context["cuenta_unica"]["id"] == deuda.pk
+    assert respuesta.content.count(b"#registrar-abono") == 1
+    saldo = client.get(
+        reverse("fiados_cuenta_html", args=[deuda.pk])
+        + "?"
+        + respuesta.context["origen_cuenta"],
+    )
+    assert (
+        saldo.context["volver"]
+        == ficha + "?lista=deuda%3D1%26page%3D2&estado=pendientes&abonos_antes_de=3"
+    )
+    assert saldo.context["situacion"]["saldo"] == 900
+
+    fiar(admin_user, titular, 500)
+    seleccion = client.get(ficha)
+    assert seleccion.context["cuenta_unica"] is None
+    assert b"Elegir cuenta para abonar" in seleccion.content
+    assert seleccion.content.count(b"#registrar-abono") == 2

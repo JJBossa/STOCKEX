@@ -143,6 +143,17 @@ def procesar_venta(request):
     return operaciones_financieras_suspendidas()
 
 
+def origen_estadisticas(request, es_admin):
+    origen = request.GET.get("desde_estadisticas", "")
+    if (
+        es_admin
+        and request.user.has_perm(PERMISO_ESTADISTICAS)
+        and 0 < len(origen) <= 512
+    ):
+        return origen
+    return ""
+
+
 @never_cache
 @vary_on_headers("X-Historial-Parcial")
 @permiso_requerido("inventario.view_venta")
@@ -170,14 +181,16 @@ def listar_ventas(request):
         "es_admin": es_admin,
         "filtros_url": formulario.parametros(incluir_pagina=False),
         "fecha_final_maxima": FECHA_FINAL_MAXIMA,
+        "filtros_avanzados": any(
+            formulario[campo].value()
+            for campo in ("metodo_pago", "estado", "modalidad", "vendedor")
+            if campo in formulario.fields
+        ),
     }
     contexto.update(contexto_ventas(request.user, pagina))
-    origen = request.GET.get("desde_estadisticas", "")
-    if (
-        es_admin
-        and request.user.has_perm(PERMISO_ESTADISTICAS)
-        and 0 < len(origen) <= 512
-    ):
+    origen = origen_estadisticas(request, es_admin)
+    if origen:
+        contexto["filtros_url"]["desde_estadisticas"] = origen
         contexto["filtros_anterior"] = origen
         contexto["regreso_estadisticas"] = url_con_filtros(
             "estadisticas", QueryDict(origen)
@@ -198,10 +211,14 @@ def detalle_venta(request, venta_id):
 
 
 def parametros_historial(request):
+    es_admin = es_administrador(request.user)
     filtros = FiltrosHistorialVentas(
-        request.GET, es_admin=es_administrador(request.user), cargar_opciones=False
-    )
-    return filtros.parametros().urlencode()
+        request.GET, es_admin=es_admin, cargar_opciones=False
+    ).parametros()
+    origen = origen_estadisticas(request, es_admin)
+    if origen:
+        filtros["desde_estadisticas"] = origen
+    return filtros.urlencode()
 
 
 def url_historial(parametros, nombre, *args):
@@ -218,6 +235,8 @@ def mostrar_detalle_venta(request, venta_id, *, error=None, motivo="", estado=20
     )
     autorizada = not venta.cancelada and tiene_permiso_anulacion(request.user)
     impedimento = impedimento_anulacion(venta) if autorizada else None
+    if not autorizada and not venta.cancelada:
+        impedimento = "Tu cuenta no tiene permiso para anular ventas."
     parametros = parametros_historial(request)
     contexto = {
         "venta": venta,
