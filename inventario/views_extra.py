@@ -1,5 +1,6 @@
 # Vistas adicionales para las nuevas funcionalidades
 from django.shortcuts import render, get_object_or_404
+from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
 from django.core.paginator import Paginator
@@ -16,6 +17,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from .access import permiso_requerido
 from .models import Producto, HistorialCambio
+from .navegacion_productos import contexto_listado_productos
 from .forms import ProductoForm, CategoriaForm
 from .utils import es_administrador, registrar_cambio, logger
 from .views_administracion import acceso_estadisticas_heredado
@@ -56,10 +58,15 @@ def detalle_producto(request, producto_id):
     if not es_admin:
         historial = historial.exclude(campo_modificado="precio_compra")
 
+    contexto = contexto_listado_productos(request.GET)
     context = {
         "producto": producto,
         "historial": historial.order_by("-fecha")[:10],
         "es_admin": es_admin,
+        "url_productos": reverse("productos", query=contexto),
+        "url_editar": reverse(
+            "editar_producto", args=[producto_id], query={**contexto, "origen": "ficha"}
+        ),
     }
 
     return render(request, "inventario/detalle_producto.html", context)

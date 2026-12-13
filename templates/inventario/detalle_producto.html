@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="stockex-producto-ficha">
-<nav aria-label="Ubicación" class="mb-2"><a href="{% url 'productos' %}">Productos</a></nav>
+<nav aria-label="Ubicación" class="mb-2"><a href="{{ url_productos }}">Volver a productos</a></nav>
 <header class="stockex-page-header">
     <div>
         <h1>{{ producto.nombre }}</h1>
@@ -13,7 +13,7 @@
             <strong class="stockex-numero">{{ producto.precio|clp }}</strong></p>
     </div>
     {% if es_admin %}
-    <a href="{% url 'editar_producto' producto.id %}" class="btn btn-outline-primary">
+    <a href="{{ url_editar }}" class="btn btn-outline-primary">
         <i class="bi bi-pencil-square" aria-hidden="true"></i> Editar producto
     </a>
     {% endif %}

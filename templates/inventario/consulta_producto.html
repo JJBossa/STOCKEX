@@ -8,7 +8,7 @@
 <div class="operaciones">
     <nav aria-label="Ruta de navegación">
         <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="{% url 'productos' %}">Productos</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_productos }}">Volver a productos</a></li>
             <li class="breadcrumb-item active" aria-current="page">Detalle</li>
         </ol>
     </nav>
@@ -24,8 +24,8 @@
                 {% if producto.descripcion %}<dt>Descripción</dt><dd>{{ producto.descripcion|linebreaksbr }}</dd>{% endif %}
             </dl>
             {% if es_administrador_nav %}
-                {% if perms.inventario.change_producto %}<a class="btn btn-outline-primary" href="{% url 'editar_producto' producto.pk %}">Editar producto</a>{% endif %}
-                <a class="btn btn-outline-secondary" href="{% url 'detalle_producto' producto.pk %}">Ver ficha del producto</a>
+                {% if perms.inventario.change_producto %}<a class="btn btn-outline-primary" href="{{ url_editar }}">Editar producto</a>{% endif %}
+                <a class="btn btn-outline-secondary" href="{{ url_ficha }}">Ver ficha del producto</a>
             {% endif %}
         </div>
     </section>
