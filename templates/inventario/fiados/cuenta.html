@@ -1,6 +1,6 @@
 {% extends 'inventario/caja/base.html' %}
 {% load static ventas_tags %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/paneles-operativos.css' %}">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/paneles-operativos.css' %}?v=stk10h2">{% endblock %}
 {% block title %}Cuenta {{ registro.numero_documento }} - STOCKEX{% endblock %}
 {% block content %}
 <section class="caja-vista paneles-fiados" {% if puede_abonar %}data-abonos data-url="{% url 'fiados_abonar' registro.pk %}"
@@ -11,72 +11,14 @@
     </header>
     <div id="fiados-datos">{% include 'inventario/fiados/datos_cuenta.html' %}</div>
     {% if puede_abonar %}
-        <noscript><p class="alert alert-warning">Habilita JavaScript para confirmar abonos. Las consultas están disponibles.</p></noscript>
-        <p id="abono-estado" class="mb-2" role="status" tabindex="-1"></p>
-        <p id="abono-error" class="mb-2 text-danger" role="alert" tabindex="-1"></p>
-        <div class="d-flex flex-wrap gap-2 mb-3">
-            <a id="abono-actualizar" class="btn btn-sm btn-outline-secondary" href="{{ request.get_full_path }}">Actualizar saldo e historial</a>
-            <button type="button" class="btn btn-sm btn-primary" id="abono-reintentar" hidden>Reintentar abono pendiente</button>
-            <a class="btn btn-sm btn-primary" id="abono-ir-pendiente" hidden>Ir a la cuenta del abono pendiente</a>
-            <button type="button" class="btn btn-sm btn-outline-danger" id="abono-conciliar" hidden>Confirmar que concilié la operación</button>
-        </div>
+        {% include 'inventario/fiados/acciones_abono.html' %}
         <div class="mb-3">
             <button type="button" class="btn btn-primary" id="registrar-abono" disabled>Registrar abono</button>
         </div>
-        <dialog class="stockex-confirmacion" id="abono-confirmacion" aria-labelledby="abono-titulo">
-            <h2 class="h5 stockex-dialogo-titulo" id="abono-titulo">Registrar abono</h2>
-            <p class="small mb-1 text-break"><strong>{{ cliente.nombre }}</strong> · Cuenta {{ registro.numero_documento }}</p>
-            <p class="small mb-1 text-body-secondary">Mi caja · Sesión <span id="abono-sesion">—</span></p>
-            <div class="stockex-dialogo-cuerpo">
-                <dl class="abono-importes mb-2">
-                    <div><dt id="abono-etiqueta-saldo">Saldo vigente de la cuenta</dt><dd id="abono-saldo">—</dd></div>
-                </dl>
-                <form id="abono-formulario" method="post" data-proteger-cambios novalidate>
-                    <fieldset disabled>
-                        <legend class="visually-hidden">Datos del abono</legend>
-                        <div class="row g-2">
-                            <div class="col-sm-6">
-                                <label class="form-label" for="abono-importe">Importe (CLP)</label>
-                                <input type="text" inputmode="numeric" class="form-control" id="abono-importe" name="importe" maxlength="15" required>
-                                <button class="btn btn-link btn-sm px-0" type="button" id="abono-completo">Pagar saldo completo</button>
-                            </div>
-                            <div class="col-sm-6">
-                                <label class="form-label" for="abono-metodo">Método de pago</label>
-                                <select class="form-select" id="abono-metodo" name="metodo_pago"><option value="efectivo">Efectivo</option><option value="tarjeta">Tarjeta</option><option value="transferencia">Transferencia</option></select>
-                            </div>
-                        </div>
-                        <details class="mt-2">
-                            <summary>Referencia y observaciones opcionales</summary>
-                            <div class="row g-2 mt-1">
-                                <div class="col-sm-6"><label class="form-label" for="abono-referencia">Referencia (opcional)</label>
-                                    <input class="form-control" id="abono-referencia" name="referencia" maxlength="200"></div>
-                                <div class="col-sm-6"><label class="form-label" for="abono-observaciones">Observaciones (opcional)</label>
-                                    <textarea class="form-control" id="abono-observaciones" name="observaciones" rows="2" maxlength="500"></textarea></div>
-                            </div>
-                        </details>
-                        <dl class="abono-importes mt-2 mb-0">
-                            <div><dt>Saldo previsto</dt><dd><output id="abono-proyectado" for="abono-importe">—</output></dd></div>
-                        </dl>
-                    </fieldset>
-                </form>
-                <dl class="abono-importes mb-0" id="abono-revision" hidden>
-                    <div><dt>Importe del abono</dt><dd id="abono-importe-revision"></dd></div>
-                    <div><dt>Medio de pago</dt><dd id="abono-metodo-revision"></dd></div>
-                    <div><dt>Saldo previsto</dt><dd id="abono-saldo-revision"></dd></div>
-                </dl>
-            </div>
-            <div class="stockex-dialogo-acciones" id="abono-editar-acciones">
-                <button class="btn btn-outline-secondary" type="button" id="abono-cancelar" autofocus>Cancelar</button>
-                <button class="btn btn-primary" type="submit" id="abono-revisar" form="abono-formulario">Revisar abono</button>
-            </div>
-            <div class="stockex-dialogo-acciones" id="abono-confirmar-acciones" hidden>
-                <button class="btn btn-outline-secondary" type="button" id="abono-volver">Volver</button>
-                <button class="btn btn-primary" type="button" id="abono-confirmar">Confirmar abono</button>
-            </div>
-        </dialog>
+        {% include 'inventario/fiados/dialogo_abono.html' %}
     {% endif %}
     <h2 class="h5" id="historial-abonos">Historial de abonos</h2>
     <div id="fiados-pagos">{% include 'inventario/fiados/historial_abonos.html' %}</div>
 </section>
 {% endblock %}
-{% block extra_js %}{% if puede_abonar %}<script type="module" src="{% static 'js/abonos.js' %}?v=stk10h1a"></script>{% endif %}{% endblock %}
+{% block extra_js %}{% if puede_abonar %}<script type="module" src="{% static 'js/abonos.js' %}?v=stk10h2"></script>{% endif %}{% endblock %}

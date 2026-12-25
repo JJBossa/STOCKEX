@@ -53,7 +53,7 @@ def test_panel_dia_chileno_filtros_y_posiciones(client, admin_user, caja_abierta
         "inconsistentes": 0,
         "abonos_hoy": 500,
     }
-    assert len(respuesta.context["pagina"]) == 30
+    assert set(respuesta.context["pagina"]) == {titular, otro}
     with CaptureQueriesContext(connection) as filtradas:
         resultado = client.get(ruta, {"activo": "0", "deuda": "1", "orden": "saldo"})
     assert len(filtradas) <= len(consultas)
@@ -61,7 +61,9 @@ def test_panel_dia_chileno_filtros_y_posiciones(client, admin_user, caja_abierta
     assert list(client.get(ruta, {"vencidas": "1", "q": "11"}).context["pagina"]) == [
         titular
     ]
-    assert len(client.get(ruta, {"page": "2"}).context["pagina"]) == 3
+    assert (
+        len(client.get(ruta, {"estado": "todos", "page": "2"}).context["pagina"]) == 3
+    )
     detalle = client.get(
         reverse("fiados_cliente_html", args=[otro.pk]),
         {"lista": "deuda=1&activo=0&page=2"},
@@ -114,7 +116,8 @@ def test_lecturas_paginadas_estado_y_escapado(
     assert len(pagadas.context["pagos"]) == 2
     assert len(client.get(ruta + pagadas.context["mas_pagos"]).context["pagos"]) == 1
     assert len(client.get(ruta, {"estado": "canceladas"}).context["cuentas"]) == 1
-    assert not client.get(ruta).context["cuentas"]
+    assert client.get(ruta).context["estado"] == "pagadas"
+    assert not client.get(ruta, {"estado": "pendientes"}).context["cuentas"]
     assert client.get(ruta, {"abonos_antes_de": "inf"}).status_code == 404
     cuenta_url = reverse("fiados_cuenta_html", args=[deuda.pk])
     fragmento = client.get(cuenta_url, {"fragmento": "abono"})

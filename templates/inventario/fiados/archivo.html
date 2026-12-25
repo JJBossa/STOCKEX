@@ -1,0 +1,25 @@
+{% extends 'inventario/caja/base.html' %}
+{% load static %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/paneles-operativos.css' %}?v=stk10h2">{% endblock %}
+{% block title %}{% if archivar %}Archivar{% else %}Restaurar{% endif %} cliente en Fiados - STOCKEX{% endblock %}
+{% block content %}
+<section class="caja-vista paneles-fiados">
+    <h1 class="h3 mb-3">{% if archivar %}Archivar{% else %}Restaurar{% endif %} cliente en Fiados</h1>
+    <div class="panel-operativo">
+        <p><strong>{{ cliente.nombre }}</strong> · {{ cliente.identificador }}</p>
+        {% if impedimento %}
+            <p class="alert alert-warning">{{ impedimento }}</p>
+            <a class="btn btn-outline-secondary" href="{{ volver }}">Volver al historial</a>
+        {% else %}
+            {% if archivar %}<p>El cliente aparecerá en Archivados. Su ficha comercial y su historial seguirán disponibles.</p>
+            {% else %}<p>El cliente volverá a los listados habituales de Fiados y conservará su historial.</p>{% endif %}
+            <form method="post" class="d-flex flex-wrap gap-2" data-procesando="Guardando…">
+                {% csrf_token %}
+                <input type="hidden" name="confirmar" value="1">
+                <a class="btn btn-outline-secondary" href="{{ volver }}">Cancelar</a>
+                <button class="btn btn-primary" type="submit">{% if archivar %}Confirmar archivo{% else %}Confirmar restauración{% endif %}</button>
+            </form>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

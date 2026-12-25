@@ -41,6 +41,7 @@ REGISTRAR_FIADO = "inventario.registrar_venta_fiada"
 CONSULTAR_CUENTAS = "inventario.consultar_cuentas_por_cobrar"
 REGISTRAR_ABONO = "inventario.registrar_abono"
 PENDIENTES = Q(estado__in=CuentaPorCobrar.ESTADOS_PENDIENTES)
+PAGABLES = PENDIENTES & Q(inconsistente=False)
 IMPORTE_DEUDA = Cast("monto_total", BigIntegerField()) - Cast(
     "monto_pagado", BigIntegerField()
 )
@@ -211,6 +212,9 @@ def validar_limite_credito(cliente, nuevo):
 
 
 def crear_deuda(venta, datos):
+    Cliente.objects.filter(pk=venta.cliente_id, archivado_fiados=True).update(
+        archivado_fiados=False
+    )
     return CuentaPorCobrar.objects.create(
         fiado_seguro=True,
         cliente_id=venta.cliente_id,

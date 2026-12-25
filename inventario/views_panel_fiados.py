@@ -1,3 +1,4 @@
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import (
     BigIntegerField,
@@ -24,16 +25,19 @@ from .historial_ventas import SANTIAGO
 from .fiados import IMPORTE_DEUDA
 from .models import Cliente, CuentaPorCobrar, PagoCliente
 from .peticion_financiera import comprobar_cuenta
+from .utils import es_administrador
 from .views_fiados import LIMITE_PAGINA, cliente_existente, cuenta_json
 
 CUENTAS = {
     "pendientes": fiados.PENDIENTES,
+    "por_conciliar": Q(inconsistente=True),
     "pagadas": Q(estado="pagado"),
     "canceladas": Q(estado="cancelado"),
     "todas": Q(),
 }
-FILTROS_PANEL = ("q", "deuda", "vencidas", "activo", "orden", "page")
+FILTROS_PANEL = ("q", "estado", "deuda", "vencidas", "activo", "orden", "page")
 CURSORES_FICHA = ("cuentas_antes_de", "abonos_antes_de")
+VISTAS = {"deuda": "Con deuda", "saldados": "Saldados", "todos": "Todos"}
 
 
 def hoy_chile():
@@ -84,11 +88,20 @@ def pagina_cursor(request, registros, campo):
 @permiso_requerido(fiados.CONSULTAR_CUENTAS)
 @require_GET
 def panel(request):
+    comprobar_cuenta(request)
+    admin = es_administrador(request.user)
+    vistas = {**VISTAS, "archivados": "Archivados"} if admin else VISTAS
+    filtros = parametros_panel(request.GET)
+    vista = filtros.get("estado", "deuda")
+    if vista == "archivados" and not admin:
+        raise PermissionDenied
+    vista = vista if vista in vistas else "deuda"
+
     hoy = hoy_chile()
     vencidas = fiados.PENDIENTES & Q(fecha_vencimiento__lt=hoy)
     auditadas = fiados.cuentas_auditadas(CuentaPorCobrar.objects.all())
     propias = auditadas.filter(
-        cliente_id__in=Cliente.ids_del_titular(OuterRef(OuterRef("pk")))
+        Q(cliente_id=OuterRef("pk")) | Q(cliente__principal_id=OuterRef("pk"))
     )
     pendientes = propias.filter(fiados.PENDIENTES)
     saldos = (
@@ -103,9 +116,28 @@ def panel(request):
         ),
         pendientes=Coalesce(Subquery(saldos.values("cantidad")), 0),
         vencidas=Exists(propias.filter(vencidas)),
-        requiere_conciliacion=Exists(propias.filter(inconsistente=True)),
+        parciales=Exists(pendientes.filter(monto_pagado__gt=0)),
+        conciliacion=Exists(propias.filter(inconsistente=True)),
+        pagables=Exists(propias.filter(fiados.PAGABLES)),
+        saldado=Exists(propias.filter(estado="pagado")),
     )
-    filtros = parametros_panel(request.GET)
+    titulares_con_deuda = (
+        auditadas.filter(fiados.PENDIENTES | Q(inconsistente=True))
+        .order_by()
+        .values(titular=Coalesce("cliente__principal_id", "cliente_id"))
+    )
+    con_deuda = Q(pk__in=Subquery(titulares_con_deuda))
+    archivados = Q(archivado_fiados=True) & ~con_deuda
+    if vista == "archivados":
+        clientes = clientes.filter(archivados)
+    elif vista == "deuda":
+        clientes = clientes.filter(con_deuda)
+    elif vista == "saldados":
+        clientes = clientes.filter(saldado=True, archivado_fiados=False).exclude(
+            con_deuda
+        )
+    else:
+        clientes = clientes.exclude(archivados)
     q = filtros.get("q", "").strip()[:100]
     prioridad = []
     if q:
@@ -118,34 +150,41 @@ def panel(request):
             )
         ).filter(prioridad__isnull=False)
         prioridad = ["prioridad"]
-    if filtros.get("deuda") == "1":
-        clientes = clientes.filter(Exists(pendientes))
     if filtros.get("vencidas") == "1":
         clientes = clientes.filter(vencidas=True)
     if filtros.get("activo") in {"1", "0"}:
         clientes = clientes.filter(activo=filtros["activo"] == "1")
-    orden = (
-        ["requiere_conciliacion", "-saldo"] if filtros.get("orden") == "saldo" else []
-    )
+    orden = ["conciliacion", "-saldo"] if filtros.get("orden") == "saldo" else []
     pagina = Paginator(
         clientes.order_by(*prioridad, *orden, "nombre", "pk"), 30
     ).get_page(request.GET.get("page"))
     if q:
         for ficha in pagina:
             ficha.coincidencia = tipo_coincidencia(ficha.prioridad)
-    consulta = request.GET.copy()
-    consulta.pop("page", None)
+    consulta = QueryDict("", mutable=True)
+    consulta.update({k: v for k, v in filtros.items() if k != "page" and v})
+    sin_pagina = consulta.urlencode()
+    if pagina.number > 1 or "page" in filtros:
+        consulta["page"] = str(pagina.number)
+    fragmento = request.GET.get("fragmento") == "abono"
     return render(
         request,
-        "inventario/fiados/panel.html",
+        (
+            "inventario/fiados/listado.html"
+            if fragmento
+            else "inventario/fiados/panel.html"
+        ),
         {
             "totales": indicadores(auditadas, vencidas, hoy),
             "hoy": hoy,
             "pagina": pagina,
             "filtros": filtros,
             "q": q,
-            "sin_pagina": consulta.urlencode(),
-            "lista": request.GET.urlencode(),
+            "vista": vista,
+            "vistas": vistas,
+            "puede_abonar": request.user.has_perm(fiados.REGISTRAR_ABONO),
+            "sin_pagina": sin_pagina,
+            "lista": consulta.urlencode(),
         },
     )
 
@@ -177,13 +216,19 @@ def situacion_cliente(titular):
 def cliente(request, cliente_id):
     titular = cliente_html(cliente_id)
     lista = request.GET.get("lista", "")
-    estado = request.GET.get("estado", "pendientes")
-    estado = estado if estado in CUENTAS else "pendientes"
     situacion = situacion_cliente(titular)
     propias = CuentaPorCobrar.objects.filter(titular.titularidad_financiera())
+    auditadas = fiados.cuentas_auditadas(propias)
+    predeterminado = "pendientes"
+    if situacion is None:
+        predeterminado = "por_conciliar"
+    elif not situacion["pendientes"]:
+        predeterminado = "pagadas"
+    estado = request.GET.get("estado", predeterminado)
+    estado = estado if estado in CUENTAS else predeterminado
     cuentas, mas_cuentas = pagina_cursor(
         request,
-        fiados.cuentas_auditadas(propias.filter(CUENTAS[estado])),
+        auditadas.filter(CUENTAS[estado]),
         "cuentas_antes_de",
     )
     pagos, mas_pagos = pagina_cursor(
@@ -196,7 +241,15 @@ def cliente(request, cliente_id):
     cuentas = [cuenta_json(c) for c in cuentas]
     puede_abonar = request.user.has_perm(fiados.REGISTRAR_ABONO)
     cuenta_unica = None
-    if puede_abonar and situacion and situacion["pendientes"] == 1:
+    hay_cuentas_para_abonar = bool(situacion and situacion["pendientes"])
+    if puede_abonar and situacion is None:
+        pagables = list(
+            auditadas.filter(fiados.PAGABLES).values("id", "numero_documento")[:2]
+        )
+        hay_cuentas_para_abonar = bool(pagables)
+        if len(pagables) == 1:
+            cuenta_unica = pagables[0]
+    elif puede_abonar and situacion and situacion["pendientes"] == 1:
         if estado == "pendientes" and not request.GET.get("cuentas_antes_de"):
             cuenta_unica = next(iter(cuentas), None)
         else:
@@ -210,6 +263,16 @@ def cliente(request, cliente_id):
     for campo in CURSORES_FICHA:
         if campo in request.GET:
             origen_cuenta["ficha_" + campo] = request.GET[campo]
+    consulta = QueryDict(lista)
+    admin = es_administrador(request.user)
+    if not admin and consulta.get("estado") == "archivados":
+        consulta = consulta.copy()
+        consulta.pop("estado")
+    archivado = (
+        titular.archivado_fiados
+        and situacion is not None
+        and not situacion["pendientes"]
+    )
     return render(
         request,
         "inventario/fiados/cliente.html",
@@ -217,6 +280,13 @@ def cliente(request, cliente_id):
             "cliente": titular,
             "situacion": situacion,
             "estado": estado,
+            "estados": {
+                "pendientes": "Pendientes",
+                "pagadas": "Fiados pagados",
+                "canceladas": "Canceladas",
+                "todas": "Todas",
+                **({"por_conciliar": "Por conciliar"} if situacion is None else {}),
+            },
             "limite_valido": titular.limite_credito >= 0,
             "credito_disponible": (
                 max(0, titular.limite_credito - situacion["saldo"])
@@ -226,13 +296,29 @@ def cliente(request, cliente_id):
             "cuentas": cuentas,
             "puede_abonar": puede_abonar,
             "cuenta_unica": cuenta_unica,
-            "hay_cuentas_para_abonar": situacion is None or situacion["pendientes"] > 0,
+            "hay_cuentas_para_abonar": hay_cuentas_para_abonar,
             "origen_cuenta": origen_cuenta.urlencode(),
             "pagos": pagos,
             "mas_pagos": mas_pagos,
             "mas_cuentas": mas_cuentas,
             "lista": lista,
-            "volver": lista_url(parametros_panel(QueryDict(lista))),
+            "volver": lista_url(parametros_panel(consulta)),
+            "archivado": archivado and admin,
+            "puede_archivar": (
+                admin
+                and not titular.principal_id
+                and request.user.has_perm("inventario.change_cliente")
+                and (
+                    archivado
+                    or (
+                        titular.limite_credito >= 0
+                        and situacion is not None
+                        and not situacion["pendientes"]
+                    )
+                )
+            ),
+            "puede_eliminar": admin
+            and request.user.has_perm("inventario.delete_cliente"),
         },
     )
 
@@ -256,7 +342,7 @@ def cuenta(request, cuenta_id):
         venta = (
             ventas_visibles(request.user)
             .filter(pk=registro.venta_id)
-            .values("id", "numero_venta")
+            .values("id", "numero_venta", "cancelada")
             .first()
         )
     plantilla = (

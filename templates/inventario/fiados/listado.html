@@ -1,0 +1,42 @@
+{% load ventas_tags %}
+{% if request.GET.fragmento == 'abono' %}{% include 'inventario/fiados/indicadores.html' %}{% endif %}
+<section class="panel-operativo fiados-lista" id="fiados-listado"
+         data-usuario="{{ request.user.pk }}" data-pagina="{{ pagina.number }}" aria-labelledby="fiados-clientes">
+    <h2 class="h5 mb-2" id="fiados-clientes" tabindex="-1">Clientes</h2>
+    <ul class="list-unstyled mb-0">
+        {% for cliente in pagina %}
+        <li class="fiados-fila" data-cliente="{{ cliente.pk }}">
+            <div>
+                <strong>{{ cliente.nombre }}</strong>
+                <small class="d-block text-body-secondary">{{ cliente.identificador }}{% if cliente.rut %} · RUT {{ cliente.rut }}{% endif %}{% if cliente.coincidencia %} · {{ cliente.coincidencia|capfirst }}{% endif %}{% if not cliente.activo %} · Inactivo{% endif %}</small>
+            </div>
+            <div>
+                {% if cliente.conciliacion %}<span class="badge bg-warning">Por conciliar</span>
+                {% elif not cliente.pendientes %}
+                    {% if vista == 'archivados' %}<span class="badge bg-secondary">Archivado</span>
+                    {% elif cliente.saldado %}<span class="badge bg-success">Saldado</span>
+                    {% else %}<span class="badge bg-secondary">Sin deuda</span>{% endif %}
+                {% elif not cliente.vencidas and not cliente.parciales %}<span class="badge bg-warning">Pendiente</span>{% endif %}
+                {% if cliente.vencidas %}<span class="badge bg-danger">Vencida</span>{% endif %}
+                {% if cliente.parciales %}<span class="badge bg-info">Pago parcial</span>{% endif %}
+                {% if cliente.pendientes %}<small class="d-block text-body-secondary">{{ cliente.pendientes }} cuenta{{ cliente.pendientes|pluralize }} pendiente{{ cliente.pendientes|pluralize }}</small>{% endif %}
+            </div>
+            <strong class="fiados-fila-saldo stockex-numero">{% if cliente.conciliacion %}Por conciliar{% else %}{{ cliente.saldo|clp }}{% endif %}</strong>
+            <div class="fiados-fila-acciones">
+                {% if puede_abonar and cliente.pagables %}
+                    <button class="btn btn-primary" type="button" data-abono-cliente="{{ cliente.pk }}" data-nombre="{{ cliente.nombre }}"
+                            data-cuentas="{% url 'fiados_pendientes' cliente.pk %}" disabled>Registrar abono<span class="visually-hidden"> de {{ cliente.nombre }}</span></button>
+                {% endif %}
+                <a class="btn btn-outline-primary" href="{% url 'fiados_cliente_html' cliente.pk %}?lista={{ lista|urlencode }}">Ver historial<span class="visually-hidden"> de {{ cliente.nombre }}</span></a>
+            </div>
+        </li>
+        {% empty %}<li class="py-3">No hay clientes para estos filtros.</li>{% endfor %}
+    </ul>
+    {% if pagina.has_other_pages %}
+    <nav class="d-flex flex-wrap align-items-center gap-2 mt-2" aria-label="Páginas de clientes">
+        {% if pagina.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?{% if sin_pagina %}{{ sin_pagina }}&amp;{% endif %}page={{ pagina.previous_page_number }}">Anterior</a>{% endif %}
+        <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+        {% if pagina.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?{% if sin_pagina %}{{ sin_pagina }}&amp;{% endif %}page={{ pagina.next_page_number }}">Siguiente</a>{% endif %}
+    </nav>
+    {% endif %}
+</section>

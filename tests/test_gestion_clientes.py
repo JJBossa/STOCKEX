@@ -531,6 +531,6 @@ def test_migracion_busqueda_permiso_y_reversion(admin_user):
         )
         with pytest.raises(IrreversibleError, match="fichas consolidadas"):
             MigrationExecutor(connection).migrate(version)
-        assert Cliente.objects.get(pk=duplicado.pk).principal == nuevo
+        assert Cliente.objects.filter(pk=duplicado.pk, principal_id=nuevo.pk).exists()
     finally:
         MigrationExecutor(connection).migrate(final)
