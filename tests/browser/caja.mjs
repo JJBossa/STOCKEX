@@ -691,7 +691,7 @@ try {
         await texto(posCampo("venta-metodo"), "Fiado");
         const sinJs = await (await contexto({javaScriptEnabled: false})).newPage();
         await entrar(sinJs, admin, "/fiados/?deuda=1&orden=saldo", false);
-        await sinJs.locator("summary").filter({hasText: "Resumen de saldos y abonos"}).click();
+        await sinJs.locator("summary").filter({hasText: "Más indicadores"}).click();
         await texto(sinJs.locator("main"), "Abonos del día en Chile");
         await sinJs.getByRole("link", {name: /Alta fiado/}).press("Enter");
         await sinJs.waitForURL(/\/fiados\/gestion\/clientes\//);

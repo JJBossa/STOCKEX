@@ -695,6 +695,7 @@ class Cliente(models.Model):
     notas = models.TextField(blank=True, null=True, verbose_name="Notas")
 
     clave_alta = models.UUIDField(null=True, unique=True, editable=False)
+    archivado_fiados = models.BooleanField(default=False, editable=False)
     huella_alta = models.CharField(max_length=64, blank=True, editable=False)
     nombre_busqueda = models.CharField(max_length=600, db_index=True, editable=False)
     bloque_nombre = models.CharField(max_length=2, db_index=True, editable=False)

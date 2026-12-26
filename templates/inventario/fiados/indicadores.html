@@ -1,0 +1,24 @@
+{% load ventas_tags %}
+<div id="fiados-indicadores">
+    <dl class="panel-operativo panel-operativo-principal fiados-totales stockex-numero mb-2">
+        <div>
+            <dt>Deuda pendiente</dt>
+            <dd class="h4 mb-0" id="fiados-total-deuda">{% if totales.saldo is not None %}{{ totales.saldo|clp }}{% else %}Por conciliar{% endif %}</dd>
+        </div>
+        <div>
+            <dt>Clientes con deuda</dt>
+            <dd class="h4 mb-0" id="fiados-total-clientes">{{ totales.clientes }}</dd>
+        </div>
+    </dl>
+    {% if totales.inconsistentes %}
+        <p class="alert alert-warning mb-2">Hay {{ totales.inconsistentes }} cuenta{{ totales.inconsistentes|pluralize }} por conciliar. Revisa los importes pendientes.</p>
+    {% endif %}
+    <details class="mb-3">
+        <summary class="fw-semibold">Más indicadores</summary>
+        <dl class="d-flex flex-wrap gap-3 mt-2 mb-0 stockex-numero">
+            <div><dt>Cuentas pendientes</dt><dd class="mb-0">{{ totales.pendientes }}</dd></div>
+            <div><dt>Deuda vencida</dt><dd class="mb-0">{% if totales.vencido is not None %}{{ totales.vencido|clp }}{% else %}Por conciliar{% endif %}</dd></div>
+            <div><dt>Abonos del día en Chile</dt><dd class="mb-0">{% if totales.abonos_hoy is not None %}{{ totales.abonos_hoy|clp }}{% else %}Por conciliar{% endif %}<small class="d-block">{{ hoy|date:"d/m/Y" }} · todas las sesiones</small></dd></div>
+        </dl>
+    </details>
+</div>

@@ -8,20 +8,25 @@
         <div class="card">
             <div class="card-body">
                 <h4 class="card-title mb-4">¿Eliminar Cliente?</h4>
-                <p>¿Estás seguro de que deseas eliminar el cliente <strong>{{ cliente.nombre }}</strong>?</p>
-                <p class="text-danger"><small>Esta acción no se puede deshacer.</small></p>
-                <form method="post" data-procesando="Eliminando cliente…">
-                    {% csrf_token %}
-                    <div class="d-flex gap-2">
-                        <a href="{% url 'inicio' %}" class="btn btn-secondary">
-                            <i class="bi bi-arrow-left"></i> Volver al Inicio
-                        </a>
-                        <a href="{% url 'detalle_cliente' cliente.id %}" class="btn btn-outline-secondary">Cancelar</a>
-                        <button type="submit" class="btn btn-danger" data-procesando="Eliminando…">
-                            <i class="bi bi-trash"></i> Eliminar
-                        </button>
+                <p><strong>{{ cliente.nombre }}</strong> · {{ cliente.identificador }}</p>
+                {% if impedimento %}
+                    <p class="alert alert-warning">{{ impedimento }}</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="{{ volver }}" class="btn btn-outline-secondary">Volver al cliente</a>
+                        {% if archivar_url %}<a href="{{ archivar_url }}" class="btn btn-primary">Archivar en Fiados</a>{% endif %}
                     </div>
-                </form>
+                {% else %}
+                    <p class="text-danger">La eliminación es definitiva.</p>
+                    <form method="post" data-procesando="Eliminando cliente…">
+                        {% csrf_token %}
+                <input type="hidden" name="confirmar" value="1">
+                        <div class="d-flex flex-wrap gap-2">
+                            {% if not desde_fiados %}<a href="{% url 'inicio' %}" class="btn btn-secondary">Volver al Inicio</a>{% endif %}
+                            <a href="{{ volver }}" class="btn btn-outline-secondary">Cancelar</a>
+                            <button type="submit" class="btn btn-danger" data-procesando="Eliminando…">Confirmar eliminación</button>
+                        </div>
+                    </form>
+                {% endif %}
             </div>
         </div>
     </div>

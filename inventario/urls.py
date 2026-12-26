@@ -106,6 +106,18 @@ urlpatterns = [
         name="fiados_cliente_html",
     ),
     path(
+        "fiados/gestion/clientes/<int:cliente_id>/archivar/",
+        views_clientes.archivo_fiados,
+        {"archivar": True},
+        name="fiados_archivar",
+    ),
+    path(
+        "fiados/gestion/clientes/<int:cliente_id>/restaurar/",
+        views_clientes.archivo_fiados,
+        {"archivar": False},
+        name="fiados_restaurar",
+    ),
+    path(
         "fiados/gestion/cuentas/<int:cuenta_id>/",
         views_panel_fiados.cuenta,
         name="fiados_cuenta_html",

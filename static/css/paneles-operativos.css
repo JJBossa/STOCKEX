@@ -107,3 +107,93 @@
         font-size: var(--stockex-texto-sm);
     }
 }
+
+.fiados-totales {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .75rem;
+}
+.fiados-totales dt { font-weight: 500; }
+.fiados-filtros {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+    gap: .5rem;
+    align-items: end;
+}
+.fiados-lista { container-type: inline-size; }
+.fiados-fila {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) minmax(0, .45fr) minmax(0, 1.15fr);
+    gap: .35rem .65rem;
+    align-items: center;
+    padding-block: .7rem;
+}
+.fiados-fila + .fiados-fila { border-top: 1px solid var(--stockex-borde); }
+.fiados-fila-saldo { text-align: end; }
+.fiados-fila-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    justify-content: flex-end;
+}
+.fiados-fila-acciones .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.fiados-retroalimentacion:has(:is(button, a):not([hidden])) { margin-bottom: .75rem; }
+#fiados-listado, #fiados-indicadores { overflow-anchor: none; }
+.paneles-fiados #abono-confirmacion[open] {
+    inset: var(--abono-vista-y, 50%) auto auto var(--abono-vista-x, 50%);
+    transform: translate(-50%, -50%);
+    margin: 0;
+    width: min(31rem, calc(var(--abono-vista-ancho, 100vw) - 1rem));
+    max-height: calc(var(--abono-vista-alto, 100dvh) - 1rem);
+}
+.paneles-fiados #abono-confirmacion .stockex-dialogo-cuerpo :is(input, textarea, select) {
+    scroll-margin-block: .5rem;
+}
+.paneles-fiados #abono-cuenta { text-overflow: ellipsis; }
+.abono-campos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: .5rem;
+}
+.abono-campos > * { min-width: 0; }
+@media (max-width: 575.98px) {
+    .fiados-filtros { grid-template-columns: minmax(0, 1fr) auto; }
+    .fiados-filtros > :first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 390px) {
+    #abono-editar-acciones:not([hidden]) {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: .35rem;
+    }
+    #abono-editar-acciones .btn {
+        padding-inline: .45rem;
+        font-size: var(--stockex-texto-sm);
+    }
+}
+@container (max-width: 40rem) {
+    .fiados-fila { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+    .fiados-fila-saldo { grid-column: 2; grid-row: 1; }
+    .fiados-fila-acciones { grid-column: 1 / -1; justify-content: flex-start; }
+    .fiados-fila-acciones .btn { flex: 1 1 auto; }
+}
+.fiados-abono {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    gap: .35rem .75rem;
+    padding-block: .6rem;
+}
+.fiados-abono + .fiados-abono { border-top: 1px solid var(--stockex-borde); }
+.fiados-abono-importe { text-align: end; }
+.fiados-abono-referencia,
+.fiados-abono-datos { grid-column: 1 / -1; }
+.fiados-abono-datos dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem 1rem;
+}
+.fiados-abono-datos dd { margin-bottom: 0; }

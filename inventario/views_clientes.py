@@ -1,12 +1,14 @@
 """Gestión administrativa y selección de clientes."""
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.contrib.admin.models import CHANGE, DELETION, LogEntry
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError
 from django.db.models.deletion import ProtectedError
-from django.http import HttpResponse, JsonResponse
+from django.http import HttpResponse, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
@@ -14,9 +16,9 @@ from . import fiados
 from .access import permiso_requerido, ventas_visibles
 from .busqueda_clientes import clientes_encontrados, clientes_pos, tipo_coincidencia
 from .caja import ErrorCaja, transaccion_caja
-from .consolidacion_clientes import resumir_fichas
+from .consolidacion_clientes import resumir_fichas, saldo_y_operaciones
 from .models import Cliente, CuentaPorCobrar, PagoCliente
-from .views_panel_fiados import pagina_cursor
+from .views_panel_fiados import lista_url, pagina_cursor, parametros_panel
 
 
 @never_cache
@@ -220,22 +222,153 @@ def editar_cliente(request, cliente_id):
     )
 
 
+def retorno_fiados(cliente, lista):
+    consulta = QueryDict(mutable=True)
+    consulta["lista"] = lista
+    return (
+        reverse("fiados_cliente_html", args=[cliente.pk]) + "?" + consulta.urlencode()
+    )
+
+
+def verificar_archivo_fiados(cliente):
+    if cliente.limite_credito < 0:
+        raise fiados.error_conciliacion()
+    if saldo_y_operaciones(cliente)["pendientes"]:
+        raise ErrorCaja(
+            "cliente_con_deuda",
+            "El cliente tiene deuda pendiente y no se puede archivar.",
+            estado=409,
+        )
+
+
+@never_cache
+@permiso_requerido("inventario.change_cliente", administrativo=True)
+@permiso_requerido(fiados.CONSULTAR_CUENTAS)
+@require_http_methods(["GET", "POST"])
+def archivo_fiados(request, cliente_id, archivar):
+    lista = request.GET.get("lista", "")
+    if request.method == "POST":
+        if request.POST.get("confirmar") != "1":
+            return HttpResponse("Confirma la operación en Fiados.", status=400)
+        try:
+            with transaccion_caja():
+                cliente = get_object_or_404(
+                    Cliente.objects.select_for_update(), pk=cliente_id, principal=None
+                )
+                if archivar:
+                    verificar_archivo_fiados(cliente)
+                if cliente.archivado_fiados != archivar:
+                    cliente.archivado_fiados = archivar
+                    cliente.save(update_fields=["archivado_fiados"])
+                    LogEntry.objects.log_actions(
+                        request.user.pk,
+                        [cliente],
+                        CHANGE,
+                        (
+                            "Cliente archivado en Fiados."
+                            if archivar
+                            else "Cliente restaurado en Fiados."
+                        ),
+                    )
+        except ErrorCaja as error:
+            if error.estado == 503:
+                return HttpResponse(
+                    error.datos["mensaje"], status=503, headers={"Retry-After": "1"}
+                )
+            return render(
+                request,
+                "inventario/fiados/archivo.html",
+                {
+                    "cliente": cliente,
+                    "archivar": archivar,
+                    "volver": retorno_fiados(cliente, lista),
+                    "impedimento": error.datos["mensaje"],
+                },
+                status=error.estado,
+            )
+        messages.success(
+            request,
+            (
+                "Cliente archivado en Fiados."
+                if archivar
+                else "Cliente restaurado en Fiados."
+            ),
+        )
+        return redirect(lista_url(parametros_panel(QueryDict(lista))))
+
+    cliente = get_object_or_404(Cliente, pk=cliente_id, principal=None)
+    impedimento = ""
+    if archivar:
+        try:
+            verificar_archivo_fiados(cliente)
+        except ErrorCaja as error:
+            impedimento = error.datos["mensaje"]
+    return render(
+        request,
+        "inventario/fiados/archivo.html",
+        {
+            "cliente": cliente,
+            "archivar": archivar,
+            "volver": retorno_fiados(cliente, lista),
+            "impedimento": impedimento,
+        },
+    )
+
+
+def impedimento_eliminacion(cliente):
+    if any(
+        relacion.exists()
+        for relacion in (
+            cliente.ventas,
+            cliente.cuentas_por_cobrar,
+            cliente.devoluciones,
+        )
+    ):
+        return "El cliente tiene historial financiero y debe conservarse."
+    if cliente.principal_id or any(
+        relacion.exists()
+        for relacion in (cliente.fichas_vinculadas, cliente.cotizaciones)
+    ):
+        return "El cliente tiene fichas vinculadas o cotizaciones que dependen de él."
+    return ""
+
+
+@never_cache
 @permiso_requerido("inventario.delete_cliente", administrativo=True)
 @require_http_methods(["GET", "POST"])
 def eliminar_cliente(request, cliente_id):
-    """Eliminar un cliente (solo si no tiene ventas)"""
+    desde_fiados = request.GET.get("origen") == "fiados"
+    if desde_fiados and not request.user.has_perm(fiados.CONSULTAR_CUENTAS):
+        raise PermissionDenied
+    lista = request.GET.get("lista", "")
     cliente = get_object_or_404(Cliente, id=cliente_id)
+    volver = (
+        retorno_fiados(cliente, lista)
+        if desde_fiados
+        else reverse("detalle_cliente", args=[cliente_id])
+    )
 
     if request.method == "POST":
         try:
             with transaccion_caja():
-                cliente = get_object_or_404(Cliente, pk=cliente_id)
+                cliente = get_object_or_404(
+                    Cliente.objects.select_for_update(), pk=cliente_id
+                )
+                impedimento = impedimento_eliminacion(cliente)
+                if impedimento:
+                    messages.error(request, impedimento)
+                    return redirect(volver)
+                if request.POST.get("confirmar") != "1":
+                    return HttpResponse(
+                        "Confirma la eliminación del cliente.", status=400
+                    )
+                LogEntry.objects.log_actions(request.user.pk, [cliente], DELETION)
                 cliente.delete()
-        except ProtectedError:
+        except (ProtectedError, IntegrityError):
             messages.error(
-                request, "No se puede eliminar un cliente con historial financiero."
+                request, "El cliente tiene registros asociados que deben conservarse."
             )
-            return redirect("detalle_cliente", cliente_id=cliente_id)
+            return redirect(volver)
         except ErrorCaja as error:
             return HttpResponse(
                 error.datos["mensaje"],
@@ -243,14 +376,41 @@ def eliminar_cliente(request, cliente_id):
                 headers={"Retry-After": "1"},
             )
         messages.success(request, f'Cliente "{cliente.nombre}" eliminado exitosamente.')
+        if desde_fiados:
+            return redirect(lista_url(parametros_panel(QueryDict(lista))))
         return redirect("listar_clientes")
 
+    impedimento = impedimento_eliminacion(cliente)
+    archivar_url = ""
+    if (
+        impedimento
+        and desde_fiados
+        and not cliente.principal_id
+        and not cliente.archivado_fiados
+        and request.user.has_perm("inventario.change_cliente")
+    ):
+        try:
+            verificar_archivo_fiados(cliente)
+        except ErrorCaja:
+            pass
+        else:
+            consulta = QueryDict(mutable=True)
+            consulta["lista"] = lista
+            archivar_url = (
+                reverse("fiados_archivar", args=[cliente_id])
+                + "?"
+                + consulta.urlencode()
+            )
     return render(
         request,
         "inventario/eliminar_cliente.html",
         {
             "cliente": cliente,
             "es_admin": True,
+            "impedimento": impedimento,
+            "archivar_url": archivar_url,
+            "volver": volver,
+            "desde_fiados": desde_fiados,
         },
     )
 

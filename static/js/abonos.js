@@ -38,9 +38,18 @@ async function montarAbonos(raiz) {
     const formulario = porId("formulario");
     const campos = formulario.querySelector("fieldset");
     const dialogo = porId("confirmacion");
-    const buscador = () => raiz.querySelector("#fiados-datos-cuenta");
+    const cuerpo = dialogo.querySelector(".stockex-dialogo-cuerpo");
+    const esPanel = "panel" in raiz.dataset;
+    const datosCuenta = () => raiz.querySelector("#fiados-datos-cuenta");
+    const selector = porId("cuenta");
+    const masCuentas = porId("mas-cuentas");
+    const avisoConsulta = porId("consulta");
+    let origen, sesionPanel, cursor, carga;
+    const seleccion = () => esPanel ? {
+        cuenta: selector.value, saldo: selector.selectedOptions[0]?.dataset.saldo,
+        sesionCaja: sesionPanel, pagable: selector.value ? "true" : "false",
+    } : datosCuenta().dataset;
     const usuario = raiz.dataset.usuario;
-    const cuenta = buscador().dataset.cuenta;
     const almacenamiento = `stockex.abono.pendiente.v1.${usuario}`;
     const importe = porId("importe");
     const revisar = porId("revisar");
@@ -60,7 +69,7 @@ async function montarAbonos(raiz) {
 
     function mostrarProyeccion(mostrarVacio = false) {
         const monto = montoIngresado();
-        const saldo = Number(buscador().dataset.saldo);
+        const saldo = Number(seleccion().saldo);
         const valido = montoValido(monto) && monto <= saldo;
         let mensaje = "";
         if (!campos.disabled && (importe.value.trim() || mostrarVacio)) {
@@ -73,21 +82,38 @@ async function montarAbonos(raiz) {
     }
 
     function mostrarEstado() {
-        const {sesionCaja, pagable} = buscador().dataset;
-        campos.disabled = enviando || Boolean(pendiente) || desconocido || desactualizado
+        const {sesionCaja, pagable, cuenta} = seleccion();
+        const bloqueado = enviando || Boolean(pendiente) || desconocido || desactualizado;
+        campos.disabled = revisar.disabled = bloqueado || Boolean(carga) || (esPanel && !dialogo.open)
             || !idValido(Number(sesionCaja)) || pagable !== "true";
-        registrar.disabled = revisar.disabled = campos.disabled;
-        porId("actualizar").textContent = desactualizado ? "Reintentar actualización de saldo e historial" : "Actualizar saldo e historial";
-        const coincide = pendiente?.cuenta === cuenta;
+        if (esPanel) {
+            raiz.querySelectorAll("[data-abono-cliente]").forEach(boton => { boton.disabled = bloqueado; });
+            selector.disabled = Boolean(carga) || bloqueado;
+            masCuentas.disabled = selector.disabled;
+        } else {
+            registrar.disabled = campos.disabled;
+        }
+        const actualizarBoton = porId("actualizar");
+        actualizarBoton.hidden = esPanel && !desactualizado;
+        actualizarBoton.textContent = esPanel ? "Reintentar actualización del listado"
+            : desactualizado ? "Reintentar actualización de saldo e historial" : "Actualizar saldo e historial";
+        const coincide = Boolean(pendiente) && (esPanel || pendiente.cuenta === cuenta);
         porId("reintentar").hidden = !coincide || Boolean(pendiente?.conflicto);
         porId("reintentar").disabled = enviando;
         porId("conciliar").hidden = !(desconocido || (coincide && pendiente?.conflicto));
         porId("conciliar").disabled = enviando;
         const enlace = porId("ir-pendiente");
-        enlace.hidden = !pendiente || coincide;
-        if (pendiente && !coincide) enlace.href = raiz.dataset.cuentaUrl.replace("/0/", `/${pendiente.cuenta}/`);
+        enlace.hidden = !pendiente || (!esPanel && coincide);
+        if (!enlace.hidden) {
+            const url = new URL(raiz.dataset.cuentaUrl.replace("/0/", `/${pendiente.cuenta}/`), location.href);
+            if (esPanel) {
+                url.searchParams.set("lista", location.search.slice(1));
+                if (idValido(Number(pendiente.ficha))) url.searchParams.set("ficha", pendiente.ficha);
+            }
+            enlace.href = url;
+        }
         formulario.setAttribute("aria-busy", String(enviando));
-        revisar.textContent = enviando ? "Procesando abono…" : "Revisar abono";
+        revisar.textContent = enviando ? "Procesando abono…" : esPanel ? "Confirmar abono" : "Revisar abono";
         mostrarProyeccion();
     }
 
@@ -102,11 +128,98 @@ async function montarAbonos(raiz) {
     function abrirEdicion() {
         if (campos.disabled || dialogo.open) return;
         mostrarEdicion();
-        porId("saldo").textContent = clp.format(Number(buscador().dataset.saldo));
-        porId("sesion").textContent = "#" + buscador().dataset.sesionCaja;
+        mostrarSaldo();
         mostrarProyeccion();
         dialogo.showModal();
+        ajustarDialogo();
         porId("cancelar").focus();
+    }
+
+    function mostrarSaldo() {
+        const {saldo, sesionCaja} = seleccion();
+        porId("saldo").textContent = saldo ? clp.format(Number(saldo)) : "—";
+        porId("sesion").textContent = sesionCaja ? `#${sesionCaja}` : "—";
+    }
+
+    function mostrarConsulta(texto) {
+        avisoConsulta.textContent = texto;
+        avisoConsulta.hidden = !texto;
+    }
+
+    async function cargarCuentas(inicial) {
+        const intento = new AbortController();
+        carga = intento;
+        mostrarConsulta("Consultando cuentas…");
+        mostrarEstado();
+        try {
+            const url = new URL(origen.dataset.cuentas, location.href);
+            url.searchParams.set("pagables", "1");
+            if (!inicial) url.searchParams.set("antes_de", cursor);
+            const respuesta = await fetch(url, {
+                credentials: "same-origin", redirect: "error",
+                signal: stockexSignal(12_000, intento.signal),
+                headers: {"X-Stockex-Account": usuario},
+            });
+            if (!respuesta.ok) throw new Error("Consulta rechazada");
+            const datos = await respuesta.json();
+            if (carga !== intento) return;
+            if (String(datos.usuario_id) !== usuario || String(datos.cliente_id) !== origen.dataset.abonoCliente
+                || !datos.cuentas.every(cuenta => idValido(cuenta.id) && montoValido(cuenta.saldo))) {
+                throw new Error("Consulta inesperada");
+            }
+            if (inicial) sesionPanel = datos.sesion_caja_id;
+            const cajaCambio = datos.sesion_caja_id !== sesionPanel;
+            if (cajaCambio) sesionPanel = null;
+            cursor = datos.antes_de;
+            masCuentas.hidden = !cursor || cajaCambio;
+            if (inicial && (datos.cuentas.length > 1 || cursor)) {
+                selector.add(new Option("Elige una cuenta", ""));
+            }
+            for (const cuenta of datos.cuentas) {
+                const opcion = new Option(`${cuenta.numero_documento} · ${clp.format(cuenta.saldo)}`, cuenta.id);
+                opcion.dataset.saldo = cuenta.saldo;
+                selector.add(opcion);
+            }
+            porId("cuentas").hidden = !selector.options.length;
+            const mensaje = cajaCambio ? "Tu caja cambió. Vuelve a abrir el diálogo."
+                : !sesionPanel ? "Abre Mi caja para registrar el abono."
+                : !selector.options.length ? "Este cliente no tiene cuentas disponibles para abonar." : "";
+            mostrarConsulta(mensaje);
+            mostrarSaldo();
+        } catch {
+            if (carga === intento) mostrarConsulta("No se pudieron consultar las cuentas. Vuelve a intentarlo.");
+        } finally {
+            if (carga === intento) {
+                carga = null;
+                mostrarEstado();
+                if (!inicial && masCuentas.hidden) selector.focus();
+            }
+        }
+    }
+
+    function abrirPanel(boton) {
+        if (boton.disabled || dialogo.open) return;
+        origen = boton;
+        sesionPanel = cursor = null;
+        selector.replaceChildren();
+        porId("cuentas").hidden = masCuentas.hidden = true;
+        porId("cliente").textContent = boton.dataset.nombre;
+        formulario.reset();
+        formulario.querySelector("details").open = false;
+        mostrarEdicion();
+        mostrarSaldo();
+        dialogo.showModal();
+        ajustarDialogo();
+        cargarCuentas(true);
+    }
+
+    function ajustarDialogo() {
+        const vista = window.visualViewport;
+        if (!vista || !dialogo.open) return;
+        dialogo.style.setProperty("--abono-vista-x", `${vista.offsetLeft + vista.width / 2}px`);
+        dialogo.style.setProperty("--abono-vista-y", `${vista.offsetTop + vista.height / 2}px`);
+        dialogo.style.setProperty("--abono-vista-ancho", `${vista.width}px`);
+        dialogo.style.setProperty("--abono-vista-alto", `${vista.height}px`);
     }
 
     function avisar(texto) {
@@ -125,7 +238,7 @@ async function montarAbonos(raiz) {
                 || !uuidValido(intento.clave) || typeof intento.cuerpo !== "string"
                 || !cuerpoValido(JSON.parse(intento.cuerpo))) throw new Error("Intento inválido");
             pendiente = intento;
-            if (intento.cuenta === cuenta) {
+            if (!esPanel && intento.cuenta === seleccion().cuenta) {
                 const datos = JSON.parse(intento.cuerpo);
                 importe.value = datos.importe;
                 for (const campo of ["metodo_pago", "referencia", "observaciones"]) {
@@ -154,25 +267,41 @@ async function montarAbonos(raiz) {
     async function actualizar() {
         const url = new URL(location.href);
         url.searchParams.set("fragmento", "abono");
-        url.searchParams.delete("abonos_antes_de");
+        if (!esPanel) url.searchParams.delete("abonos_antes_de");
         const respuesta = await fetch(url, {
             credentials: "same-origin", redirect: "error", signal: stockexSignal(12_000),
             headers: {"X-Stockex-Account": usuario},
         });
         if (!respuesta.ok) throw new Error("Consulta rechazada");
         const fragmento = new DOMParser().parseFromString(await respuesta.text(), "text/html");
-        const datos = fragmento.querySelector("#fiados-datos-cuenta");
-        const pagos = fragmento.querySelector("#fiados-pagos");
-        if (datos?.dataset.cuenta !== cuenta || datos.dataset.usuario !== usuario || !pagos) {
-            throw new Error("Consulta inesperada");
+        if (esPanel) {
+            const listado = fragmento.querySelector("#fiados-listado");
+            const indicadores = fragmento.querySelector("#fiados-indicadores");
+            if (listado?.dataset.usuario !== usuario || !indicadores || !idValido(Number(listado.dataset.pagina))) {
+                throw new Error("Consulta inesperada");
+            }
+            indicadores.querySelector("details").open = raiz.querySelector("#fiados-indicadores details").open;
+            raiz.querySelector("#fiados-indicadores").replaceWith(indicadores);
+            raiz.querySelector("#fiados-listado").replaceWith(listado);
+            const actual = new URL(location.href);
+            if (actual.searchParams.has("page")) {
+                actual.searchParams.set("page", listado.dataset.pagina);
+                history.replaceState(history.state, "", actual);
+            }
+        } else {
+            const datos = fragmento.querySelector("#fiados-datos-cuenta");
+            const pagos = fragmento.querySelector("#fiados-pagos");
+            if (datos?.dataset.cuenta !== seleccion().cuenta || datos.dataset.usuario !== usuario || !pagos) {
+                throw new Error("Consulta inesperada");
+            }
+            datosCuenta().replaceWith(datos);
+            raiz.querySelector("#fiados-pagos").replaceWith(pagos);
         }
-        buscador().replaceWith(datos);
-        raiz.querySelector("#fiados-pagos").replaceWith(pagos);
         desactualizado = false;
     }
 
     async function enviar() {
-        if (enviando || pendiente?.cuenta !== cuenta || pendiente.conflicto) return;
+        if (enviando || !pendiente || pendiente.conflicto || (!esPanel && pendiente.cuenta !== seleccion().cuenta)) return;
         const intento = pendiente;
         enviando = true;
         error.textContent = "";
@@ -180,7 +309,8 @@ async function montarAbonos(raiz) {
         mostrarEstado();
         try {
             await recuperacion.respaldar(almacenamiento);
-            const respuesta = await fetch(raiz.dataset.url, {
+            const url = esPanel ? raiz.dataset.url.replace("/0/", `/${intento.cuenta}/`) : raiz.dataset.url;
+            const respuesta = await fetch(url, {
                 method: "POST", credentials: "same-origin", redirect: "manual",
                 signal: stockexSignal(12_000),
                 headers: {
@@ -204,12 +334,14 @@ async function montarAbonos(raiz) {
                 await retirar();
                 formulario.reset();
                 estado.textContent = status === 200 ? "Abono recuperado. Ya estaba registrado." : "Abono confirmado.";
+                if (esPanel) estado.textContent += ` Importe registrado: ${clp.format(datos.importe)}.`;
                 desactualizado = true;
                 try {
                     await actualizar();
                     estado.focus();
                 } catch {
-                    avisar("El abono está confirmado. Actualiza el saldo y el historial para ver el resultado.");
+                    avisar(esPanel ? "El abono está confirmado. Reintenta la actualización del listado."
+                        : "El abono está confirmado. Actualiza el saldo y el historial para ver el resultado.");
                 }
             } else if (status === 409 && datos.error === "clave_en_conflicto") {
                 guardar({...intento, conflicto: true});
@@ -223,7 +355,8 @@ async function montarAbonos(raiz) {
                 if ([404, 409].includes(status)) {
                     desactualizado = true;
                     await actualizar().catch(() => {
-                        avisar("El abono fue rechazado. Actualiza el saldo y el historial antes de continuar.");
+                        avisar(esPanel ? "El abono fue rechazado. Actualiza el listado antes de continuar."
+                            : "El abono fue rechazado. Actualiza el saldo y el historial antes de continuar.");
                     });
                 }
             } else {
@@ -238,15 +371,43 @@ async function montarAbonos(raiz) {
         }
     }
 
-    registrar.addEventListener("click", abrirEdicion);
+    if (esPanel) {
+        raiz.addEventListener("click", evento => {
+            const boton = evento.target.closest("[data-abono-cliente]");
+            if (boton) abrirPanel(boton);
+        });
+        selector.addEventListener("change", () => {
+            importe.value = "";
+            mostrarSaldo();
+            mostrarEstado();
+        });
+        masCuentas.addEventListener("click", () => cargarCuentas(false));
+    } else {
+        registrar.addEventListener("click", abrirEdicion);
+    }
+    function mantenerCampoVisible() {
+        const foco = document.activeElement;
+        if (!dialogo.open || !cuerpo.contains(foco)) return;
+        const zona = cuerpo.getBoundingClientRect();
+        const campo = foco.getBoundingClientRect();
+        if (campo.top < zona.top) cuerpo.scrollTop += campo.top - zona.top - 8;
+        else if (campo.bottom > zona.bottom) cuerpo.scrollTop += campo.bottom - zona.bottom + 8;
+    }
+    new ResizeObserver(mantenerCampoVisible).observe(cuerpo);
+    window.addEventListener("resize", ajustarDialogo);
+    window.visualViewport?.addEventListener("scroll", ajustarDialogo);
+    window.visualViewport?.addEventListener("resize", ajustarDialogo);
     porId("cancelar").addEventListener("click", () => dialogo.close());
     dialogo.addEventListener("close", () => {
+        carga?.abort();
+        carga = null;
         mostrarEdicion();
-        if (!enviando && !campos.disabled) registrar.focus();
+        mostrarEstado();
+        if (!enviando && !error.textContent) (esPanel ? origen : registrar)?.focus();
     });
     importe.addEventListener("input", () => mostrarProyeccion());
     porId("completo").addEventListener("click", () => {
-        importe.value = buscador().dataset.saldo;
+        importe.value = seleccion().saldo;
         mostrarProyeccion();
         importe.focus();
     });
@@ -254,18 +415,22 @@ async function montarAbonos(raiz) {
         evento.preventDefault();
         if (campos.disabled) return;
         const monto = montoIngresado();
-        const saldo = Number(buscador().dataset.saldo);
+        const saldo = Number(seleccion().saldo);
         if (!mostrarProyeccion(true)) {
             importe.focus();
             return;
         }
         const metodo = formulario.elements.metodo_pago.value;
-        const sesionId = Number(buscador().dataset.sesionCaja);
+        const sesionId = Number(seleccion().sesionCaja);
         borrador = {
             sesion_caja_id: sesionId, importe: monto, metodo_pago: metodo,
             referencia: recortar(formulario.elements.referencia.value),
             observaciones: recortar(formulario.elements.observaciones.value),
         };
+        if (esPanel) {
+            confirmar();
+            return;
+        }
         porId("importe-revision").textContent = clp.format(monto);
         porId("metodo-revision").textContent = metodos.get(metodo);
         porId("saldo-revision").textContent = clp.format(saldo - monto);
@@ -279,10 +444,13 @@ async function montarAbonos(raiz) {
         mostrarEdicion();
         revisar.focus();
     });
-    porId("confirmar").addEventListener("click", () => {
+    function confirmar() {
         if (!dialogo.open || !borrador || campos.disabled) return;
         try {
-            guardar({usuario, cuenta, clave: uuidV4(), cuerpo: JSON.stringify(borrador)});
+            guardar({
+                usuario, cuenta: seleccion().cuenta, clave: uuidV4(), cuerpo: JSON.stringify(borrador),
+                ...(esPanel ? {ficha: origen.dataset.abonoCliente} : {}),
+            });
         } catch {
             dialogo.close();
             avisar("No se pudo guardar el intento en esta pestaña. Habilita el almacenamiento de sesión.");
@@ -290,7 +458,8 @@ async function montarAbonos(raiz) {
         }
         dialogo.close();
         enviar();
-    });
+    }
+    porId("confirmar").addEventListener("click", confirmar);
     porId("reintentar").addEventListener("click", enviar);
     porId("conciliar").addEventListener("click", async () => {
         const aceptada = await stockexConfirmar({
@@ -314,8 +483,10 @@ async function montarAbonos(raiz) {
         try {
             await actualizar();
             error.textContent = "";
+            if (esPanel) (estado.textContent ? estado : raiz.querySelector("#fiados-clientes")).focus();
         } catch {
-            avisar("No se pudo actualizar el saldo. Verifica que tu sesión siga activa.");
+            avisar(esPanel ? "No se pudo actualizar el listado. Verifica que tu sesión siga activa."
+                : "No se pudo actualizar el saldo. Verifica que tu sesión siga activa.");
         } finally {
             enviando = false;
             mostrarEstado();
@@ -329,7 +500,7 @@ async function montarAbonos(raiz) {
     await leerIntento();
     enviando = false;
     mostrarEstado();
-    if (location.hash === "#registrar-abono") abrirEdicion();
+    if (!esPanel && location.hash === "#registrar-abono") abrirEdicion();
 }
 
 document.querySelectorAll("[data-abonos]").forEach(montarAbonos);

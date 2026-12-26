@@ -4,6 +4,7 @@ from django.http import JsonResponse
 
 from . import caja, fiados
 from .access import ventas_visibles
+from .bloqueo_caja import id_sesion_activa
 from .busqueda_clientes import clientes_pos
 from .models import Cliente, CuentaPorCobrar
 from .peticion_financiera import comprobar_cuenta
@@ -92,11 +93,26 @@ def saldo(request, cliente_id):
 @endpoint_caja(fiados.CONSULTAR_CUENTAS)
 def pendientes(request, cliente_id):
     cliente = cliente_existente(cliente_id)
-    cuentas = fiados.cuentas_auditadas(
-        CuentaPorCobrar.objects.filter(
-            cliente.titularidad_financiera(), fiados.PENDIENTES
+    propias = CuentaPorCobrar.objects.filter(cliente.titularidad_financiera())
+    if request.GET.get("pagables") == "1":
+        if not request.user.has_perm(fiados.REGISTRAR_ABONO):
+            raise PermissionDenied
+        comprobar_cuenta(request)
+        pagina, cursor = caja.pagina_por_id(
+            fiados.cuentas_auditadas(propias).filter(fiados.PAGABLES),
+            cursor_pagina(request),
+            LIMITE_PAGINA,
         )
-    ).annotate(
+        return JsonResponse(
+            {
+                "cliente_id": cliente.pk,
+                "usuario_id": request.user.pk,
+                "sesion_caja_id": id_sesion_activa(request.user),
+                "cuentas": [cuenta_json(cuenta) for cuenta in pagina],
+                "antes_de": cursor,
+            }
+        )
+    cuentas = fiados.cuentas_auditadas(propias.filter(fiados.PENDIENTES)).annotate(
         venta_visible=Exists(
             ventas_visibles(request.user).filter(pk=OuterRef("venta_id"))
         )

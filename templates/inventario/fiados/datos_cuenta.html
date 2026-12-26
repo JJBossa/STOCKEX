@@ -17,7 +17,7 @@
         <div class="col-sm-4"><dt>Emisión</dt><dd>{{ cuenta.fecha_emision|date:"d/m/Y" }}</dd></div>
         <div class="col-sm-4"><dt>Vencimiento</dt><dd>{{ cuenta.fecha_vencimiento|date:"d/m/Y"|default:"Sin vencimiento" }}</dd></div>
     </dl>
-    {% if venta %}<p>Venta <a href="{% url 'detalle_venta' venta.id %}">{{ venta.numero_venta }}</a></p>{% endif %}
+    {% if venta %}<p>Venta <a href="{% url 'detalle_venta' venta.id %}">{{ venta.numero_venta }}</a>{% if not venta.cancelada %} · <a href="{% url 'imprimir_ticket_venta' venta.id %}">Ver comprobante de venta</a>{% endif %}</p>{% endif %}
     {% if registro.notas %}<p class="text-break">Observaciones {{ registro.notas }}</p>{% endif %}
     </details>
     {% if cuenta.conciliacion_requerida %}<p class="alert alert-warning">Revisa las diferencias antes de registrar un abono.</p>{% endif %}
